@@ -121,7 +121,10 @@ pub fn regions_from_intervals(
     crate::region::neuer_read();
     let l = index.reference().len();
     let frac_rep = repeat_fraction(intervals, opt.seed.max_occ, read.len());
-    let seeds = locate_seeds(index, intervals, &opt.seed);
+    let seeds = match crate::seed::diagonal_limit() {
+        Some(limit) => crate::seed::locate_seeds_diagonal(index, read, intervals, &opt.seed, limit),
+        None => locate_seeds(index, intervals, &opt.seed),
+    };
     let chains = filter_chains(chain_seeds(&seeds, l, &opt.chain), &opt.filter);
     let mut regions = Vec::new();
     for c in &chains {

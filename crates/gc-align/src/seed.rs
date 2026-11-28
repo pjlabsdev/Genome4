@@ -335,6 +335,81 @@ pub fn locate_seeds(index: &FmIndex, intervals: &[Smem], opt: &SeedOptions) -> V
     seeds
 }
 
+/// Versuch (`GC_ORT_DIAGONAL=N`): Nur Treffer mit höchstens N Fundstellen werden geortet. Die
+/// Fundstellen häufigerer Treffer werden nicht geortet, sondern nur auf den Diagonalen der
+/// georteten gesucht, durch Vergleich mit dem Text. Fundstellen häufiger Treffer an anderen
+/// Orten fehlen dann; hat der Read keinen seltenen Treffer, wird alles geortet wie sonst.
+pub fn diagonal_limit() -> Option<u64> {
+    static N: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("GC_ORT_DIAGONAL")
+            .ok()
+            .and_then(|v| v.parse().ok())
+    })
+}
+
+/// Ab dieser Länge wird ein Treffer immer geortet (`GC_ORT_DIAGONAL_LANG`, Vorgabe 30).
+fn diagonal_long() -> u32 {
+    static N: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("GC_ORT_DIAGONAL_LANG")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30)
+    })
+}
+
+/// Siehe [`diagonal_limit`].
+pub fn locate_seeds_diagonal(
+    index: &FmIndex,
+    read: &[u8],
+    intervals: &[Smem],
+    opt: &SeedOptions,
+    limit: u64,
+) -> Vec<Seed> {
+    // Lange Treffer werden immer geortet: Eine fast gleiche Kopie anderswo zeigt sich durch
+    // lange Treffer mit wenigen Fundstellen, das Nach-Seeden bringt kurze mit vielen.
+    let long = diagonal_long();
+    let is_rare = |m: &Smem| m.interval.size <= limit || m.len() >= long;
+    let rare: Vec<Smem> = intervals.iter().filter(|m| is_rare(m)).cloned().collect();
+    if rare.is_empty() || rare.len() == intervals.len() {
+        return locate_seeds(index, intervals, opt);
+    }
+    let mut seeds = locate_seeds(index, &rare, opt);
+    let mut diags: Vec<u64> = seeds
+        .iter()
+        .filter(|s| s.rbeg >= u64::from(s.qbeg))
+        .map(|s| s.rbeg - u64::from(s.qbeg))
+        .collect();
+    diags.sort_unstable();
+    diags.dedup();
+    let text_len = 2 * index.reference().len();
+    for m in intervals.iter().filter(|m| !is_rare(m)) {
+        let (b, len) = (m.start as usize, m.len() as usize);
+        for &d in &diags {
+            let q = d + b as u64;
+            if q + len as u64 > text_len {
+                continue;
+            }
+            if index.text_range(q, q + len as u64) == read[b..b + len]
+                && let Some(hit) = index.hit_at(q, len as u64)
+            {
+                seeds.push(Seed {
+                    rbeg: q,
+                    qbeg: m.start,
+                    len: m.len(),
+                    contig: hit.contig,
+                    occurrences: m.interval.size,
+                });
+            }
+        }
+    }
+    // Reihenfolge wie beim Orten: nach Treffer (Anfang, Ende im Read), darin nach Ort.
+    seeds.sort_by_key(|s| (s.qbeg, s.qbeg + s.len, s.rbeg));
+    seeds.dedup_by_key(|s| (s.qbeg, s.len, s.rbeg));
+    seeds
+}
+
 /// Sammelt die Seeds eines Reads (Codes 0..3, sonst N) und ortet sie. Die Reihenfolge ist die
 /// der Treffer (Anfang, Ende im Read), darin nach Zeile im Index. Fundstellen, die über eine
 /// Contig- oder Stranggrenze reichen oder eine N-Strecke berühren, fallen weg.

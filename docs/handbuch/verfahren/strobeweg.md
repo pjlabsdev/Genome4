@@ -282,3 +282,37 @@ Posten des vollen Wegs. Die Messung der Ausdünnung am Mac vom selben Tag (4 und
 8) lief direkt nach einem Lauf mit 4 GB Ortsspeicher und ausgelagertem Speicher; die Läufe
 desselben Standes streuten an diesem Tag zwischen 380 und 467 s. Sie ist zu wiederholen
 (abwechselnd, mit Pausen, je zweimal).
+
+## Versuch: Häufige Treffer nur auf bekannten Diagonalen (2026-11-28, Vorgabe aus)
+
+Folgt aus dem Befund oben: Im vollen Weg ist das Orten der Fundstellen der größte Posten, und
+die meisten georteten Zeilen stammen von Treffern mit vielen Fundstellen.
+
+`GC_ORT_DIAGONAL=N` ortet im vollen Weg nur Treffer mit höchstens N Fundstellen. Dazu kommen
+alle Treffer ab `GC_ORT_DIAGONAL_LANG` Basen (Vorgabe 30), gleich wie viele Fundstellen sie
+haben. Die übrigen Treffer werden nicht geortet. Für sie wird nur an den Orten nachgesehen, die
+die georteten Treffer vorgeben (gleiche Diagonale), durch Vergleich des Reads mit dem Text. Hat
+ein Read keinen seltenen oder langen Treffer, wird alles geortet wie ohne Schalter.
+
+Die Längenregel ist nötig. Ohne sie fehlen die Fundstellen an fast gleichen Kopien, und der
+Read bekommt eine zu hohe MAPQ: In der Simulation (2 Mio. Paare) 1.867 statt 74 falsch gesetzte
+Reads mit MAPQ ab 20. Mit der Regel bleiben es 74.
+
+Gemessen in der Cloud mit N = 4:
+
+| Messung | Vorgabe | `GC_ORT_DIAGONAL=4` |
+|---|---|---|
+| Simulation, Ausrichten | 155 s | 146 s |
+| Simulation, falsch mit MAPQ ab 20 | 74 | 74 |
+| Echte HG002-Reads (421.564 Paare), Ausrichten | 15,8 s | 13,6 s |
+| Echte Reads, gleiche Zeilen | | 842.746 von 843.128 |
+| Echte Reads, Zusatzzeilen | 1.480 | 1.442 |
+| Echte Reads, Zusatzzeilen mit MAPQ ab 20 | 498 | 503 (466 gemeinsam) |
+
+Die verlorenen Zusatzzeilen sind fast alle kurze Stücke (35 bis 50 Basen) mit MAPQ 0 in
+Wiederholungen. Eine Rettungsregel (häufige Treffer doch orten, wenn sie sonst ungedeckte
+Basen tragen) brachte sie nicht zurück und ist nicht im Code. Mit `GC_ORT_DIAGONAL_LANG=24`
+verschwindet der Zeitgewinn auf echten Reads.
+
+Stand: nicht byte-gleich, deshalb Vorgabe aus. Offen sind die Messung am Mac (dort hat das
+Orten einen kleineren Anteil) und GIAB chr20 gegen die Vorgabe.
