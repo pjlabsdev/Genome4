@@ -121,14 +121,28 @@ pub fn regions_from_intervals(
     crate::region::neuer_read();
     let l = index.reference().len();
     let frac_rep = repeat_fraction(intervals, opt.seed.max_occ, read.len());
+    let timed = crate::zeiten::on();
+    let t0 = timed.then(std::time::Instant::now);
     let seeds = match crate::seed::diagonal_limit() {
         Some(limit) => crate::seed::locate_seeds_diagonal(index, read, intervals, &opt.seed, limit),
         None => locate_seeds(index, intervals, &opt.seed),
     };
+    let t1 = timed.then(std::time::Instant::now);
     let chains = filter_chains(chain_seeds(&seeds, l, &opt.chain), &opt.filter);
+    let t2 = timed.then(std::time::Instant::now);
     let mut regions = Vec::new();
     for c in &chains {
         chain_to_regions(index, read, c, &opt.region, &mut regions);
+    }
+    if let (Some(t0), Some(t1), Some(t2)) = (t0, t1, t2) {
+        use crate::zeiten::{STAGE, add};
+        add(&STAGE[0], (t1 - t0).as_nanos() as u64, seeds.len() as u64);
+        add(&STAGE[1], (t2 - t1).as_nanos() as u64, chains.len() as u64);
+        add(
+            &STAGE[2],
+            t2.elapsed().as_nanos() as u64,
+            regions.len() as u64,
+        );
     }
     let sc = &opt.region.scoring;
     sort_dedup(&mut regions, index, Some(read), sc, &opt.finalize);

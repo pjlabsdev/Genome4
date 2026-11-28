@@ -113,23 +113,124 @@ fn quick_region(
     fast.map(|x| vec![x]).or_else(|| {
         let s = opt.strobe_index.as_ref()?;
         let r = crate::strobe::strobe_regions(index, s, read, opt);
-        if r.is_none()
-            && strobe_seed_mode()
-            && crate::strobe::LAST_CLOSE.with(|c| c.get())
-            && let Some(seeds) = crate::strobe::strobe_seeds(index, s, read, opt)
-        {
+        let mode = strobe_seed_mode();
+        let close = crate::strobe::LAST_CLOSE.with(|c| c.get());
+        let partial = mode >= 2 && crate::strobe::LAST_PARTIAL.with(|c| c.get());
+        if r.is_none() && mode >= 1 && (close || partial) {
+            use crate::zeiten::{SAAT, add};
+            let timed = crate::zeiten::on();
+            let lap = |k: usize, t: &mut Option<std::time::Instant>| {
+                if let Some(t0) = t {
+                    add(&SAAT[k], t0.elapsed().as_nanos() as u64, 1);
+                    *t = Some(std::time::Instant::now());
+                }
+            };
+            let mut t = timed.then(std::time::Instant::now);
+            let seeds = crate::strobe::strobe_seeds(index, s, read, opt);
+            lap(0, &mut t);
+            let mut seeds = seeds?;
             let regs = crate::sam::regions_from_seeds(index, read, &seeds, opt);
+            lap(1, &mut t);
+            // Deckt der beste Bereich den Read nicht bis auf wenige Basen, könnte der Rest
+            // woanders liegen (Zusatzzeile). Kurze Stücke sehen die Strobes nicht.
+            let free = strobe_seed_free();
+            let len = read.len() as i32;
+            let (qb, qe) = regs.iter().max_by_key(|r| r.score).map(|r| (r.qb, r.qe))?;
+            if free < 0 || (qb <= free && len - qe <= free) {
+                return Some(regs);
+            }
+            if mode < 2 {
+                return None;
+            }
+            // Nachsuche: Seeds nur für die freien Enden suchen und orten, mit den Strobe-Seeds
+            // zusammen verketten und verlängern.
+            let min = opt.seed.min_seed_len as i32;
+            let mut extra = false;
+            for (a, b) in [(0, qb), (qe, len)] {
+                if b - a < min {
+                    continue;
+                }
+                // Mit Rand in den gedeckten Teil hinein: Der Treffer eines Stücks, das woanders
+                // liegt, reicht oft dort hinein und ist erst in voller Länge selten.
+                let edge = strobe_seed_edge();
+                let (fa, fb) = (a as u32, b as u32);
+                let (a, b) = ((a - edge).max(0) as usize, (b + edge).min(len) as usize);
+                let mut iv = crate::seed::collect_intervals(index, &read[a..b], &opt.seed);
+                for m in &mut iv {
+                    m.start += a as u32;
+                    m.end += a as u32;
+                }
+                // Nur Treffer, die merklich ins freie Ende reichen; die übrigen liegen im
+                // gedeckten Teil, den die Strobe-Seeds schon tragen.
+                let (need, most) = strobe_seed_end();
+                iv.retain(|m| {
+                    m.end.min(fb).saturating_sub(m.start.max(fa)) >= need && m.interval.size <= most
+                });
+                let found = crate::seed::locate_seeds(index, &iv, &opt.seed);
+                extra |= !found.is_empty();
+                seeds.extend(found);
+            }
+            lap(2, &mut t);
+            if !extra {
+                return Some(regs);
+            }
+            seeds.sort_unstable_by_key(|s| (s.qbeg, s.rbeg, s.len));
+            seeds.dedup_by(|a, b| a.qbeg == b.qbeg && a.rbeg == b.rbeg && a.len == b.len);
+            let regs = crate::sam::regions_from_seeds(index, read, &seeds, opt);
+            lap(3, &mut t);
             return (!regs.is_empty()).then_some(regs);
         }
         r
     })
 }
 
+/// Strobe-Saat: so viele Basen dürfen an jedem Ende des besten Bereichs frei bleiben
+/// (`GC_STROBE_SAAT_FREI`, Vorgabe 10; negativ = keine Prüfung).
+fn strobe_seed_free() -> i32 {
+    static N: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("GC_STROBE_SAAT_FREI")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(10)
+    })
+}
+
+/// Strobe-Saat mit Nachsuche: Rand um die freien Enden (`GC_STROBE_SAAT_RAND`, Vorgabe 40).
+fn strobe_seed_edge() -> i32 {
+    static N: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("GC_STROBE_SAAT_RAND")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(40)
+    })
+}
+
+/// Strobe-Saat mit Nachsuche: Ein Treffer zählt, wenn er mindestens so viele Basen ins freie
+/// Ende reicht (`GC_STROBE_SAAT_ENDE`, Vorgabe 8) und höchstens so viele Fundstellen hat
+/// (`GC_STROBE_SAAT_ENDE_MAX`, Vorgabe ohne Grenze).
+fn strobe_seed_end() -> (u32, u64) {
+    static N: std::sync::OnceLock<(u32, u64)> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        let get = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
+        (
+            get("GC_STROBE_SAAT_ENDE").unwrap_or(8) as u32,
+            get("GC_STROBE_SAAT_ENDE_MAX").unwrap_or(u64::MAX),
+        )
+    })
+}
+
 /// Versuch Strobe-Saat: Reads mit zu nahem Zweitem (ohne gesperrte Randstrobes) bekommen
 /// ihre Seeds aus den Strobe-Treffern statt aus der SMEM-Suche (`GC_STROBE_SAAT=1`).
-fn strobe_seed_mode() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("GC_STROBE_SAAT").is_ok_and(|v| v == "1"))
+fn strobe_seed_mode() -> u8 {
+    static ON: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("GC_STROBE_SAAT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
 }
 
 /// Bereiche aller Reads ([`crate::sam::find_regions`]), auf `threads` Kernen, die Seed-Suche in

@@ -150,6 +150,9 @@ thread_local! {
     /// Der letzte Read fiel wegen Wiederholungen aus dem Strobeweg (gesperrt oder Zweiter zu
     /// nah), nicht wegen Fehlern im Read.
     pub static LAST_REPEAT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Der letzte Read fiel wegen abgeschnittener Enden oder zu schwachem Score heraus, ohne
+    /// gesperrte Randstrobes (für die Strobe-Saat mit Nachsuche).
+    pub static LAST_PARTIAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::new(Scratch::default());
 }
 
@@ -315,6 +318,7 @@ pub fn strobe_regions(
     bump(&COUNTS.tried);
     LAST_CLOSE.with(|c| c.set(false));
     LAST_REPEAT.with(|c| c.set(false));
+    LAST_PARTIAL.with(|c| c.set(false));
     let so = &opt.strobe;
     let len = read.len();
     if len < 60 || read.iter().any(|&c| c > 3) {
@@ -524,7 +528,12 @@ pub fn strobe_regions(
                 continue;
             } else {
                 bump(&COUNTS.local);
+                let t0 = crate::zeiten::on().then(std::time::Instant::now);
                 let r = crate::local::local_align(read, &target, sc, byte, 0, true);
+                if let Some(t0) = t0 {
+                    let ns = t0.elapsed().as_nanos() as u64;
+                    crate::zeiten::add(&crate::zeiten::STROBE_LOCAL, ns, 1);
+                }
                 (
                     r.score,
                     tb + r.tb as u64,
@@ -583,6 +592,7 @@ pub fn strobe_regions(
             let n = qb as u64;
             if rb < n || (rb < l) != (rb - n < l) {
                 bump(&COUNTS.clipped);
+                LAST_PARTIAL.with(|c| c.set(blocked == 0));
                 return None;
             }
             let d = side(&read[..qb as usize], &index.text_range(rb - n, rb));
@@ -598,6 +608,7 @@ pub fn strobe_regions(
             };
             if d < -opt.region.pen_clip5 || gapped.is_none_or(|b| b > d) {
                 bump(&COUNTS.clipped);
+                LAST_PARTIAL.with(|c| c.set(blocked == 0));
                 return None;
             }
             truesc += d;
@@ -607,6 +618,7 @@ pub fn strobe_regions(
             let n = (len as i32 - qe) as u64;
             if re + n > 2 * l || (re <= l) != (re + n <= l) {
                 bump(&COUNTS.clipped);
+                LAST_PARTIAL.with(|c| c.set(blocked == 0));
                 return None;
             }
             let d = side(&read[qe as usize..], &index.text_range(re, re + n));
@@ -634,6 +646,7 @@ pub fn strobe_regions(
             };
             if d < -opt.region.pen_clip3 || gapped.is_none_or(|b| b > d) {
                 bump(&COUNTS.clipped);
+                LAST_PARTIAL.with(|c| c.set(blocked == 0));
                 return None;
             }
             truesc += d;
@@ -641,6 +654,7 @@ pub fn strobe_regions(
         }
         if truesc < len as i32 * sc.matching - so.max_loss {
             bump(&COUNTS.too_weak);
+            LAST_PARTIAL.with(|c| c.set(blocked == 0));
             return None;
         }
         let close = score - second < so.min_gap;

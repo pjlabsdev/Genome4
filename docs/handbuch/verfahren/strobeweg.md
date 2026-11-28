@@ -362,3 +362,50 @@ zusammen (N = 32, Wiederholungs-Reads im Strobeweg, `GC_ORT_DIAGONAL=4`,
 
 Stand: nicht byte-gleich, deshalb Vorgabe aus. Offen: Tempo am Mac auf den 10 Mio. Paaren aus
 dem ganzen Genom (dort liegen zwei Drittel der teuren Reads in Wiederholungen) und GIAB chr20.
+
+## Versuch: Strobe-Saat mit Nachsuche (2026-11-28, Vorgabe aus)
+
+Die Stufenmessung (`GC_ZEITEN=1`, Felder `voll_orten_ns`, `voll_ketten_ns`,
+`voll_verlaengern_ns`) zeigt auf echten Reads aus dem ganzen Genom: 68 % der Zeit des vollen
+Wegs gehen ins Orten der Fundstellen (rund 7 µs je Fundstelle, weil jede im Mittel acht
+Schritte durch die BWT braucht), 16 % ins Verlängern, 3 % ins Verketten.
+
+`GC_STROBE_SAAT=2` erweitert die Strobe-Saat von oben. Sie gilt jetzt für alle Reads, die den
+Strobeweg ohne gesperrte Randstrobes verlassen: wegen zu nahem Zweitem, abgeschnittener Enden
+oder zu schwachem Score. Der Ablauf:
+
+1. Seeds aus den Strobe-Treffern (je Diagonale die Strecken gleicher Basen), verketten und
+   verlängern wie im vollen Weg. Kein Orten.
+2. Deckt der beste Bereich den Read bis auf `GC_STROBE_SAAT_FREI` Basen je Ende (Vorgabe 10),
+   ist der Read fertig.
+3. Sonst die Nachsuche: Die SMEM-Suche läuft nur über die freien Enden, mit
+   `GC_STROBE_SAAT_RAND` Basen Rand in den gedeckten Teil hinein (Vorgabe 40). Ein Treffer
+   zählt, wenn er mindestens `GC_STROBE_SAAT_ENDE` Basen ins freie Ende reicht (Vorgabe 8).
+   Diese Treffer werden geortet und mit den Strobe-Seeds zusammen verkettet und verlängert.
+
+Die Nachsuche ist nötig: Ohne sie gehen Zusatzzeilen verloren, weil ein kurzes Stück, das
+woanders liegt, keinen ganzen Randstrobe enthält (2.186 auf 1.939 Zusatzzeilen). Der Rand ist
+nötig, weil der Treffer eines solchen Stücks oft in den gedeckten Teil hineinreicht und erst in
+voller Länge selten ist (ohne Rand 568 von 651 Zusatzzeilen mit MAPQ ab 20 gleich, mit Rand 610
+bis 617). `GC_STROBE_SAAT=1` ist der alte Versuch, jetzt mit der Prüfung aus Schritt 2 (Reads
+mit freien Enden gehen den vollen Weg).
+
+Messsatz: 476.406 echte HG002-Paare aus 250 zufälligen Stellen (je 10.000 Basen) des ganzen
+Genoms, gemischt. 91 % der Reads nimmt der Strobeweg, wie am Mac. Cloud, 4 Kerne:
+
+| Fassung | Ausrichten | gleiche Zeilen | Zusatzzeilen | davon MAPQ ≥ 20 |
+|---|---|---|---|---|
+| Vorgabe | 35,0 s | | 2.186 | 651 |
+| `GC_STROBE_SAAT=2` | 29,9 bis 31,1 s | 99,75 % | 2.140 | 651 |
+| `GC_ORT_HAEUFIG=32`, Wiederholungs-Reads im Strobeweg, `GC_ORT_DIAGONAL=4`, `GC_PARTNER_ZUERST=60` | 25,1 s | 99,03 % | 2.087 | |
+
+Simulation (2 Mio. Paare): `GC_STROBE_SAAT=2` 126 s statt 155 s, 93 statt 74 falsch mit MAPQ ab
+20, Verteilung der MAPQ unverändert. Mit `GC_ORT_HAEUFIG=32` dazu 102 s und 104 falsch.
+
+Was der neue Weg je Read kostet (`saat_0` bis `saat_3` im Protokoll: Seeds aus Strobes, erste
+Bereiche, Nachsuche, zweite Bereiche): 0,03 ms, 0,13 ms, 0,62 ms (nur ein Viertel der Reads),
+0,36 ms. Die Nachsuche ist teuer, weil die SMEM-Suche hier Read für Read läuft statt
+verschränkt in Gruppen. Offen: Nachsuche in Gruppen, Mac-Messung, GIAB chr20.
+
+Übrig im vollen Weg bleiben Reads mit gesperrten Randstrobes (1,7 ms je Read) und Reads ganz
+ohne Strobe-Treffer (1,2 ms je Read).

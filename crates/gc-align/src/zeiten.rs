@@ -25,6 +25,12 @@ pub static ERR_SEED: [AtomicU64; 2] = [Z, Z];
 pub static ERR_SEED_N: AtomicU64 = AtomicU64::new(0);
 /// Versuch Partner zuerst: versucht, genommen (immer gezählt).
 pub static PARTNER_FIRST: [AtomicU64; 2] = [Z, Z];
+/// Lokale Ausrichtung im Strobeweg: Nanosekunden, Anzahl.
+pub static STROBE_LOCAL: [AtomicU64; 2] = [Z, Z];
+/// Voller Weg in Stufen: Orten (ns, Fundstellen), Ketten (ns, Ketten), Verlängern (ns, Bereiche).
+pub static STAGE: [[AtomicU64; 2]; 3] = [[Z, Z], [Z, Z], [Z, Z]];
+/// Strobe-Saat: Seeds aus Strobes, erste Bereiche, Nachsuche mit Orten, zweite Bereiche (ns, Anzahl).
+pub static SAAT: [[AtomicU64; 2]; 4] = [[Z, Z], [Z, Z], [Z, Z], [Z, Z]];
 /// Paare je Art.
 pub static PAIRS: [AtomicU64; 3] = [Z, Z, Z];
 
@@ -46,9 +52,21 @@ pub fn counts() -> Vec<(String, u64)> {
         ("voll_fehler_seedsuche_ns".into(), g(&ERR_SEED[0])),
         ("voll_fehler_fundstellen".into(), g(&ERR_SEED[1])),
         ("voll_fehler_seeds".into(), g(&ERR_SEED_N)),
+        ("strobe_lokal_ns".into(), g(&STROBE_LOCAL[0])),
+        ("strobe_lokal".into(), g(&STROBE_LOCAL[1])),
+        ("voll_orten_ns".into(), g(&STAGE[0][0])),
+        ("voll_orten_fundstellen".into(), g(&STAGE[0][1])),
+        ("voll_ketten_ns".into(), g(&STAGE[1][0])),
+        ("voll_ketten".into(), g(&STAGE[1][1])),
+        ("voll_verlaengern_ns".into(), g(&STAGE[2][0])),
+        ("voll_bereiche".into(), g(&STAGE[2][1])),
         ("partner_zuerst_versucht".into(), g(&PARTNER_FIRST[0])),
         ("partner_zuerst_genommen".into(), g(&PARTNER_FIRST[1])),
     ];
+    for (k, c) in SAAT.iter().enumerate() {
+        v.push((format!("saat_{k}_ns"), g(&c[0])));
+        v.push((format!("saat_{k}"), g(&c[1])));
+    }
     for k in 0..3 {
         v.push((format!("paare_{k}"), g(&PAIRS[k])));
         v.push((format!("partnersuche_{k}_ns"), g(&RESCUE[k][0])));
