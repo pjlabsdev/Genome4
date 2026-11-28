@@ -415,27 +415,40 @@ vorgemerkt, ihre SMEM-Suchen laufen zu sechzehn verschränkt. Die Ausgabe ist di
 `GC_STROBE_SAAT=2`. Die Suche selbst sinkt dadurch auf 0,1 ms je Read; es bleibt das Orten
 (`saat_4`: SMEM-Suche, `saat_5`: Orten im Protokoll).
 
-## Befund: Das Ausdünnen der Suffix-Array-Stichproben kostet am meisten (2026-11-28)
+## Berichtigung: Abstand der Suffix-Array-Stichproben in den Cloud-Messungen (2026-11-29)
 
-Der Index `kompakt` speichert jede 32. Zeile des Suffix-Arrays. `--sa-ausduennen 8` (die Wahl
-des Speicherplans auf 16 GB) behält davon jede achte: Eine Fundstelle braucht dann im Mittel
-256 statt 32 Schritte durch die BWT. Gespart werden 0,85 GB von 0,97 GB.
+Die Cloud-Messungen vom 28.11. in diesem Kapitel (ab „Versuch: Partner zuerst“) liefen mit
+`--sa-ausduennen 8` auf dem Index `kompakt`, der nur jede 32. Zeile des Suffix-Arrays speichert:
+Abstand 256, eine Fundstelle braucht im Mittel 256 Schritte durch die BWT. Am Mac liegt der
+Index `standard` (jede 8. Zeile), dort ergibt `--sa-ausduennen 8` den Abstand 64. Die Cloud war
+also viermal schlechter gestellt als der Mac. Das Orten erschien dadurch zu teuer (68 % des
+vollen Wegs statt 37 %), und Versuche, die am Orten sparen, erschienen zu groß. Die Zeiten oben
+gelten für Abstand 256; Fehlerzahlen und Zeilenvergleiche hängen nicht vom Abstand ab.
 
-Cloud, 4 Kerne, Ganzgenom-Messsatz (476.406 echte HG002-Paare), Vorgabe sonst unverändert,
-alle Ausgaben byte-gleich:
+Ganzgenom-Messsatz (476.406 echte HG002-Paare), Cloud, 4 Kerne, Vorgabe, alle byte-gleich:
 
-| `--sa-ausduennen` | Ausrichten | Orten im vollen Weg |
-|---|---|---|
-| 8 | 35,0 s | 62,5 s Rechenzeit |
-| 4 | 27,1 s | 32,3 s |
-| 1 | 21,5 s | 9,3 s |
+| Abstand der Stichproben | Cloud (`kompakt`) | Mac (`standard`) | Ausrichten | Orten im vollen Weg |
+|---|---|---|---|---|
+| 256 | `--sa-ausduennen 8` | | 35,0 s | 62,5 s Rechenzeit |
+| 128 | 4 | | 27,1 s | 32,3 s |
+| 64 | 2 | 8 (so laufen die Mac-Messungen) | 22,5 s | 16,9 s |
+| 32 | 1 | 4 (0,5 GB mehr) | 21,5 s | 9,3 s |
 
-Mit Stufe 1 bringen die Versuche oben nur noch wenig dazu (`GC_STROBE_SAAT=3`: 20,6 s;
-`GC_ORT_HAEUFIG=32` mit `GC_PARTNER_ZUERST=60`: 19,2 s), weil sie alle am Orten sparen.
+Die Versuche neu gemessen bei Abstand 64, dem Stand des Macs:
 
-Die Mac-Messung vom 28.11. nachmittags (Stufe 4: 462 s statt 383 s) lief direkt nach einem Lauf
-mit 4.096 MB Ortsspeicher und gilt als gestört. Offen: saubere Messung am Mac (abwechselnd,
-mit Pausen), danach den Speicherplan anpassen.
+| Fassung | Ausrichten | Rechenzeit | gleiche Zeilen |
+|---|---|---|---|
+| Vorgabe | 22,5 s | 85,6 s | |
+| `GC_STROBE_SAAT=3` | 22,2 s | 77,3 s | 99,75 % |
+| `GC_ORT_HAEUFIG=32`, `GC_PARTNER_ZUERST=60` | 21,4 s | 79,8 s | 99,38 % |
+| beides zusammen | 20,0 s | 68,5 s | 99,52 % |
+| `GC_ORT_HAEUFIG=32`, Wiederholungs-Reads im Strobeweg (Vorsicht `gesperrt`, 256 Kandidaten, billig ab 1), `GC_ORT_DIAGONAL=4`, `GC_PARTNER_ZUERST=60` | 18,0 s | 66,0 s | 99,03 % |
+
+Bei Abstand 64 verteilt sich die Rechenzeit der Vorgabe so: Strobeweg 28 %, Orten 20 %,
+Verlängern 17 %, Partnersuche 14 %, SMEM-Suche rund 11 %, Zeilen 5 %, Verketten 3 %.
+
+Lehre für die Messungen: Index-Variante und Schalter der Cloud zuerst mit dem Mac abgleichen.
+Die Cloud-Skripte nutzen seit dem 29.11. `--sa-ausduennen 2`.
 
 ## Der Strobeweg in Stufen (2026-11-29)
 
