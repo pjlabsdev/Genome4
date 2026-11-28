@@ -155,6 +155,11 @@ fn mark_every() -> u64 {
     })
 }
 
+fn join_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("GC_ORT_VERBUND").map_or(true, |v| v != "0"))
+}
+
 fn marks_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("GC_ORT_ZWISCHEN").is_ok_and(|v| v == "1"))
@@ -1118,6 +1123,9 @@ impl FmIndex {
         if !self.locate_cache.0.is_empty() && marks_on() {
             return self.locate_many_marked(rows, out);
         }
+        if rows.len() >= 2 && join_on() {
+            return self.locate_many_joined(rows, out);
+        }
         const LANES: usize = 32;
         let start = out.len();
         out.resize(start + rows.len(), 0);
@@ -1171,6 +1179,124 @@ impl FmIndex {
             for i in 0..live {
                 row[i] = self.c_before[code[i] as usize] + self.occ(code[i], row[i]);
                 steps[i] += 1;
+            }
+        }
+    }
+
+    /// Wie [`FmIndex::locate_many`], im Verbund: Führt der Weg einer Zeile rückwärts durch die BWT
+    /// auf eine andere der gefragten Zeilen, hört er dort auf und übernimmt später deren Ort
+    /// plus die gegangenen Schritte. Die Seeds eines Reads liegen an seinem wahren Ort nur
+    /// wenige Basen auseinander: Der Weg des hinteren Seeds trifft nach so vielen Schritten auf
+    /// die Zeile des vorderen, lange vor der nächsten Stichprobe. Dasselbe Ergebnis (Schalter
+    /// zurück: `GC_ORT_VERBUND=0`).
+    fn locate_many_joined(&self, rows: &[u64], out: &mut Vec<u64>) {
+        const LANES: usize = 32;
+        const NONE: u32 = u32::MAX;
+        const FILTER_BITS: u32 = 12;
+        let start = out.len();
+        out.resize(start + rows.len(), 0);
+        let out = &mut out[start..];
+        let interval = u64::from(self.sa_interval);
+        // Die gefragten Zeilen sortiert (bei gleichen Zeilen der erste Platz zuerst), davor ein
+        // Bitfilter: Die meisten Schritte treffen keine gefragte Zeile.
+        let mut order: Vec<(u64, u32)> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, &r)| (r, i as u32))
+            .collect();
+        order.sort_unstable();
+        let bit = |r: u64| (r.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - FILTER_BITS)) as usize;
+        let mut bits = [0u64; 1 << (FILTER_BITS - 6)];
+        for &(r, _) in &order {
+            bits[bit(r) >> 6] |= 1 << (bit(r) & 63);
+        }
+        // Für Zeilen im Verbund: Platz der getroffenen Zeile und Schritte bis dorthin.
+        let mut parent = vec![(NONE, 0u32); rows.len()];
+        let mut done = vec![false; rows.len()];
+        let mut row = [0u64; LANES];
+        let mut first = [0u64; LANES];
+        let mut steps = [0u64; LANES];
+        let mut slot = [0usize; LANES];
+        let mut code = [0u8; LANES];
+        let (mut live, mut next) = (0, 0);
+        loop {
+            while live < LANES && next < rows.len() {
+                if let Some(pos) = self.cache_get(rows[next]) {
+                    out[next] = pos;
+                    done[next] = true;
+                } else {
+                    (row[live], first[live], steps[live], slot[live]) =
+                        (rows[next], rows[next], 0, next);
+                    live += 1;
+                }
+                next += 1;
+            }
+            if live == 0 {
+                break;
+            }
+            let mut i = 0;
+            while i < live {
+                let r = row[i];
+                let found = if r == self.primary {
+                    Some(steps[i])
+                } else if r & (interval - 1) == 0 {
+                    Some(self.sa_sample((r >> self.sa_shift) as usize) + steps[i])
+                } else {
+                    None
+                };
+                let mut leave = false;
+                if let Some(pos) = found {
+                    out[slot[i]] = pos;
+                    done[slot[i]] = true;
+                    self.cache_put(first[i], pos);
+                    leave = true;
+                } else if steps[i] > 0 && bits[bit(r) >> 6] >> (bit(r) & 63) & 1 == 1 {
+                    let k = order.partition_point(|e| e.0 < r);
+                    if k < order.len() && order[k].0 == r && order[k].1 as usize != slot[i] {
+                        parent[slot[i]] = (order[k].1, steps[i] as u32);
+                        leave = true;
+                    }
+                }
+                if leave {
+                    live -= 1;
+                    (row[i], first[i], steps[i], slot[i]) =
+                        (row[live], first[live], steps[live], slot[live]);
+                } else {
+                    i += 1;
+                }
+            }
+            for i in 0..live {
+                code[i] = self.bwt(row[i]);
+            }
+            for i in 0..live {
+                row[i] = self.c_before[code[i] as usize] + self.occ(code[i], row[i]);
+                steps[i] += 1;
+            }
+        }
+        // Verbund auflösen: der Kette bis zu einer fertigen Zeile folgen, dann zurück.
+        let mut path = Vec::new();
+        for s in 0..rows.len() {
+            if done[s] {
+                continue;
+            }
+            path.clear();
+            let mut cur = s;
+            while !done[cur] && parent[cur].0 != NONE {
+                path.push(cur);
+                cur = parent[cur].0 as usize;
+            }
+            let mut pos = if done[cur] {
+                out[cur]
+            } else {
+                // Kommt nicht vor (jede offene Zeile hat einen Verbund); zur Sicherheit einzeln.
+                self.locate(rows[cur])
+            };
+            out[cur] = pos;
+            done[cur] = true;
+            for &p in path.iter().rev() {
+                pos += u64::from(parent[p].1);
+                out[p] = pos;
+                done[p] = true;
             }
         }
     }

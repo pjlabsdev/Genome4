@@ -471,3 +471,22 @@ Zwei Änderungen daraus, beide byte-gleich und in der Vorgabe an:
 
 Der Strobeweg braucht damit 24,4 s statt 26,9 s Rechenzeit. Sortieren der Treffer nach Ziffern
 statt durch Vergleichen brachte nichts und ist nicht im Code.
+
+## Orten im Verbund (2026-11-29)
+
+Beim Orten geht jede gefragte Zeile des Suffix-Arrays so lange rückwärts
+durch die BWT, bis sie auf eine Stichprobe trifft. Werden mehrere Zeilen
+zugleich gefragt, kann der Rückweg einer Zeile auf eine andere gefragte
+Zeile führen. Dann hört er dort auf und übernimmt am Ende deren Ort plus
+die bis dahin gegangenen Schritte (`locate_many_joined` in
+`crates/gc-index/src/fm.rs`). Ein kleiner Bitfilter hält die Prüfung je
+Schritt billig.
+
+Die Ausgabe ist byte-gleich auf allen drei Messsätzen (Ganzgenom-Messsatz,
+chr20-Messsatz, Simulation). Der Gewinn ist klein: auf dem
+Ganzgenom-Messsatz sinkt die Rechenzeit des Ortens von 17,1 s auf 16,2 s
+(zwei Läufe je Stellung, Stichprobenabstand 64 wie am Mac), die
+Ausrichtzeit von 22,8 s auf 22,4 s. Auf dem chr20-Messsatz und der
+Simulation liegt der Unterschied in der Streuung.
+
+Zurückschalten: `GC_ORT_VERBUND=0`.
