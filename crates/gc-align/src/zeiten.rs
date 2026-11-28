@@ -32,6 +32,47 @@ pub static STAGE: [[AtomicU64; 2]; 3] = [[Z, Z], [Z, Z], [Z, Z]];
 /// Strobe-Saat: Seeds aus Strobes, erste Bereiche, Nachsuche mit Orten, zweite Bereiche;
 /// in Gruppen (`GC_STROBE_SAAT=3`) dazu 4 = SMEM-Suche (ns, Treffer), 5 = Orten (ns, Fundstellen).
 pub static SAAT: [[AtomicU64; 2]; 6] = [[Z, Z], [Z, Z], [Z, Z], [Z, Z], [Z, Z], [Z, Z]];
+/// Strobeweg in Stufen (ns): Randstrobes, Abfragen, Gruppen, Kandidaten (mit lokal), Abschluss.
+pub static STROBE_STAGE: [AtomicU64; 5] = [Z, Z, Z, Z, Z];
+
+/// Stoppuhr für die Stufen des Strobewegs: `lap(k)` rechnet die Zeit seit dem letzten Aufruf
+/// der Stufe `k` zu; beim Verlassen geht der Rest an die zuletzt genannte Stufe.
+pub struct Laps {
+    t: Option<std::time::Instant>,
+    last: usize,
+}
+
+impl Laps {
+    pub fn new() -> Self {
+        Laps {
+            t: on().then(std::time::Instant::now),
+            last: 0,
+        }
+    }
+
+    pub fn lap(&mut self, k: usize) {
+        if let Some(t) = self.t {
+            STROBE_STAGE[k].fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            self.t = Some(std::time::Instant::now());
+        }
+        self.last = k;
+    }
+}
+
+impl Default for Laps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for Laps {
+    fn drop(&mut self) {
+        let k = (self.last + 1).min(4);
+        self.lap(k);
+    }
+}
+
+pub static HITS: [AtomicU64; 10] = [Z, Z, Z, Z, Z, Z, Z, Z, Z, Z];
 /// Paare je Art.
 pub static PAIRS: [AtomicU64; 3] = [Z, Z, Z];
 
@@ -64,6 +105,12 @@ pub fn counts() -> Vec<(String, u64)> {
         ("partner_zuerst_versucht".into(), g(&PARTNER_FIRST[0])),
         ("partner_zuerst_genommen".into(), g(&PARTNER_FIRST[1])),
     ];
+    for (k, c) in STROBE_STAGE.iter().enumerate() {
+        v.push((format!("strobe_stufe_{k}_ns"), g(c)));
+    }
+    for (k, c) in HITS.iter().enumerate() {
+        v.push((format!("treffer_{k}"), g(c)));
+    }
     for (k, c) in SAAT.iter().enumerate() {
         v.push((format!("saat_{k}_ns"), g(&c[0])));
         v.push((format!("saat_{k}"), g(&c[1])));

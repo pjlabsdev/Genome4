@@ -297,6 +297,11 @@ fn prefetch_on() -> bool {
     *ON.get_or_init(|| std::env::var("GC_STROBE_VORAB").map_or(true, |v| v != "0"))
 }
 
+fn select_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("GC_STROBE_AUSWAHL").map_or(true, |v| v != "0"))
+}
+
 /// Ein Bereich für den Read oder `None` (dann der volle Weg).
 pub fn strobe_region(
     index: &FmIndex,
@@ -327,6 +332,7 @@ pub fn strobe_regions(
     }
     SCRATCH.with(|s| {
         let s = &mut *s.borrow_mut();
+        let mut laps = crate::zeiten::Laps::new();
         s.rc.clear();
         s.rc.extend(read.iter().rev().map(|&c| 3 - c));
         s.hits.clear();
@@ -348,6 +354,7 @@ pub fn strobe_regions(
                 strobes.prefetch_entries(h);
             }
         }
+        laps.lap(0);
         // Treffer: Strang (Bit 63) | Diagonale + 2^32 (Ort im Vorwärtsstrang minus Ort im Read)
         for strand in 0..2u64 {
             if !pre {
@@ -371,6 +378,17 @@ pub fn strobe_regions(
                 }
             }
         }
+        if crate::zeiten::on() {
+            use std::sync::atomic::Ordering::Relaxed;
+            let n = s.hits.len() as u64;
+            crate::zeiten::HITS[0].fetch_add(n, Relaxed);
+            crate::zeiten::HITS[1 + (n > 64) as usize + (n > 512) as usize + (n > 4096) as usize]
+                .fetch_add(1, Relaxed);
+            crate::zeiten::HITS[5 + (n > 64) as usize + (n > 512) as usize + (n > 4096) as usize]
+                .fetch_add(n, Relaxed);
+            crate::zeiten::HITS[9].fetch_add((s.st.len() + s.st2.len()) as u64, Relaxed);
+        }
+        laps.lap(1);
         // Gesperrte Randstrobes (Wiederholungen) könnten einen gleich guten Ort verbergen. Erlaubt
         // ist nur ein kleiner Anteil, damit der Rest des Reads jede nahe Kopie mitfindet.
         if blocked > 0 && blocked * 100 > (blocked + usable) * so.max_blocked_percent {
@@ -393,8 +411,16 @@ pub fn strobe_regions(
             s.groups.push(((j - i) as u32, s.hits[(i + j) / 2]));
             i = j;
         }
-        s.groups
-            .sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        // Gebraucht werden nur die größten Gruppen in ihrer Reihenfolge und die erste danach:
+        // erst auswählen, dann nur diese sortieren (Reads aus Wiederholungen haben Tausende
+        // Gruppen). Dasselbe Ergebnis; Schalter zurück: `GC_STROBE_AUSWAHL=0`.
+        let order = |a: &(u32, u64), b: &(u32, u64)| b.0.cmp(&a.0).then(a.1.cmp(&b.1));
+        if select_on() && s.groups.len() > so.candidates + 1 {
+            s.groups.select_nth_unstable_by(so.candidates, order);
+            s.groups[..so.candidates].sort_unstable_by(order);
+        } else {
+            s.groups.sort_unstable_by(order);
+        }
         let sc = &opt.region.scoring;
         let l = index.reference().len();
         // Die Fenster der Kandidaten vorab in den Cache holen (gleiche Rechnung wie unten, im
@@ -407,6 +433,7 @@ pub fn strobe_regions(
                 index.reference().forward.prefetch_range(fb, fe);
             }
         }
+        laps.lap(2);
         let byte = len as i32 * sc.matching < 250;
         let bound_ok = crate::fast::kmer_bound_holds(sc);
         // (Score, Textanfang, Textende, Read-Anfang, Read-Ende)
@@ -575,6 +602,7 @@ pub fn strobe_regions(
                 return None;
             }
         }
+        laps.lap(3);
         let Some((score, mut rb, mut re, qb, qe)) = best else {
             bump(&COUNTS.no_hit);
             return None;

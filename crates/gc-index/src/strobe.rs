@@ -105,6 +105,26 @@ pub struct StrobeIndex {
     /// Hashes (Fach << 16 | Schlüssel) mit mehr als [`KEEP_MAX`] Orten; ihre Orte sind nicht
     /// gespeichert, sie gelten als gesperrt.
     blocked: Vec<u64>,
+    /// Vorfilter für `blocked` (ein Bit je Streuwert, aus `blocked` gerechnet): Die meisten
+    /// Abfragen sind nicht gesperrt und sparen sich so die Suche in der Liste.
+    blocked_bits: Vec<u64>,
+}
+
+/// Bits des Vorfilters der Sperrliste (Zweierexponent).
+const BLOCKED_FILTER_BITS: u32 = 17;
+
+fn blocked_slot(x: u64) -> (usize, u64) {
+    let b = x.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - BLOCKED_FILTER_BITS);
+    ((b / 64) as usize, 1 << (b % 64))
+}
+
+fn blocked_filter(blocked: &[u64]) -> Vec<u64> {
+    let mut bits = vec![0u64; 1 << (BLOCKED_FILTER_BITS - 6)];
+    for &x in blocked {
+        let (w, m) = blocked_slot(x);
+        bits[w] |= m;
+    }
+    bits
 }
 
 /// Höchstens so viele Orte je Randstrobe werden gespeichert.
@@ -312,6 +332,7 @@ impl StrobeIndex {
             buckets,
             keys,
             pos,
+            blocked_bits: blocked_filter(&blocked),
             blocked,
         }
     }
@@ -447,6 +468,7 @@ impl StrobeIndex {
             buckets,
             keys,
             pos,
+            blocked_bits: blocked_filter(&blocked),
             blocked,
         }))
     }
@@ -478,11 +500,9 @@ impl StrobeIndex {
     pub fn lookup(&self, h: u64, max: usize) -> Option<impl Iterator<Item = u64> + '_> {
         let bi = bucket_of(h);
         let k = key_of(h);
-        if self
-            .blocked
-            .binary_search(&((bi as u64) << 16 | u64::from(k)))
-            .is_ok()
-        {
+        let id = (bi as u64) << 16 | u64::from(k);
+        let (w, m) = blocked_slot(id);
+        if self.blocked_bits[w] & m != 0 && self.blocked.binary_search(&id).is_ok() {
             return None;
         }
         let (lo, hi) = (self.buckets[bi] as usize, self.buckets[bi + 1] as usize);

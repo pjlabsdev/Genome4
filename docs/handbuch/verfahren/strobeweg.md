@@ -436,3 +436,25 @@ Mit Stufe 1 bringen die Versuche oben nur noch wenig dazu (`GC_STROBE_SAAT=3`: 2
 Die Mac-Messung vom 28.11. nachmittags (Stufe 4: 462 s statt 383 s) lief direkt nach einem Lauf
 mit 4.096 MB Ortsspeicher und gilt als gestört. Offen: saubere Messung am Mac (abwechselnd,
 mit Pausen), danach den Speicherplan anpassen.
+
+## Der Strobeweg in Stufen (2026-11-29)
+
+`GC_ZEITEN=1` misst auch die Stufen des Strobewegs (`strobe_stufe_0_ns` bis `_4_ns`:
+Randstrobes mit Vorabladen, Abfragen, Gruppen, Kandidaten, Abschluss) und zählt die Treffer
+(`treffer_0`: alle; `treffer_1` bis `_4`: Reads mit bis 64, bis 512, bis 4.096 und mehr
+Treffern; `treffer_5` bis `_8`: deren Treffer; `treffer_9`: Abfragen).
+
+Auf dem Ganzgenom-Messsatz (952.812 Reads) erzeugen 10 % der Reads 90 % der 298 Mio. Treffer:
+797.382 Reads haben bis 64 Treffer (im Mittel 20), 93.728 Reads mehr als 512 (im Mittel 2.900).
+Zwei Änderungen daraus, beide byte-gleich und in der Vorgabe an:
+
+- Von den Gruppen werden nur die größten in ihrer Reihenfolge gebraucht (so viele wie
+  Kandidaten) und die erste danach. Statt alle Gruppen zu sortieren, werden diese ausgewählt
+  und nur sie sortiert (Schalter zurück: `GC_STROBE_AUSWAHL=0`). Stufe Gruppen: 3,6 s statt
+  5,8 s Rechenzeit.
+- Vor der Sperrliste des Strobe-Index steht ein Bitfilter (131.072 Bit, aus der Liste
+  gerechnet, nicht gespeichert). Fast jede Abfrage spart sich so die Suche in der Liste.
+  Stufe Abfragen: 6,7 s statt 8,0 s.
+
+Der Strobeweg braucht damit 24,4 s statt 26,9 s Rechenzeit. Sortieren der Treffer nach Ziffern
+statt durch Vergleichen brachte nichts und ist nicht im Code.
