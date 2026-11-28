@@ -285,6 +285,17 @@ pub fn repeat_fraction(intervals: &[Smem], max_occ: u64, read_len: usize) -> f32
     }
 }
 
+/// Siehe [`locate_seeds`].
+fn frequent_samples() -> Option<u64> {
+    static N: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("GC_ORT_HAEUFIG")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|&n| n > 0)
+    })
+}
+
 /// Ortet die Fundstellen der Treffer, siehe [`collect_seeds`]. Erst werden die Zeilen aller
 /// Treffer des Reads gesammelt, dann gemeinsam geortet (`FmIndex::locate_many`): Die Wege durch
 /// den Index laufen so im Gleichschritt statt nacheinander.
@@ -292,14 +303,17 @@ pub fn locate_seeds(index: &FmIndex, intervals: &[Smem], opt: &SeedOptions) -> V
     let (mut rows, mut owner) = (Vec::new(), Vec::new());
     for (i, m) in intervals.iter().enumerate() {
         let iv = m.interval;
-        let step = if iv.size > opt.max_occ {
-            iv.size / opt.max_occ
+        // Treffer mit mehr als `max_occ` Fundstellen werden ohnehin nur in Stichproben geortet.
+        // Versuch `GC_ORT_HAEUFIG=N`: dann nur N Stichproben statt `max_occ`.
+        let limit = if iv.size > opt.max_occ {
+            frequent_samples().unwrap_or(opt.max_occ).min(opt.max_occ)
         } else {
-            1
+            opt.max_occ
         };
+        let step = if iv.size > limit { iv.size / limit } else { 1 };
         let mut k = 0;
         let mut count = 0;
-        while k < iv.size && count < opt.max_occ {
+        while k < iv.size && count < limit {
             rows.push(iv.k + k);
             owner.push(i);
             k += step;

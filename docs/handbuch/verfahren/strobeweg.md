@@ -316,3 +316,49 @@ verschwindet der Zeitgewinn auf echten Reads.
 
 Stand: nicht byte-gleich, deshalb Vorgabe aus. Offen sind die Messung am Mac (dort hat das
 Orten einen kleineren Anteil) und GIAB chr20 gegen die Vorgabe.
+
+## Befund: Woher die Fehler bei Wiederholungs-Reads kommen (2026-11-28)
+
+`GC_STROBE_NAH_NEHMEN=2` mit `GC_STROBE_NAH_VORSICHT=0` und billiger Prüfung ab dem zweiten
+Kandidaten setzt in der Simulation 575 statt 74 Reads falsch mit MAPQ ab 20. Fast alle (565)
+gehören zu Paaren, bei denen beide Reads falsch und richtig gepaart liegen: Beide Reads liegen
+in Wiederholungen, der Strobeweg kennt nicht alle Kopien, und die Paarbildung vergibt eine zu
+hohe MAPQ, weil das gleich gute zweite Paar in den Listen fehlt.
+
+Zwei Gegenmittel wurden gemessen und verworfen (nicht im Code):
+
+- Solche Reads doch den vollen Weg schicken, wenn der Partner sie nicht eindeutig hält: 86
+  Fehler, aber 157 s statt 155 s. Der Zeitgewinn der Abkürzung stammt also gerade von diesen
+  Paaren.
+- Die Schranke der nicht ausgerichteten Kandidaten als Zweiten zählen: 143 Fehler bei 89 s,
+  aber 36.000 Reads verlieren die MAPQ 60.
+
+Was hält: `GC_STROBE_NAH_VORSICHT=gesperrt` (Reads mit gesperrten Randstrobes gehen den vollen
+Weg) mit 256 Kandidaten und billiger Prüfung ab dem zweiten. Simulation 127 s, 86 Fehler, die
+Verteilung der MAPQ bleibt wie in der Vorgabe (MAPQ 60: 3.775.887 statt 3.775.152 Reads).
+
+## Versuch: Sehr häufige Treffer an weniger Stichproben orten (2026-11-28, Vorgabe aus)
+
+Treffer mit mehr als 500 Fundstellen (`max_occ`) werden nie vollständig geortet, sondern an 500
+gleichmäßig verteilten Stichproben (wie bwa mit `-c 500`). Die richtige Kopie ist dann nur mit
+Glück dabei, die 500 Fundstellen kosten aber Orten, Verketten und Verlängern.
+`GC_ORT_HAEUFIG=N` ortet solche Treffer nur an N Stichproben. Treffer mit bis zu 500
+Fundstellen bleiben vollständig.
+
+Simulation über GRCh38, 2 Mio. Paare, 4 Kerne:
+
+| Fassung | Ausrichten | falsch, MAPQ ≥ 20 | falsch, MAPQ 1 bis 19 | Reads mit MAPQ 60 |
+|---|---|---|---|---|
+| Vorgabe | 155 s | 74 | 495 | 3.775.152 |
+| N = 100 | 132 s | 84 | 607 | 3.775.180 |
+| N = 32 | 123 s | 87 | 662 | 3.775.178 |
+| N = 8 | 117 s | 116 | 715 | 3.775.251 |
+| N = 32 und Wiederholungs-Reads im Strobeweg (siehe oben, Vorsicht `gesperrt`) | 101 s | 94 | 689 | 3.775.905 |
+
+Auf den echten HG002-Reads aus chr20 (Cloud) ändert N = 32 nichts an der Zeit und nur 205 von
+843.128 Zeilen: Dieser Satz enthält kaum Reads aus sehr häufigen Wiederholungen. Alle Versuche
+zusammen (N = 32, Wiederholungs-Reads im Strobeweg, `GC_ORT_DIAGONAL=4`,
+`GC_PARTNER_ZUERST=60`) brauchen dort 11,5 s statt 15,7 s.
+
+Stand: nicht byte-gleich, deshalb Vorgabe aus. Offen: Tempo am Mac auf den 10 Mio. Paaren aus
+dem ganzen Genom (dort liegen zwei Drittel der teuren Reads in Wiederholungen) und GIAB chr20.
