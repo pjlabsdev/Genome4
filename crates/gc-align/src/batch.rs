@@ -110,6 +110,7 @@ fn quick_region(
         FastMode::On | FastMode::Simple => fast_region(index, read, opt, opt.fast == FastMode::On),
         _ => None,
     };
+    PENDING.with(|p| p.borrow_mut().take());
     fast.map(|x| vec![x]).or_else(|| {
         let s = opt.strobe_index.as_ref()?;
         let r = crate::strobe::strobe_regions(index, s, read, opt);
@@ -145,6 +146,18 @@ fn quick_region(
             // Nachsuche: Seeds nur für die freien Enden suchen und orten, mit den Strobe-Seeds
             // zusammen verketten und verlängern.
             let min = opt.seed.min_seed_len as i32;
+            if mode >= 3 {
+                // In Gruppen verschränkt, siehe `finish_ends`; der Aufrufer holt den Vormerk ab.
+                PENDING.with(|p| {
+                    *p.borrow_mut() = Some(Pending {
+                        seeds,
+                        regs,
+                        qb,
+                        qe,
+                    })
+                });
+                return None;
+            }
             let mut extra = false;
             for (a, b) in [(0, qb), (qe, len)] {
                 if b - a < min {
@@ -194,6 +207,104 @@ fn strobe_seed_free() -> i32 {
             .and_then(|v| v.parse().ok())
             .unwrap_or(10)
     })
+}
+
+/// Strobe-Saat, Nachsuche vorgemerkt (`GC_STROBE_SAAT=3`): Seeds aus den Strobes, die Bereiche
+/// daraus und die Grenzen des besten Bereichs im Read.
+struct Pending {
+    seeds: Vec<crate::seed::Seed>,
+    regs: Vec<crate::region::Region>,
+    qb: i32,
+    qe: i32,
+}
+
+thread_local! {
+    static PENDING: std::cell::RefCell<Option<Pending>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Die freien Enden eines Reads für die Nachsuche: (Anfang, Ende) der Suche mit Rand und
+/// (Anfang, Ende) des freien Endes selbst.
+fn free_ends(len: i32, qb: i32, qe: i32, min: i32) -> Vec<(usize, usize, u32, u32)> {
+    let edge = strobe_seed_edge();
+    [(0, qb), (qe, len)]
+        .into_iter()
+        .filter(|(a, b)| b - a >= min)
+        .map(|(a, b)| {
+            (
+                (a - edge).max(0) as usize,
+                (b + edge).min(len) as usize,
+                a as u32,
+                b as u32,
+            )
+        })
+        .collect()
+}
+
+/// Nachsuche für eine Gruppe vorgemerkter Reads: die SMEM-Suche über alle freien Enden der
+/// Gruppe verschränkt, dann je Read orten, mit den Strobe-Seeds verketten und verlängern.
+fn finish_ends(
+    index: &FmIndex,
+    reads: &[&[u8]],
+    pending: Vec<Pending>,
+    opt: &AlignOptions,
+) -> Vec<Vec<crate::region::Region>> {
+    let min = opt.seed.min_seed_len as i32;
+    let ends: Vec<Vec<(usize, usize, u32, u32)>> = reads
+        .iter()
+        .zip(&pending)
+        .map(|(r, p)| free_ends(r.len() as i32, p.qb, p.qe, min))
+        .collect();
+    let slices: Vec<&[u8]> = reads
+        .iter()
+        .zip(&ends)
+        .flat_map(|(r, e)| e.iter().map(|&(a, b, ..)| &r[a..b]))
+        .collect();
+    let timed = crate::zeiten::on();
+    let t = timed.then(std::time::Instant::now);
+    let found = crate::seed::collect_intervals_many(index, &slices, &opt.seed);
+    if let Some(t) = t {
+        let n: usize = found.iter().map(Vec::len).sum();
+        crate::zeiten::add(
+            &crate::zeiten::SAAT[4],
+            t.elapsed().as_nanos() as u64,
+            n as u64,
+        );
+    }
+    let mut found = found.into_iter();
+    let (need, most) = strobe_seed_end();
+    reads
+        .iter()
+        .zip(pending)
+        .zip(&ends)
+        .map(|((read, mut p), e)| {
+            let mut extra = false;
+            for &(a, _, fa, fb) in e {
+                let mut iv = found.next().unwrap_or_default();
+                for m in &mut iv {
+                    m.start += a as u32;
+                    m.end += a as u32;
+                }
+                iv.retain(|m| {
+                    m.end.min(fb).saturating_sub(m.start.max(fa)) >= need && m.interval.size <= most
+                });
+                let t = timed.then(std::time::Instant::now);
+                let located = crate::seed::locate_seeds(index, &iv, &opt.seed);
+                if let Some(t) = t {
+                    let (ns, n) = (t.elapsed().as_nanos() as u64, located.len() as u64);
+                    crate::zeiten::add(&crate::zeiten::SAAT[5], ns, n);
+                }
+                extra |= !located.is_empty();
+                p.seeds.extend(located);
+            }
+            if !extra {
+                return p.regs;
+            }
+            p.seeds.sort_unstable_by_key(|s| (s.qbeg, s.rbeg, s.len));
+            p.seeds
+                .dedup_by(|a, b| a.qbeg == b.qbeg && a.rbeg == b.rbeg && a.len == b.len);
+            crate::sam::regions_from_seeds(index, read, &p.seeds, opt)
+        })
+        .collect()
 }
 
 /// Strobe-Saat mit Nachsuche: Rand um die freien Enden (`GC_STROBE_SAAT_RAND`, Vorgabe 40).
@@ -252,18 +363,52 @@ fn regions_of_all(
     if opt.seed.regroup {
         // Erst der Schnellweg für alle Reads, dann die übrigen in vollen Gruppen.
         let timed = crate::zeiten::on();
-        let (mut out, repeat): (Vec<Option<Found>>, Vec<bool>) =
-            parallel_map(reads.len(), threads, |i| {
-                let t = timed.then(std::time::Instant::now);
-                let r = quick_region(index, reads[i].seq, opt).map(|x| (x, 0.0));
-                let rep = r.is_none() && crate::strobe::LAST_REPEAT.with(|c| c.get());
-                if let Some(t) = t {
-                    crate::zeiten::add(&crate::zeiten::QUICK, t.elapsed().as_nanos() as u64, 1);
+        let quick = parallel_map(reads.len(), threads, |i| {
+            let t = timed.then(std::time::Instant::now);
+            let r = quick_region(index, reads[i].seq, opt).map(|x| (x, 0.0));
+            let rep = r.is_none() && crate::strobe::LAST_REPEAT.with(|c| c.get());
+            let pending = PENDING.with(|p| p.borrow_mut().take());
+            if let Some(t) = t {
+                crate::zeiten::add(&crate::zeiten::QUICK, t.elapsed().as_nanos() as u64, 1);
+            }
+            (r, rep, pending)
+        });
+        let mut out: Vec<Option<Found>> = Vec::with_capacity(quick.len());
+        let mut repeat: Vec<bool> = Vec::with_capacity(quick.len());
+        let mut waiting: Vec<(usize, Pending)> = Vec::new();
+        for (i, (r, rep, pending)) in quick.into_iter().enumerate() {
+            out.push(r);
+            repeat.push(rep);
+            waiting.extend(pending.map(|p| (i, p)));
+        }
+        // Strobe-Saat: die vorgemerkten Nachsuchen in Gruppen (`GC_STROBE_SAAT=3`).
+        if !waiting.is_empty() {
+            let groups: Vec<std::sync::Mutex<Vec<(usize, Pending)>>> = {
+                let mut g = Vec::new();
+                let mut it = waiting.into_iter().peekable();
+                while it.peek().is_some() {
+                    g.push(std::sync::Mutex::new(
+                        it.by_ref().take(SEED_GROUP / 2).collect(),
+                    ));
                 }
-                (r, rep)
-            })
-            .into_iter()
-            .unzip();
+                g
+            };
+            let done = parallel_map(groups.len(), threads, |g| {
+                let t = timed.then(std::time::Instant::now);
+                let group = std::mem::take(&mut *groups[g].lock().unwrap());
+                let (ids, pend): (Vec<usize>, Vec<Pending>) = group.into_iter().unzip();
+                let seqs: Vec<&[u8]> = ids.iter().map(|&i| reads[i].seq).collect();
+                let regs = finish_ends(index, &seqs, pend, opt);
+                if let Some(t) = t {
+                    let n = ids.len() as u64;
+                    crate::zeiten::add(&crate::zeiten::SAAT[2], t.elapsed().as_nanos() as u64, n);
+                }
+                ids.into_iter().zip(regs).collect::<Vec<_>>()
+            });
+            for (i, regs) in done.into_iter().flatten() {
+                out[i] = (!regs.is_empty()).then_some((regs, 0.0));
+            }
+        }
         if timed {
             let mut q = QUICK_FLAGS.lock().unwrap();
             q.clear();

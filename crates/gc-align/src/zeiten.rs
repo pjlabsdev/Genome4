@@ -29,8 +29,9 @@ pub static PARTNER_FIRST: [AtomicU64; 2] = [Z, Z];
 pub static STROBE_LOCAL: [AtomicU64; 2] = [Z, Z];
 /// Voller Weg in Stufen: Orten (ns, Fundstellen), Ketten (ns, Ketten), Verlängern (ns, Bereiche).
 pub static STAGE: [[AtomicU64; 2]; 3] = [[Z, Z], [Z, Z], [Z, Z]];
-/// Strobe-Saat: Seeds aus Strobes, erste Bereiche, Nachsuche mit Orten, zweite Bereiche (ns, Anzahl).
-pub static SAAT: [[AtomicU64; 2]; 4] = [[Z, Z], [Z, Z], [Z, Z], [Z, Z]];
+/// Strobe-Saat: Seeds aus Strobes, erste Bereiche, Nachsuche mit Orten, zweite Bereiche;
+/// in Gruppen (`GC_STROBE_SAAT=3`) dazu 4 = SMEM-Suche (ns, Treffer), 5 = Orten (ns, Fundstellen).
+pub static SAAT: [[AtomicU64; 2]; 6] = [[Z, Z], [Z, Z], [Z, Z], [Z, Z], [Z, Z], [Z, Z]];
 /// Paare je Art.
 pub static PAIRS: [AtomicU64; 3] = [Z, Z, Z];
 

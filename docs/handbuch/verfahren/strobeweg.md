@@ -409,3 +409,30 @@ verschränkt in Gruppen. Offen: Nachsuche in Gruppen, Mac-Messung, GIAB chr20.
 
 Übrig im vollen Weg bleiben Reads mit gesperrten Randstrobes (1,7 ms je Read) und Reads ganz
 ohne Strobe-Treffer (1,2 ms je Read).
+
+`GC_STROBE_SAAT=3` macht die Nachsuche in Gruppen: Die Reads mit freien Enden werden
+vorgemerkt, ihre SMEM-Suchen laufen zu sechzehn verschränkt. Die Ausgabe ist dieselbe wie mit
+`GC_STROBE_SAAT=2`. Die Suche selbst sinkt dadurch auf 0,1 ms je Read; es bleibt das Orten
+(`saat_4`: SMEM-Suche, `saat_5`: Orten im Protokoll).
+
+## Befund: Das Ausdünnen der Suffix-Array-Stichproben kostet am meisten (2026-11-28)
+
+Der Index `kompakt` speichert jede 32. Zeile des Suffix-Arrays. `--sa-ausduennen 8` (die Wahl
+des Speicherplans auf 16 GB) behält davon jede achte: Eine Fundstelle braucht dann im Mittel
+256 statt 32 Schritte durch die BWT. Gespart werden 0,85 GB von 0,97 GB.
+
+Cloud, 4 Kerne, Ganzgenom-Messsatz (476.406 echte HG002-Paare), Vorgabe sonst unverändert,
+alle Ausgaben byte-gleich:
+
+| `--sa-ausduennen` | Ausrichten | Orten im vollen Weg |
+|---|---|---|
+| 8 | 35,0 s | 62,5 s Rechenzeit |
+| 4 | 27,1 s | 32,3 s |
+| 1 | 21,5 s | 9,3 s |
+
+Mit Stufe 1 bringen die Versuche oben nur noch wenig dazu (`GC_STROBE_SAAT=3`: 20,6 s;
+`GC_ORT_HAEUFIG=32` mit `GC_PARTNER_ZUERST=60`: 19,2 s), weil sie alle am Orten sparen.
+
+Die Mac-Messung vom 28.11. nachmittags (Stufe 4: 462 s statt 383 s) lief direkt nach einem Lauf
+mit 4.096 MB Ortsspeicher und gilt als gestört. Offen: saubere Messung am Mac (abwechselnd,
+mit Pausen), danach den Speicherplan anpassen.
