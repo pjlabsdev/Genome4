@@ -268,3 +268,17 @@ Echte Reads (wie oben, 843.128 Reads, Vergleich mit der Vorgabe):
 
 Die abweichenden Zeilen haben fast alle weiter MAPQ ≥ 20 (anderer Anfang oder CIGAR am
 abgeschnittenen Ende). Ob das Varianten kostet, klärt GIAB.
+
+## Befund: Was der volle Weg je Read kostet (2026-11-28)
+
+`GC_ZEITEN=1` trennt im vollen Weg die Reads, die wegen Fehlern aus dem Strobeweg fielen
+(`voll_fehler_*`), von denen aus Wiederholungen (`voll_*`). Echte Reads (HG002, 843.128 Reads
+aus chr20, Cloud): 26.688 Fehler-Reads kosten je 0,90 ms, 9.656 Wiederholungs-Reads je 1,54 ms,
+ein Read im Strobeweg 13 µs. Ein Fehler-Read hat im Mittel 25 Seeds mit 78 zu ortenden
+Fundstellen; die Seed-Suche ist nur 13 % seiner Zeit. Im Stichprobenprofil liegt in der Cloud
+77 % des vollen Wegs im Orten (`locate_many`, Schritte durch die BWT bis zur nächsten Probe des
+Suffix-Arrays), am Mac mit dichterem Index etwa 40 %. Das Orten ist damit der größte einzelne
+Posten des vollen Wegs. Die Messung der Ausdünnung am Mac vom selben Tag (4 und 2 langsamer als
+8) lief direkt nach einem Lauf mit 4 GB Ortsspeicher und ausgelagertem Speicher; die Läufe
+desselben Standes streuten an diesem Tag zwischen 380 und 467 s. Sie ist zu wiederholen
+(abwechselnd, mit Pausen, je zweimal).

@@ -14,10 +14,15 @@ const Z: AtomicU64 = AtomicU64::new(0);
 /// Nanosekunden und Anzahl: schneller Versuch je Read, voller Weg je Read.
 pub static QUICK: [AtomicU64; 2] = [Z, Z];
 pub static FULL: [AtomicU64; 2] = [Z, Z];
+/// Voller Weg für Reads, die wegen Fehlern (nicht Wiederholungen) aus dem Strobeweg fielen.
+pub static FULL_ERR: [AtomicU64; 2] = [Z, Z];
 /// Je Paarart: Nanosekunden und Zahl der Fenster der Partnersuche.
 pub static RESCUE: [[AtomicU64; 2]; 3] = [[Z, Z], [Z, Z], [Z, Z]];
 /// Je Paarart: Nanosekunden und Zahl der Paare für Paarbewertung und Zeilen.
 pub static LINES: [[AtomicU64; 2]; 3] = [[Z, Z], [Z, Z], [Z, Z]];
+/// Fehler-Reads im vollen Weg: Zeit der Seed-Suche, Zahl der zu ortenden Fundstellen, Zahl der Seeds.
+pub static ERR_SEED: [AtomicU64; 2] = [Z, Z];
+pub static ERR_SEED_N: AtomicU64 = AtomicU64::new(0);
 /// Versuch Partner zuerst: versucht, genommen (immer gezählt).
 pub static PARTNER_FIRST: [AtomicU64; 2] = [Z, Z];
 /// Paare je Art.
@@ -36,6 +41,11 @@ pub fn counts() -> Vec<(String, u64)> {
         ("schnell_reads".into(), g(&QUICK[1])),
         ("voll_ns".into(), g(&FULL[0])),
         ("voll_reads".into(), g(&FULL[1])),
+        ("voll_fehler_ns".into(), g(&FULL_ERR[0])),
+        ("voll_fehler_reads".into(), g(&FULL_ERR[1])),
+        ("voll_fehler_seedsuche_ns".into(), g(&ERR_SEED[0])),
+        ("voll_fehler_fundstellen".into(), g(&ERR_SEED[1])),
+        ("voll_fehler_seeds".into(), g(&ERR_SEED_N)),
         ("partner_zuerst_versucht".into(), g(&PARTNER_FIRST[0])),
         ("partner_zuerst_genommen".into(), g(&PARTNER_FIRST[1])),
     ];

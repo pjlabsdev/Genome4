@@ -171,23 +171,44 @@ fn regions_of_all(
         if paired && let Some(max_loss) = partner_first() {
             partner_first_pass(index, reads, opt, threads, &mut out, &repeat, max_loss);
         }
-        let rest: Vec<usize> = (0..reads.len()).filter(|&i| out[i].is_none()).collect();
+        let mut rest: Vec<usize> = (0..reads.len()).filter(|&i| out[i].is_none()).collect();
+        // Nur für die Zeitmessung: erst die Reads, die wegen Fehlern herausfielen, dann die aus
+        // Wiederholungen, damit die Gruppen getrennt gemessen werden (dieselben Ergebnisse).
+        let n_err = if timed {
+            rest.sort_by_key(|&i| repeat[i]);
+            rest.iter().filter(|&&i| !repeat[i]).count()
+        } else {
+            0
+        };
         let found = parallel_map(rest.len().div_ceil(SEED_GROUP), threads, |g| {
             let t = timed.then(std::time::Instant::now);
             let ids = &rest[g * SEED_GROUP..((g + 1) * SEED_GROUP).min(rest.len())];
             let seqs: Vec<&[u8]> = ids.iter().map(|&i| reads[i].seq).collect();
             let intervals = collect_intervals_many(index, &seqs, &opt.seed);
+            if let Some(t) = t
+                && (g + 1) * SEED_GROUP <= n_err
+            {
+                let occ: u64 = intervals
+                    .iter()
+                    .flatten()
+                    .map(|m| m.interval.size.min(opt.seed.max_occ))
+                    .sum();
+                let n: u64 = intervals.iter().map(|v| v.len() as u64).sum();
+                crate::zeiten::add(&crate::zeiten::ERR_SEED, t.elapsed().as_nanos() as u64, occ);
+                crate::zeiten::ERR_SEED_N.fetch_add(n, Ordering::Relaxed);
+            }
             let r = ids
                 .iter()
                 .zip(&intervals)
                 .map(|(&i, iv)| regions_from_intervals(index, reads[i].seq, iv, opt))
                 .collect::<Vec<_>>();
             if let Some(t) = t {
-                crate::zeiten::add(
-                    &crate::zeiten::FULL,
-                    t.elapsed().as_nanos() as u64,
-                    ids.len() as u64,
-                );
+                let c = if (g + 1) * SEED_GROUP <= n_err {
+                    &crate::zeiten::FULL_ERR
+                } else {
+                    &crate::zeiten::FULL
+                };
+                crate::zeiten::add(c, t.elapsed().as_nanos() as u64, ids.len() as u64);
             }
             r
         });
