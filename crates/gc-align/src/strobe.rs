@@ -147,6 +147,9 @@ pub fn counts() -> Vec<(&'static str, u64)> {
 thread_local! {
     /// Der letzte Aufruf endete mit zu nahem Zweitem (für den Versuch Strobe-Saat).
     pub static LAST_CLOSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Der letzte Read fiel wegen Wiederholungen aus dem Strobeweg (gesperrt oder Zweiter zu
+    /// nah), nicht wegen Fehlern im Read.
+    pub static LAST_REPEAT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::new(Scratch::default());
 }
 
@@ -311,6 +314,7 @@ pub fn strobe_regions(
 ) -> Option<Vec<Region>> {
     bump(&COUNTS.tried);
     LAST_CLOSE.with(|c| c.set(false));
+    LAST_REPEAT.with(|c| c.set(false));
     let so = &opt.strobe;
     let len = read.len();
     if len < 60 || read.iter().any(|&c| c > 3) {
@@ -367,6 +371,7 @@ pub fn strobe_regions(
         // ist nur ein kleiner Anteil, damit der Rest des Reads jede nahe Kopie mitfindet.
         if blocked > 0 && blocked * 100 > (blocked + usable) * so.max_blocked_percent {
             bump(&COUNTS.blocked);
+            LAST_REPEAT.with(|c| c.set(true));
             return None;
         }
         if s.hits.is_empty() {
@@ -405,7 +410,13 @@ pub fn strobe_regions(
         let mut all: Vec<(i32, u64, u64, i32, i32)> = Vec::new();
         let mut second = 0i32;
         let cheap_from = cheap_from();
-        for (ci, &(_, g)) in s.groups.iter().take(so.candidates).enumerate() {
+        let top_hits = s.groups.first().map_or(0, |g| g.0);
+        for (ci, &(hits, g)) in s.groups.iter().take(so.candidates).enumerate() {
+            // Über die ersten 16 hinaus nur Gruppen mit mindestens halb so vielen Treffern wie
+            // die größte: gleich gute Kopien haben ähnlich viele, Zufallstreffer wenige.
+            if ci >= 16 && hits * 2 < top_hits {
+                break;
+            }
             // Versuch: Kandidaten ab `GC_STROBE_BILLIG_AB` nur ohne Lücke prüfen (keine
             // Lückenprüfung, keine lokale Ausrichtung); passt einer so nicht, zählt nur seine
             // Schranke als Zweiter.
@@ -550,6 +561,7 @@ pub fn strobe_regions(
                 && b - second < so.min_gap
             {
                 bump(&COUNTS.second_close);
+                LAST_REPEAT.with(|c| c.set(true));
                 LAST_CLOSE.with(|c| c.set(blocked == 0));
                 return None;
             }
@@ -651,6 +663,7 @@ pub fn strobe_regions(
         let unseen = unseen && !zero;
         if close && (!so.take_close || unseen) {
             bump(&COUNTS.second_close);
+            LAST_REPEAT.with(|c| c.set(true));
             LAST_CLOSE.with(|c| c.set(blocked == 0));
             return None;
         }

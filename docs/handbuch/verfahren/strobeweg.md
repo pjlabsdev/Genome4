@@ -238,3 +238,33 @@ Simulation über GRCh38, 2 Mio. Paare, 4 Kerne, alle mit `NAH_NEHMEN=2`, `NAH_VO
 | 256 Kandidaten | 170 s | 101 | 57.783 |
 | 256 Kandidaten, billig ab 1 | 102 s | 105 | 57.785 |
 | 64 Kandidaten, billig ab 4 | 92 s | 252 | 57.977 |
+
+Echte Reads (HG002, 421.564 Paare aus chr20 gegen das ganze Genom, Cloud) verhalten sich anders
+als die Simulation: Sie haben viele kleine Gruppen aus Zufallstreffern. Mit 256 Kandidaten stieg
+die Zeit des Strobewegs dort von 11,1 auf 18,7 s, am Mac brach der Speicherwächter den Lauf ab.
+Deshalb gilt über die ersten 16 Kandidaten hinaus: nur Gruppen mit mindestens halb so vielen
+Treffern wie die größte (12,2 s; Simulation 91 s, 152 falsch mit MAPQ ≥ 20). Die Vorgabe (16
+Kandidaten) ändert das nicht.
+
+## Versuch: Partner zuerst (2026-11-28, Vorgabe aus)
+
+`GC_PARTNER_ZUERST=N`. Hat in einem Paar genau ein Read einen eindeutigen Ort aus dem Strobeweg
+und der andere fiel wegen Fehlern im Read heraus (kein Treffer, zu schwach, abgeschnitten), wird
+der andere zuerst im Fenster neben dem Partner lokal ausgerichtet, wie in der Partnersuche. Die
+Insertgröße kommt dafür aus den Paaren des Blocks, die beide im Strobeweg lagen. Genommen wird
+der Ort, wenn der Score höchstens N unter dem vollen liegt und an beiden Enden weniger als die
+kürzeste Seed-Länge (19) frei bleibt; sonst könnte der volle Weg dort einen zweiten Teil des
+Reads finden (Zusatzzeile). Dann entfällt für diesen Read der volle Weg. Reads, die wegen
+Wiederholungen herausfielen, nur mit `GC_PARTNER_ZUERST_WDH=1` (Simulation: 60.000 Reads fallen
+dann auf MAPQ 0, 27 falsche mit MAPQ 60; verworfen).
+
+Echte Reads (wie oben, 843.128 Reads, Vergleich mit der Vorgabe):
+
+| N | genommen von 22.583 | Ausrichten | Zeilen gleich | Zusatzzeilen |
+|---|---|---|---|---|
+| Vorgabe | | 15,8 s | | 1.480 |
+| 60 | 10.871 | 14,2 s | 99,47 % | 1.468 |
+| 100 | 12.945 | 13,7 s | 99,35 % | 1.468 |
+
+Die abweichenden Zeilen haben fast alle weiter MAPQ ≥ 20 (anderer Anfang oder CIGAR am
+abgeschnittenen Ende). Ob das Varianten kostet, klärt GIAB.

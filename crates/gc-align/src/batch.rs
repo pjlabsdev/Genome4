@@ -79,7 +79,7 @@ pub fn align_reads(
     opt: &AlignOptions,
     threads: usize,
 ) -> Vec<Vec<Line>> {
-    let found = regions_of_all(index, reads, opt, threads);
+    let found = regions_of_all(index, reads, opt, threads, false);
     found
         .into_iter()
         .enumerate()
@@ -139,6 +139,7 @@ fn regions_of_all(
     reads: &[ReadInput<'_>],
     opt: &AlignOptions,
     threads: usize,
+    paired: bool,
 ) -> Vec<(Vec<crate::region::Region>, f32)> {
     use crate::fast::FastMode;
     // Prüfmodus und ausgeschaltetes Verschränken: Read für Read wie bisher.
@@ -150,21 +151,27 @@ fn regions_of_all(
     if opt.seed.regroup {
         // Erst der Schnellweg für alle Reads, dann die übrigen in vollen Gruppen.
         let timed = crate::zeiten::on();
-        let mut out: Vec<Option<(Vec<crate::region::Region>, f32)>> =
+        let (mut out, repeat): (Vec<Option<Found>>, Vec<bool>) =
             parallel_map(reads.len(), threads, |i| {
                 let t = timed.then(std::time::Instant::now);
                 let r = quick_region(index, reads[i].seq, opt).map(|x| (x, 0.0));
+                let rep = r.is_none() && crate::strobe::LAST_REPEAT.with(|c| c.get());
                 if let Some(t) = t {
                     crate::zeiten::add(&crate::zeiten::QUICK, t.elapsed().as_nanos() as u64, 1);
                 }
-                r
-            });
-        let rest: Vec<usize> = (0..reads.len()).filter(|&i| out[i].is_none()).collect();
+                (r, rep)
+            })
+            .into_iter()
+            .unzip();
         if timed {
             let mut q = QUICK_FLAGS.lock().unwrap();
             q.clear();
             q.extend(out.iter().map(Option::is_some));
         }
+        if paired && let Some(max_loss) = partner_first() {
+            partner_first_pass(index, reads, opt, threads, &mut out, &repeat, max_loss);
+        }
+        let rest: Vec<usize> = (0..reads.len()).filter(|&i| out[i].is_none()).collect();
         let found = parallel_map(rest.len().div_ceil(SEED_GROUP), threads, |g| {
             let t = timed.then(std::time::Instant::now);
             let ids = &rest[g * SEED_GROUP..((g + 1) * SEED_GROUP).min(rest.len())];
@@ -205,6 +212,87 @@ fn regions_of_all(
         out.into_iter().map(Option::unwrap).collect::<Vec<_>>()
     });
     groups.into_iter().flatten().collect()
+}
+
+/// Bereiche eines Reads und sein Wiederholungsanteil.
+type Found = (Vec<crate::region::Region>, f32);
+
+/// Versuch Partner zuerst (`GC_PARTNER_ZUERST=N`): höchster Verlust gegen den vollen Score,
+/// bis zu dem der über den Partner gefundene Ort genommen wird.
+fn partner_first() -> Option<i32> {
+    static N: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("GC_PARTNER_ZUERST")
+            .ok()
+            .and_then(|v| v.parse().ok())
+    })
+}
+
+/// Versuch Partner zuerst: Hat in einem Paar genau ein Read einen eindeutigen Ort aus dem
+/// Strobeweg, wird der andere zuerst im Fenster daneben gesucht (wie die Partnersuche). Passt er
+/// dort mit höchstens `max_loss` Verlust, entfällt für ihn der volle Weg. Fiel er wegen
+/// Wiederholungen aus dem Strobeweg, gilt sein Ort für sich als unsicher (`csub` = Score); die
+/// Paarbewertung hebt die MAPQ dann höchstens wie bei bwa an.
+fn partner_first_pass(
+    index: &FmIndex,
+    reads: &[ReadInput<'_>],
+    opt: &AlignOptions,
+    threads: usize,
+    out: &mut [Option<Found>],
+    repeat: &[bool],
+    max_loss: i32,
+) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let regs: Vec<Vec<crate::region::Region>> = out
+        .iter()
+        .map(|o| o.as_ref().map_or(Vec::new(), |x| x.0.clone()))
+        .collect();
+    let pes = estimate_insert(index, &regs, opt);
+    // Reads, die wegen Wiederholungen aus dem Strobeweg fielen, nur mit
+    // `GC_PARTNER_ZUERST_WDH=1`.
+    let with_repeats = std::env::var("GC_PARTNER_ZUERST_WDH").is_ok_and(|v| v == "1");
+    // (Read mit Ort, Read ohne)
+    let cand: Vec<(usize, usize)> = (0..reads.len() / 2)
+        .filter_map(|i| match (regs[2 * i].len(), regs[2 * i + 1].len()) {
+            (1, 0) if out[2 * i + 1].is_none() && (with_repeats || !repeat[2 * i + 1]) => {
+                Some((2 * i, 2 * i + 1))
+            }
+            (0, 1) if out[2 * i].is_none() && (with_repeats || !repeat[2 * i]) => {
+                Some((2 * i + 1, 2 * i))
+            }
+            _ => None,
+        })
+        .collect();
+    let sc = &opt.region.scoring;
+    let found = parallel_map(cand.len(), threads, |c| {
+        let (have, miss) = cand[c];
+        let read = reads[miss].seq;
+        let mut ma = Vec::new();
+        crate::pair::mate_rescue_with(index, &pes, &regs[have][0], read, &mut ma, opt, &[]);
+        let ok = ma.first().is_some_and(|m| {
+            // Fast der ganze Read muss passen: Bleibt ein Ende ab der kürzesten Seed-Länge
+            // frei, könnte der volle Weg dort einen zweiten Teil (Zusatzzeile) finden.
+            let free = opt.finalize.min_seed_len;
+            m.score >= read.len() as i32 * sc.matching - max_loss
+                && m.qb < free
+                && read.len() as i32 - m.qe < free
+        });
+        ok.then(|| {
+            if repeat[miss] {
+                for m in &mut ma {
+                    m.csub = m.score;
+                }
+            }
+            ma
+        })
+    });
+    crate::zeiten::PARTNER_FIRST[0].fetch_add(cand.len() as u64, Relaxed);
+    for (&(_, miss), f) in cand.iter().zip(found) {
+        if let Some(ma) = f {
+            crate::zeiten::PARTNER_FIRST[1].fetch_add(1, Relaxed);
+            out[miss] = Some((ma, 0.0));
+        }
+    }
 }
 
 /// Nur für [`crate::zeiten`]: je Read des letzten Blocks, ob der schnelle Versuch reichte.
@@ -396,7 +484,7 @@ pub fn align_pairs(
     let (found, no_rescue) = if crate::paarweg::mode() && opt.strobe_index.is_some() {
         regions_by_pairs(index, reads, opt, threads)
     } else {
-        (regions_of_all(index, reads, opt, threads), Vec::new())
+        (regions_of_all(index, reads, opt, threads, true), Vec::new())
     };
     let (regions, frac_rep): (Vec<_>, Vec<_>) = found.into_iter().unzip();
     use crate::paarweg::Kind;

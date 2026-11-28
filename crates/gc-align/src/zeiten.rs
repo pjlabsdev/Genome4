@@ -18,6 +18,8 @@ pub static FULL: [AtomicU64; 2] = [Z, Z];
 pub static RESCUE: [[AtomicU64; 2]; 3] = [[Z, Z], [Z, Z], [Z, Z]];
 /// Je Paarart: Nanosekunden und Zahl der Paare für Paarbewertung und Zeilen.
 pub static LINES: [[AtomicU64; 2]; 3] = [[Z, Z], [Z, Z], [Z, Z]];
+/// Versuch Partner zuerst: versucht, genommen (immer gezählt).
+pub static PARTNER_FIRST: [AtomicU64; 2] = [Z, Z];
 /// Paare je Art.
 pub static PAIRS: [AtomicU64; 3] = [Z, Z, Z];
 
@@ -34,6 +36,8 @@ pub fn counts() -> Vec<(String, u64)> {
         ("schnell_reads".into(), g(&QUICK[1])),
         ("voll_ns".into(), g(&FULL[0])),
         ("voll_reads".into(), g(&FULL[1])),
+        ("partner_zuerst_versucht".into(), g(&PARTNER_FIRST[0])),
+        ("partner_zuerst_genommen".into(), g(&PARTNER_FIRST[1])),
     ];
     for k in 0..3 {
         v.push((format!("paare_{k}"), g(&PAIRS[k])));
