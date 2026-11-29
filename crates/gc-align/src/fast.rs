@@ -150,6 +150,95 @@ pub(crate) fn kmer_bound(read: &[u8], target: &[u8]) -> Option<i32> {
     Some(starts + 4)
 }
 
+/// Beweist, dass der lokale Score von `read` im Fenster `target` unter `limit` liegt
+/// (`true`), ohne auszurichten. `false` heißt nur: nicht bewiesen.
+///
+/// Gezählt wird je Diagonale `d`, an wie vielen Read-Positionen das 5-mer des Reads genau dort
+/// im Fenster steht (`c_d`). Ein Alignment zerfällt an seinen Lücken in Abschnitte auf je einer
+/// Diagonale. Ein Abschnitt besteht aus exakten Läufen, getrennt durch Fehltreffer (je
+/// mindestens 4); ein Lauf der Länge `L` hat `max(L - 4, 0)` 5-mer-Starts auf seiner
+/// Diagonale, der Abschnitt bringt also höchstens seine Starts plus 4. Jede Lücke kostet
+/// mindestens 7. Bei `m` Abschnitten auf den Diagonalen `D` ist der Score höchstens die Summe
+/// der Starts plus `4·m − 7·(m − 1)`, also höchstens 7 plus die Summe über `D` von `c_d − 3`,
+/// also höchstens 7 plus die Summe aller `max(c_d − 3, 0)`.
+///
+/// Gilt nur für Treffer 1, Fehltreffer mindestens 4, Lücken mindestens 7 und ohne N in Read
+/// und Fenster; sonst `false`.
+pub(crate) fn window_score_below(
+    read: &[u8],
+    target: &[u8],
+    limit: i32,
+    sc: &crate::extend::Scoring,
+) -> bool {
+    let (n, m) = (read.len(), target.len());
+    if sc.matching != 1
+        || sc.mismatch < 4
+        || sc.o_del + sc.e_del < 7
+        || sc.o_ins + sc.e_ins < 7
+        || sc.e_del < 0
+        || sc.e_ins < 0
+        || limit <= 7
+        || n >= usize::from(u16::MAX)
+    {
+        return false;
+    }
+    if n < 5 || m < 5 {
+        // Kein 5-mer: höchstens Läufe unter 5, die Formel gibt 7.
+        return read.iter().chain(target).all(|&b| b <= 3);
+    }
+    thread_local! {
+        static S: std::cell::RefCell<(Vec<u16>, Vec<u16>, Vec<u16>)> =
+            const { std::cell::RefCell::new((Vec::new(), Vec::new(), Vec::new())) };
+    }
+    S.with(|s| {
+        let (head, next, cnt) = &mut *s.borrow_mut();
+        head.clear();
+        head.resize(1024, 0);
+        next.clear();
+        next.resize(n, 0);
+        // Je 5-mer des Reads die Kette seiner Endpositionen (Wert = Position + 1, 0 = Ende).
+        let mut code = 0usize;
+        for (i, &b) in read.iter().enumerate() {
+            if b > 3 {
+                return false;
+            }
+            code = ((code << 2) | usize::from(b)) & 1023;
+            if i >= 4 {
+                next[i] = head[code];
+                head[code] = (i + 1) as u16;
+            }
+        }
+        cnt.clear();
+        cnt.resize(n + m, 0);
+        let mut over = 0i32;
+        let mut code = 0usize;
+        for (j, &b) in target.iter().enumerate() {
+            if b > 3 {
+                return false;
+            }
+            code = ((code << 2) | usize::from(b)) & 1023;
+            if j < 4 {
+                continue;
+            }
+            let mut i = head[code];
+            while i != 0 {
+                let c = &mut cnt[j + n - usize::from(i)];
+                *c += 1;
+                if *c > 3 {
+                    over += 1;
+                    if 7 + over >= limit {
+                        // Der Rest des Fensters muss trotzdem frei von N sein, das prüft dann
+                        // die Ausrichtung selbst.
+                        return false;
+                    }
+                }
+                i = next[usize::from(i) - 1];
+            }
+        }
+        true
+    })
+}
+
 /// Gilt [`kmer_bound`] für diese Bewertung?
 pub(crate) fn kmer_bound_holds(sc: &crate::extend::Scoring) -> bool {
     sc.matching == 1
@@ -549,6 +638,70 @@ mod tests {
         read[140] = (read[140] + 1) & 3;
         assert!(fast_region(&index, &read, &opt, true).is_none());
     }
+    #[test]
+    fn window_score_below_is_never_wrong() {
+        let sc = crate::extend::Scoring::default();
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut rnd = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let (mut proven, mut hits) = (0, 0);
+        for round in 0..6000 {
+            let n = 30 + rnd(120) as usize;
+            let m = 100 + rnd(700) as usize;
+            // Wenige Buchstaben in manchen Runden: viele zufällige kurze Treffer.
+            let letters = if round % 3 == 0 { 2 } else { 4 };
+            let mut target: Vec<u8> = (0..m).map(|_| rnd(letters) as u8).collect();
+            let mut read: Vec<u8> = (0..n).map(|_| rnd(4) as u8).collect();
+            // Ein Stück des Fensters in den Read legen, mit Fehlern und Lücken.
+            if round % 2 == 0 {
+                let len = 8 + rnd(40) as usize;
+                let (qs, ts) = (
+                    rnd((n - len.min(n - 1)) as u64) as usize,
+                    rnd((m - len) as u64) as usize,
+                );
+                let mut piece: Vec<u8> = target[ts..ts + len].to_vec();
+                for _ in 0..rnd(5) {
+                    let k = rnd(piece.len() as u64) as usize;
+                    match rnd(3) {
+                        0 => piece[k] = (piece[k] + 1 + rnd(3) as u8) & 3,
+                        1 => {
+                            piece.remove(k);
+                        }
+                        _ => piece.insert(k, rnd(4) as u8),
+                    }
+                    if piece.is_empty() {
+                        piece.push(0);
+                    }
+                }
+                for (k, &b) in piece.iter().enumerate() {
+                    if qs + k < n {
+                        read[qs + k] = b;
+                    }
+                }
+            }
+            if round % 50 == 7 {
+                target[rnd(m as u64) as usize] = 4;
+            }
+            let score = crate::local::local_align(&read, &target, &sc, true, 0, false).score;
+            for limit in [12, 19, 30] {
+                if window_score_below(&read, &target, limit, &sc) {
+                    proven += 1;
+                    assert!(
+                        score < limit,
+                        "Runde {round}: Score {score}, Grenze {limit}"
+                    );
+                } else if score >= limit {
+                    hits += 1;
+                }
+            }
+        }
+        assert!(proven > 3000 && hits > 300, "{proven} {hits}");
+    }
+
     #[test]
     fn kmer_bound_is_never_below_the_local_score() {
         let mut rng = 0x5151_2626_u64;

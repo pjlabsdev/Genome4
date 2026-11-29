@@ -276,6 +276,35 @@ pub fn rescue_query(mate: &[u8], is_rev: bool) -> Vec<u8> {
     }
 }
 
+/// Ergebnis für ein Fenster, das nachweislich keinen Bereich liefert.
+const NO_RESCUE: LocalResult = LocalResult {
+    score: 0,
+    te: -1,
+    qe: -1,
+    score2: -1,
+    te2: -1,
+    tb: -1,
+    qb: -1,
+};
+
+/// Fenster der Partnersuche, deren lokaler Score beweisbar unter der Annahmegrenze liegt,
+/// werden nicht ausgerichtet: Die Suche verwirft solche Ergebnisse ohnehin. Schalter zurück:
+/// `GC_PARTNER_SCHRANKE=0`.
+fn rescue_hopeless(seq: &[u8], target: &[u8], opt: &AlignOptions) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("GC_PARTNER_SCHRANKE").is_none_or(|v| v != "0")) {
+        return false;
+    }
+    let sc = &opt.region.scoring;
+    let below =
+        crate::fast::window_score_below(seq, target, opt.finalize.min_seed_len * sc.matching, sc);
+    if crate::zeiten::on() {
+        crate::zeiten::RESCUE_BOUND[usize::from(below)]
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    below
+}
+
 /// Die lokale Ausrichtung eines Fensters, wie [`mate_rescue`] sie rechnet.
 pub fn rescue_align(
     index: &FmIndex,
@@ -286,15 +315,26 @@ pub fn rescue_align(
     let sc = &opt.region.scoring;
     let seq = rescue_query(mate, w.is_rev);
     let target = index.text_range(w.rb as u64, w.re as u64);
+    if rescue_hopeless(&seq, &target, opt) {
+        return NO_RESCUE;
+    }
     let byte = mate.len() as i64 * i64::from(sc.matching) < 250;
-    local_align(
+    let r = local_align(
         &seq,
         &target,
         sc,
         byte,
         opt.finalize.min_seed_len * sc.matching,
         true,
-    )
+    );
+    count_empty(&r, opt);
+    r
+}
+
+fn count_empty(r: &LocalResult, opt: &AlignOptions) {
+    if crate::zeiten::on() && r.score < opt.finalize.min_seed_len {
+        crate::zeiten::RESCUE_BOUND[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// Zwei Fenster wie [`rescue_align`], deren Vorwärtsläufe verzahnt rechnen. Gleiche
@@ -316,14 +356,37 @@ pub fn rescue_align_two(
     let (qa, qb) = (rescue_query(a.0, a.1.is_rev), rescue_query(b.0, b.1.is_rev));
     let ta = index.text_range(a.1.rb as u64, a.1.re as u64);
     let tb = index.text_range(b.1.rb as u64, b.1.re as u64);
-    crate::local::local_align_pair(
+    let min_sub = opt.finalize.min_seed_len * sc.matching;
+    match (
+        rescue_hopeless(&qa, &ta, opt),
+        rescue_hopeless(&qb, &tb, opt),
+    ) {
+        (true, true) => return (NO_RESCUE, NO_RESCUE),
+        (true, false) => {
+            return (
+                NO_RESCUE,
+                local_align(&qb, &tb, sc, byte(b.0), min_sub, true),
+            );
+        }
+        (false, true) => {
+            return (
+                local_align(&qa, &ta, sc, byte(a.0), min_sub, true),
+                NO_RESCUE,
+            );
+        }
+        (false, false) => {}
+    }
+    let r = crate::local::local_align_pair(
         (&qa, &ta),
         (&qb, &tb),
         sc,
         byte(a.0),
         opt.finalize.min_seed_len * sc.matching,
         true,
-    )
+    );
+    count_empty(&r.0, opt);
+    count_empty(&r.1, opt);
+    r
 }
 
 /// Wie [`mate_rescue`], aber Fenster, die in `done` stehen, werden nicht neu ausgerichtet.

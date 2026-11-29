@@ -59,6 +59,35 @@ redundant, die Schlüssel sind eindeutig). Die BAM ist gleich (Simulation 600.00
 GRCh38, 66.668 echte HG002-Reads auf chr20 mit und ohne Trimmen). `GC_PARTNER_ORDNEN_IMMER=1`
 ordnet wieder nach jedem Fenster.
 
+Fenster, die beweisbar keinen Fund ab 19 liefern, werden nicht ausgerichtet (seit 2026-11-29).
+Die Schranke zählt je Diagonale `d` des Fensters, an wie vielen Positionen des Partners sein
+5-mer genau dort steht (`c_d`). Ein lokales Alignment zerfällt an seinen Lücken in Abschnitte auf
+je einer Diagonale. Ein Abschnitt besteht aus exakten Läufen, getrennt durch Fehltreffer (je
+mindestens 4 Punkte Abzug). Ein Lauf der Länge `L` hat `max(L - 4, 0)` 5-mer-Starts auf seiner
+Diagonale, ein Abschnitt bringt also höchstens seine Starts plus 4. Jede Lücke kostet
+mindestens 7. Daraus folgt
+
+    Score ≤ 7 + Summe über alle Diagonalen von max(c_d - 3, 0)
+
+Liegt diese Grenze unter 19, entfällt die Ausrichtung; die Suche hätte ihr Ergebnis ohnehin
+verworfen. Die Herleitung gilt nur für die Vorgabe-Bewertung (Treffer 1, Fehltreffer mindestens
+4, Lücke mindestens 7) und ohne N in Partner und Fenster, sonst wird wie bisher ausgerichtet
+(`window_score_below` in `fast.rs`). Der Test `window_score_below_is_never_wrong` vergleicht die
+Schranke in 18.000 Fällen mit dem Score der lokalen Ausrichtung, auch mit eingelegten Treffern,
+Fehlern, Lücken und N. Schalter zurück: `GC_PARTNER_SCHRANKE=0`.
+
+| Messung (2026-11-29, Cloud, 4 Kerne, 476.406 Paare über GRCh38, Einstellung `GC_ORT_HAEUFIG=32 GC_ORT_DIAGONAL=4`) | ohne Schranke | mit Schranke |
+|---|---|---|
+| Fenster der Partnersuche | 331.829 ausgerichtet | 246.755 ausgerichtet, 85.074 bewiesen ohne Fund |
+| Ausgerichtete Fenster ohne Fund | 120.763 | 35.689 |
+| Fadenzeit Partnersuche | 19,5 s | 15,7 s bis 16,9 s |
+| Ausrichten, drei Läufe im Wechsel | 25,9 / 26,9 / 27,6 s | 26,0 / 26,5 / 25,4 s |
+| BAM | Bezug | byte-gleich (auch Vorgabe und `--partnersuche-bereiche 10`) |
+
+Die Schranke fängt 70 % der Fenster ohne Fund. Der Gewinn auf die ganze Ausrichtung ist klein
+(2 bis 4 %, im Rauschen einzelner Läufe), weil 64 % der Fenster einen echten Fund liefern und
+weiter ausgerichtet werden müssen. Eine Messung am Mac steht aus.
+
 ### 4. Rangfolge je Read
 Wie bei einzelnen Reads (`mem_mark_primary_se`), jetzt einschließlich der neu gefundenen Bereiche.
 

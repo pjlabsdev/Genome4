@@ -72,6 +72,8 @@ impl Drop for Laps {
     }
 }
 
+/// Schranke der Partnersuche: nicht bewiesen, bewiesen (Fenster ohne Ausrichtung).
+pub static RESCUE_BOUND: [AtomicU64; 3] = [Z, Z, Z];
 pub static HITS: [AtomicU64; 10] = [Z, Z, Z, Z, Z, Z, Z, Z, Z, Z];
 /// Paare je Art.
 pub static PAIRS: [AtomicU64; 3] = [Z, Z, Z];
@@ -105,6 +107,12 @@ pub fn counts() -> Vec<(String, u64)> {
         ("partner_zuerst_versucht".into(), g(&PARTNER_FIRST[0])),
         ("partner_zuerst_genommen".into(), g(&PARTNER_FIRST[1])),
     ];
+    v.push(("partner_schranke_offen".into(), g(&RESCUE_BOUND[0])));
+    v.push(("partner_schranke_bewiesen".into(), g(&RESCUE_BOUND[1])));
+    v.push((
+        "partner_ausgerichtet_ohne_bereich".into(),
+        g(&RESCUE_BOUND[2]),
+    ));
     for (k, c) in STROBE_STAGE.iter().enumerate() {
         v.push((format!("strobe_stufe_{k}_ns"), g(c)));
     }
