@@ -511,3 +511,19 @@ Ohne die gestrichenen Ketten fehlen Kopien, die MAPQ steigt zu Unrecht, und
 es gehen Zusatzzeilen verloren (2.186 auf 2.042 bei Grenze 64). Auch die
 vorsichtige Fassung verdoppelt die Fehler für 3 bis 5 % Zeit. Der Versuch
 ist nicht im Quelltext geblieben.
+
+## Mac-Messung: Stichprobenabstand im Index (2026-11-29)
+
+MacBook Air M5, 16 GB, 10 Mio. HG002-Paare, `hs38d1.gcfm` (Abstand 8 in der
+Datei), Stand 33c63f2. `--sa-ausduennen N` ergibt den Abstand 8·N.
+
+| `--sa-ausduennen` | Abstand | Ausrichten | Speicherspitze | Ergebnis |
+|---|---|---|---|---|
+| 8 (Vorgabe) | 64 | 450 s, 459 s | 9,5 GB | Bezug |
+| 4 | 32 | 451 s | 9,5 GB | byte-gleich |
+| 2 | 16 | 504 s | 10,0 GB | byte-gleich |
+| 1 | 8 | zweimal abgebrochen (unter 20 % Speicher frei) | – | – |
+
+Ein dichteres Suffix-Array bringt am Mac nichts: Stufe 4 ist gleich schnell
+wie die Vorgabe, Stufe 2 ist durch Speicherdruck 11 % langsamer (Systemzeit
+294 s statt 51 bis 87 s), Stufe 1 passt nicht in 16 GB. Die Vorgabe 8 bleibt.
