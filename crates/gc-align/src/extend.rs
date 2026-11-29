@@ -85,11 +85,49 @@ pub struct Extension {
 /// zeilenweise in Durchgängen, aus denen der Übersetzer Vektorbefehle macht (`extend_rows`);
 /// sonst Zelle für Zelle (`extend_cells`). Beide liefern dasselbe.
 pub fn extend(query: &[u8], target: &[u8], sc: &Scoring, end_bonus: i32, h0: i32) -> Extension {
+    if let Some(x) = extend_identical(query, target, sc, h0) {
+        return x;
+    }
     if fits_16_bit(query.len(), sc, h0) {
         extend_rows(query, target, sc, end_bonus, h0, true)
     } else {
         extend_cells(query, target, sc, end_bonus, h0, true)
     }
+}
+
+/// Abkürzung (`GC_VERLAENGERN_GLEICH`, Vorgabe an, `0` schaltet ab): Stimmt die Referenz auf der
+/// ganzen Länge des Reads Base für Base mit ihm überein, steht das Ergebnis ohne Rechnung fest.
+/// Jede Zeile `i` hat ihr Maximum `h0 + i * matching` auf der Diagonale; jeder Weg abseits davon
+/// braucht eine Lücke und hat höchstens so viele Treffer, liegt also echt darunter. Das Maximum
+/// und das Read-Ende liegen damit beide in der letzten Zeile auf der Diagonale, der größte
+/// Abstand eines neuen Maximums von der Diagonale ist 0. Gilt nur für die Basen 0..3 und eine
+/// Bewertung mit Treffer > 0 und Lückenkosten > 0.
+fn extend_identical(query: &[u8], target: &[u8], sc: &Scoring, h0: i32) -> Option<Extension> {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("GC_VERLAENGERN_GLEICH").is_none_or(|v| v != "0")) {
+        return None;
+    }
+    let n = query.len();
+    if n == 0
+        || target.len() < n
+        || h0 <= 0
+        || sc.matching <= 0
+        || sc.o_del + sc.e_del <= 0
+        || sc.o_ins + sc.e_ins <= 0
+        || target[..n] != *query
+        || query.iter().any(|&b| b > 3)
+    {
+        return None;
+    }
+    let score = h0 + n as i32 * sc.matching;
+    Some(Extension {
+        score,
+        query_len: n as i32,
+        target_len: n as i32,
+        global_score: score,
+        global_target_len: n as i32,
+        max_off: 0,
+    })
 }
 
 /// Zellen je Block in `extend_rows`: acht Zahlen zu 16 Bit füllen ein Vektorregister von 128 Bit,
@@ -651,6 +689,42 @@ mod tests {
             }
         }
         assert!(reached_end > 1000);
+    }
+
+    #[test]
+    fn identical_stretch_needs_no_computation() {
+        let mut rng = 0x5EED_1234_ABCD_0042_u64;
+        let mut taken = 0;
+        for round in 0..4000 {
+            let n = 1 + (xorshift(&mut rng) % 160) as usize;
+            let query: Vec<u8> = (0..n).map(|_| (xorshift(&mut rng) & 3) as u8).collect();
+            let tail = (xorshift(&mut rng) % 120) as usize;
+            let mut target = query.clone();
+            target.extend((0..tail).map(|_| (xorshift(&mut rng) & 3) as u8));
+            let sc = Scoring {
+                band_width: [0, 1, 5, 100, 200][(xorshift(&mut rng) % 5) as usize],
+                zdrop: [0, 1, 100][(xorshift(&mut rng) % 3) as usize],
+                ..Scoring::default()
+            };
+            let h0 = 1 + (xorshift(&mut rng) % 300) as i32;
+            let end_bonus = [0, 5, 10_000][(xorshift(&mut rng) % 3) as usize];
+            let Some(got) = extend_identical(&query, &target, &sc, h0) else {
+                continue;
+            };
+            taken += 1;
+            for early in [true, false] {
+                let rows = extend_rows(&query, &target, &sc, end_bonus, h0, early);
+                let cells = extend_cells(&query, &target, &sc, end_bonus, h0, early);
+                assert_eq!(got, rows, "Runde {round} Zeilen");
+                assert_eq!(got, cells, "Runde {round} Zellen");
+            }
+        }
+        assert!(taken > 3000);
+        // nicht identisch, zu kurze Referenz, N im Read: keine Abkürzung
+        let sc = Scoring::default();
+        assert!(extend_identical(&[0, 1, 2], &[0, 1, 3, 0], &sc, 10).is_none());
+        assert!(extend_identical(&[0, 1, 2], &[0, 1], &sc, 10).is_none());
+        assert!(extend_identical(&[0, 4, 2], &[0, 4, 2], &sc, 10).is_none());
     }
 
     #[test]

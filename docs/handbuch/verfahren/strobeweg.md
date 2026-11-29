@@ -640,3 +640,20 @@ externen Datenträger nicht nachladen (alle Rechenfäden in
 `KERN_MEMORY_ERROR`, fast nur Systemzeit). Die Stelle lief im Kleinen und in
 der Wiederholung durch. Lange Läufe starten das Programm seither von der
 internen Platte und haben einen Wächter gegen Stillstand.
+
+## Identische Verlängerung ohne Rechnung (2026-11-29)
+
+Stimmt die Referenz auf der ganzen Länge des zu verlängernden Read-Stücks
+Base für Base mit ihm überein, steht das Ergebnis der Verlängerung fest:
+Maximum und Read-Ende liegen in der letzten Zeile auf der Diagonale, jeder
+andere Weg braucht eine Lücke und liegt echt darunter. `extend` prüft das
+vor der Rechnung und gibt das Ergebnis direkt zurück. Ein Test vergleicht
+4.000 zufällige Fälle (Bandbreiten 0 bis 200, mit und ohne Z-Drop) mit
+beiden Rechenwegen.
+
+Messung (Cloud, Ganzgenom-Messsatz, je zwei Läufe): Ausgabe byte-gleich,
+Zeit im Verlängern 16,65 auf 16,10 s Rechenzeit (rund 3 %). Der Gewinn ist
+klein, weil gleiche Verlängerungen eines Reads schon gemerkt werden und die
+teuren Reads in Wiederholungen meist abweichende Kopien haben.
+
+Zurückschalten: `GC_VERLAENGERN_GLEICH=0`.
