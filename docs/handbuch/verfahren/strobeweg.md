@@ -591,3 +591,22 @@ Der Indel-Verlust ist weg. Es bleiben 34 falsche SNVs mehr, fast alle in
 Segmentduplikationen (B: 0,8123, C ohne Strobe-Hebel: 0,8596). E wird damit
 noch nicht Vorgabe. Die Wiederholungsläufe des Tempos waren durch fremde
 Last am Gerät gestört; es zählt der erste Lauf und die Rechenzeit.
+
+Zerlegung am Mac (gleiche Messsätze, GIAB chr20, Abweichung gegen A):
+
+| Einstellung | Hebel | Rechenzeit 60 Mio. Paare | SNV richtig / falsch | Indel richtig | SNV-Precision Segmentduplikationen |
+|---|---|---|---|---|---|
+| A | Vorgabe | 26.292 s | 59.271 / 1.723 | 8.208 | 0,8622 |
+| F | `GC_ORT_HAEUFIG=32`, `GC_ORT_DIAGONAL=4` | 21.896 s | −1 / ±0 | −2 | 0,8628 |
+| G | F und `GC_STROBE_KANDIDATEN=256`, `GC_STROBE_BILLIG_AB=1` | 21.433 s | −1 / ±0 | −2 | 0,8628 |
+| E | G und `GC_STROBE_NAH_NEHMEN=2`, `GC_STROBE_NAH_VORSICHT=gesperrt` | 20.016 s | −3 / +34 | −1 | 0,8377 |
+
+Das Ausrichten der 60 Mio. Paare dauerte mit F 2.712 s gegen 3.142 s
+(−14 %), auf 10 Mio. Paaren 343 und 408 s gegen 387 s. Die Wandzeit streut
+an diesem Gerät stark, die Rechenzeit ist der verlässlichere Wert.
+
+Befund: Die beiden Ortungshebel sind qualitätsneutral und bringen rund 17 %
+Rechenzeit. Die Kandidatenregel ist neutral, bringt aber kein messbares
+Tempo dazu. Die falschen SNVs in Segmentduplikationen stammen allein aus
+dem nahen Nehmen; es bleibt aus. Die Prüfung lief mit rund 6-facher
+Abdeckung; ein Beleg bei 30x steht aus. Die Vorgabe ist unverändert.
