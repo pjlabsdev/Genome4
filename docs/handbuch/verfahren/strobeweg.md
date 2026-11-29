@@ -566,3 +566,10 @@ Lücke in der Ausrichtung): Jeder Hebel einzeln gegen die Vorgabe.
 eine Ausrichtung mit Lücke findet. Die Simulation zeigt das nicht, weil sie
 nur den Ort prüft. Seither gehört der Vergleich der Lücken zu jeder Prüfung
 eines nicht byte-gleichen Hebels.
+
+Nachversuch: "Partner zuerst" nur gelten zu lassen, wenn der ganze Read ohne
+abgeschnittene Enden passt, verliert zwar fast keine Lücken mehr (20 statt
+1.866), nimmt aber nur noch 3.731 statt der meisten der 28.597 versuchten
+Reads und bringt damit kein messbares Tempo. Der Gewinn des Hebels kam also
+gerade aus den abgeschnittenen Ausrichtungen. Er bleibt aus, der Nachversuch
+ist nicht im Quelltext geblieben.
