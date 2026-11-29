@@ -573,3 +573,21 @@ abgeschnittene Enden passt, verliert zwar fast keine Lücken mehr (20 statt
 Reads und bringt damit kein messbares Tempo. Der Gewinn des Hebels kam also
 gerade aus den abgeschnittenen Ausrichtungen. Er bleibt aus, der Nachversuch
 ist nicht im Quelltext geblieben.
+
+Mac-Prüfung der Einstellung E (B ohne `GC_PARTNER_ZUERST`), gleiche
+Messsätze wie oben:
+
+| | A (Vorgabe) | E |
+|---|---|---|
+| Ausrichten, 10 Mio. Paare | 459 bis 480 s | 346 s |
+| Rechenzeit, 60 Mio. Paare | 26.292 s | 20.016 s |
+| SNV Recall / Precision / F1 | 0,8303 / 0,9718 / 0,8955 | 0,8302 / 0,9712 / 0,8952 |
+| SNV richtig / falsch | 59.271 / 1.723 | 59.268 / 1.757 |
+| Indel Recall / Precision / F1 | 0,6877 / 0,9829 / 0,8092 | 0,6876 / 0,9829 / 0,8092 |
+| Indel richtig | 8.208 | 8.207 |
+| SNV-Precision in Segmentduplikationen | 0,8622 | 0,8377 |
+
+Der Indel-Verlust ist weg. Es bleiben 34 falsche SNVs mehr, fast alle in
+Segmentduplikationen (B: 0,8123, C ohne Strobe-Hebel: 0,8596). E wird damit
+noch nicht Vorgabe. Die Wiederholungsläufe des Tempos waren durch fremde
+Last am Gerät gestört; es zählt der erste Lauf und die Rechenzeit.
