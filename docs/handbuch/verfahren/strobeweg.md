@@ -490,3 +490,24 @@ Ausrichtzeit von 22,8 s auf 22,4 s. Auf dem chr20-Messsatz und der
 Simulation liegt der Unterschied in der Streuung.
 
 Zurückschalten: `GC_ORT_VERBUND=0`.
+
+## Verworfen: Kettengrenze im vollen Weg (2026-11-29)
+
+Im vollen Weg kosten wenige Reads sehr viel: Auf dem Ganzgenom-Messsatz
+gehen 81.520 Reads (8,5 %) durch den vollen Weg, und die 9.800 Reads mit 64
+oder mehr Ketten brauchen dort rund zwei Drittel der Zeit für das
+Verlängern. Der Versuch, nur die N schwersten Ketten zu verlängern (in bwa
+`max_chain_extend`, dort ohne Grenze), war deshalb naheliegend.
+
+| Grenze | Ausrichten | Zeilen gleich | falsch mit MAPQ ≥ 20 (Simulation) |
+|---|---|---|---|
+| ohne | 22,4 s | 100 % | 74 |
+| 64 | 21,1 s | 99,77 % | 212 |
+| 16 | 19,0 s | 99,42 % | 323 |
+| 64, Gewicht der ersten gestrichenen Kette als Rivale | 21,7 s | 99,72 % | 143 |
+| 16, ebenso | 19,3 s | 99,35 % | 216 |
+
+Ohne die gestrichenen Ketten fehlen Kopien, die MAPQ steigt zu Unrecht, und
+es gehen Zusatzzeilen verloren (2.186 auf 2.042 bei Grenze 64). Auch die
+vorsichtige Fassung verdoppelt die Fehler für 3 bis 5 % Zeit. Der Versuch
+ist nicht im Quelltext geblieben.
