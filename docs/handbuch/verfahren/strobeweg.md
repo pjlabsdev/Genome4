@@ -610,3 +610,33 @@ Rechenzeit. Die Kandidatenregel ist neutral, bringt aber kein messbares
 Tempo dazu. Die falschen SNVs in Segmentduplikationen stammen allein aus
 dem nahen Nehmen; es bleibt aus. Die Prüfung lief mit rund 6-facher
 Abdeckung; ein Beleg bei 30x steht aus. Die Vorgabe ist unverändert.
+
+## Mac-Messung: weniger Bereiche in der Partnersuche (2026-11-29)
+
+Profil mit F (10 Mio. Paare, Rechenzeit 2.815 s): voller Weg 36 %
+(Verlängern 462 s, Orten 398 s), Partnersuche 31 %, Strobeweg 25 %. Größter
+Einzelposten ist die Partnersuche bei Paaren, deren beide Reads den vollen
+Weg gehen: 1,01 Mio. von 10 Mio. Paaren, 11,6 Mio. Fenster, 770 s.
+
+Einstellung H = F mit `--partnersuche-bereiche 10` (Vorgabe 20):
+
+| | A (Vorgabe) | F | H |
+|---|---|---|---|
+| Ausrichten, 60 Mio. Paare | 3.142 s | 2.712 s | 2.140 s |
+| Rechenzeit | 26.292 s | 21.896 s | 17.418 s |
+| SNV richtig / falsch | 59.271 / 1.723 | 59.270 / 1.723 | 59.284 / 1.724 |
+| Indel richtig / falsch | 8.208 / 143 | 8.206 / 143 | 8.206 / 143 |
+| SNV-Recall schwer kartierbar | 0,6376 | 0,6376 | 0,6427 |
+| SNV-Precision Segmentduplikationen | 0,8622 | 0,8628 | 0,8628 |
+
+Auf 10 Mio. Paaren: H 269 und 356 s (Rechenzeit 2.454 und 2.840 s) gegen F
+391 s (3.188 s); die Fenster der Partnersuche sinken von 11,6 auf 6,8 Mio.
+H ist bei rund 6-facher Abdeckung qualitätsneutral. Ein Beleg bei 30x steht
+aus; die Vorgabe ist unverändert.
+
+Ein erster GIAB-Lauf mit H blieb stehen. Ursache war kein Programmfehler:
+Unter Speicherdruck verwarf das System Programmseiten und konnte sie vom
+externen Datenträger nicht nachladen (alle Rechenfäden in
+`KERN_MEMORY_ERROR`, fast nur Systemzeit). Die Stelle lief im Kleinen und in
+der Wiederholung durch. Lange Läufe starten das Programm seither von der
+internen Platte und haben einen Wächter gegen Stillstand.
