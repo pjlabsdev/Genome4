@@ -69,6 +69,12 @@ genome fq2bam <index.gcfm> --fastq R1.fq[.gz] [--fastq2 R2.fq[.gz]] --aus probe.
    Hauptthread nur noch; Markieren, Zählen und Schreiben laufen in einem zweiten Thread, die
    Sätze gehen in Stücken von rund 1 MB hinüber (höchstens vier warten). Die Sätze sind
    dieselben in derselben Reihenfolge. `GC_FQ2BAM_MARKIERFADEN=0` macht alles im Hauptthread.
+   Seit 2026-11-29 gibt fq2bam vor dem Zusammenführen den Index und die Strobe-Tabelle frei
+   (Ereignis `INDEX.FREI`). Vorher lagen sie mit rund 8 GB neben den Lesepuffern der Teile
+   (bis 2 GiB) im Speicher. Am Mac mit 16 GB stieg dadurch beim 30x-Lauf vom 28.11.2026 der
+   Auslagerungsspeicher in den ersten Sekunden des Zusammenführens um rund 3 GB, und der
+   Speicherwächter brach den Lauf ab. Die BAM ist dieselbe. `GC_INDEX_HALTEN=1` lässt den
+   Index wie bisher liegen.
 4. Index `.bai` in einem eigenen Durchlauf über die fertige BAM ([BAM-Index](../verfahren/bam-index.md)).
    Im selben Durchlauf entstehen die Zahlen für den Überblick
    ([Überblick über eine BAM](../verfahren/bam-ueberblick.md)); danach schreibt `fq2bam` die

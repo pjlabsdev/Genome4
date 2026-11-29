@@ -1302,6 +1302,19 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         env!("CARGO_PKG_VERSION"),
         &command_line,
     ));
+    // Index und Strobe-Tabelle braucht ab hier niemand mehr. Sie vor dem Zusammenführen
+    // freizugeben spart mehrere GB: Sonst liegen sie neben den Lesepuffern der Teile im
+    // Speicher, und ein Gerät mit 16 GB lagert aus. `GC_INDEX_HALTEN=1` lässt sie liegen.
+    if std::env::var_os("GC_INDEX_HALTEN").is_none_or(|v| v != "1") {
+        drop(kernel);
+        drop(strobe);
+        drop(fm);
+        gc_log::info(
+            "INDEX.FREI",
+            "Index vor dem Zusammenführen freigegeben",
+            json!({}),
+        );
+    }
     let mut part = run.dst.as_os_str().to_owned();
     part.push(".unfertig");
     let part = PathBuf::from(part);
