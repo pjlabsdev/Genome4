@@ -527,3 +527,42 @@ Datei), Stand 33c63f2. `--sa-ausduennen N` ergibt den Abstand 8·N.
 Ein dichteres Suffix-Array bringt am Mac nichts: Stufe 4 ist gleich schnell
 wie die Vorgabe, Stufe 2 ist durch Speicherdruck 11 % langsamer (Systemzeit
 294 s statt 51 bis 87 s), Stufe 1 passt nicht in 16 GB. Die Vorgabe 8 bleibt.
+
+## Mac-Messung: Hebel zusammen, Tempo und GIAB (2026-11-29)
+
+MacBook Air M5, Stand 4e0ab0f. Einstellung B = `GC_ORT_HAEUFIG=32
+GC_STROBE_NAH_NEHMEN=2 GC_STROBE_NAH_VORSICHT=gesperrt
+GC_STROBE_KANDIDATEN=256 GC_STROBE_BILLIG_AB=1 GC_ORT_DIAGONAL=4
+GC_PARTNER_ZUERST=60`, Einstellung C = `GC_ORT_HAEUFIG=32
+GC_PARTNER_ZUERST=60`.
+
+Tempo, 10 Mio. HG002-Paare: Vorgabe 480 s und 459 s, B 337 s und 342 s
+(−27 %), C 411 s (−12 %). `GC_ORT_VERBUND=0` 469 s, also am Mac kein
+messbarer Unterschied.
+
+GIAB chr20, 60 Mio. HG002-Paare (rund 6-fache Abdeckung, nur zum Vergleich):
+
+| | Ausrichten | SNV F1 | Indel Recall | Indel F1 |
+|---|---|---|---|---|
+| Vorgabe | 3.142 s | 0,8955 | 0,6877 | 0,8092 |
+| B | 2.447 s | 0,8939 | 0,6601 | 0,7902 |
+
+B findet 330 echte Indels weniger und meldet 210 falsche SNVs mehr, auch in
+den einfachen Bereichen. B wird nicht Vorgabe.
+
+Ursache (Cloud, Ganzgenom-Messsatz, Reads mit MAPQ ≥ 20, 25.855 davon mit
+Lücke in der Ausrichtung): Jeder Hebel einzeln gegen die Vorgabe.
+
+| Hebel | Lücke verloren | stärker abgeschnitten |
+|---|---|---|
+| `GC_PARTNER_ZUERST=60` | 1.866 | 5.087 |
+| `GC_ORT_DIAGONAL=4` | 22 | 94 |
+| `GC_STROBE_NAH_NEHMEN=2` mit `VORSICHT=gesperrt` | 3 | 170 |
+| `GC_ORT_HAEUFIG=32` | 1 | 9 |
+| `GC_STROBE_KANDIDATEN=256`, `GC_STROBE_BILLIG_AB=1` | 0 | 0 |
+| B ohne `GC_PARTNER_ZUERST` | 29 (23 neu) | 284 |
+
+"Partner zuerst" nimmt den Partner aus der Partnersuche, bevor der volle Weg
+eine Ausrichtung mit Lücke findet. Die Simulation zeigt das nicht, weil sie
+nur den Ort prüft. Seither gehört der Vergleich der Lücken zu jeder Prüfung
+eines nicht byte-gleichen Hebels.
