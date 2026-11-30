@@ -690,8 +690,23 @@ Weg viel Zeit. `GC_NACHSUCHE_AB=F` setzt die Schwelle auf F mal
 
 Ohne Nachsuche steigen die sicher falsch platzierten Reads auf das 2,4-Fache;
 das ist verworfen. Mit F = 4 bleiben sie gleich, 1.417 Reads bekommen eine
-höhere MAPQ und 4 % der Zusatzzeilen (Chimären) fehlen. Offen: Mac-Messung
-und GIAB chr20. Die Vorgabe ist unverändert.
+höhere MAPQ und 4 % der Zusatzzeilen (Chimären) fehlen.
+
+Mac (MacBook Air M5, 7a58845, Vorgabe H, intern): 10 Mio. HG002-Paare je
+zweimal, Rechenzeit H 2.253 und 2.555 s, F = 4 2.060 und 2.339 s (−8,5 %).
+60 Mio. Paare mit GIAB chr20:
+
+| | H | F = 4 |
+|---|---|---|
+| Ausrichten | 2.140 s | 1.847 s |
+| Rechenzeit | 17.418 s | 15.965 s |
+| SNV richtig / falsch / fehlend | 59.284 / 1.724 / 12.103 | 59.289 / 1.728 / 12.098 |
+| Indel richtig / falsch / fehlend | 8.206 / 143 / 3.729 | 8.204 / 143 / 3.731 |
+| SNV schwer kartierbar richtig / falsch | 1.752 / 153 | 1.757 / 159 |
+| SNV Segmentduplikationen richtig / falsch | 1.151 / 183 | 1.151 / 183 |
+
+Qualitätsneutral bei rund 6-facher Abdeckung. Ein Beleg bei 30x steht aus;
+die Vorgabe ist unverändert.
 
 ## Verworfen: abgeschnittene Enden im Strobeweg (2026-11-30)
 
