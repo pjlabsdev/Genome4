@@ -545,6 +545,14 @@ fn align_into(
     opt.pair.max_matesw = max_matesw;
     opt.seed.frequent_samples = frequent_samples;
     opt.seed.diagonal_limit = diagonal_limit;
+    // Versuch `GC_NACHSUCHE_AB=F`: lange Treffer erst ab F mal `min_seed_len` Basen in der Mitte
+    // neu ansetzen (bwa `-r`, Vorgabe 1,5). Siehe Handbuch, Strobemer-Weg.
+    if let Some(v) = std::env::var("GC_NACHSUCHE_AB")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        opt.seed.split_factor = v;
+    }
     opt.region.memo = memo;
     let reader1 = fastq::open(first)?;
     let reader2 = match second {

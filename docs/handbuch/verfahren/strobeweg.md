@@ -672,6 +672,27 @@ n3. Die Rechenzeit der Schranke ist auf 30x nicht messbar (113.096 gegen
 Die ExtremeSSD war bei n3 nur mit USB 2 verbunden (38 MB/s). Temp und
 Ausgabe gehören auf eine schnelle Platte.
 
+## Versuch: Nachsuche erst bei längeren Treffern (2026-11-30)
+
+bwa setzt Treffer ab 1,5 mal `min_seed_len` (28 Basen) in der Mitte neu an,
+um weitere Orte in Wiederholungen zu finden (`-r`). Das kostet im vollen
+Weg viel Zeit. `GC_NACHSUCHE_AB=F` setzt die Schwelle auf F mal
+`min_seed_len`. Messung (Cloud, 4 Kerne, H):
+
+| F | Simulation 2 Mio. Paare: Ausrichten | falsch mit MAPQ ≥ 20 | Ganzgenom-Messsatz: Ausrichten | Zeilen gleich | Zusatzzeilen |
+|---|---|---|---|---|---|
+| 1,5 (Vorgabe) | 99,1 s | 190 | 25,6 bis 27,4 s | 100 % | 2.107 |
+| 2 | 94,6 s | 190 | | | |
+| 3 | 92,0 s | 188 | | | |
+| 4 | 85,1 s | 190 | 21,8 s | 99,79 % | 2.028 |
+| 5 | 85,2 s | 195 | | | |
+| ohne Nachsuche | 72,6 s | 462 | 18,9 s | 99,16 % | 2.036 |
+
+Ohne Nachsuche steigen die sicher falsch platzierten Reads auf das 2,4-Fache;
+das ist verworfen. Mit F = 4 bleiben sie gleich, 1.417 Reads bekommen eine
+höhere MAPQ und 4 % der Zusatzzeilen (Chimären) fehlen. Offen: Mac-Messung
+und GIAB chr20. Die Vorgabe ist unverändert.
+
 ## Verworfen: abgeschnittene Enden im Strobeweg (2026-11-30)
 
 Versuch: Kostet ein Ende ohne Lücke mehr als den Abzug fürs Abschneiden,
