@@ -672,6 +672,19 @@ n3. Die Rechenzeit der Schranke ist auf 30x nicht messbar (113.096 gegen
 Die ExtremeSSD war bei n3 nur mit USB 2 verbunden (38 MB/s). Temp und
 Ausgabe gehören auf eine schnelle Platte.
 
+## Verworfen: abgeschnittene Enden im Strobeweg (2026-11-30)
+
+Versuch: Kostet ein Ende ohne Lücke mehr als den Abzug fürs Abschneiden,
+wird es bis zum besten Punkt verlängert und der Rest abgeschnitten (bis N
+Basen), statt den Read in den vollen Weg zu geben. Messung (Cloud,
+Ganzgenom-Messsatz, H): Von 16.305 abgeschnittenen Reads blieben mit N = 20
+nur 1.977 im Strobeweg, mit N = 1000 2.180; die übrigen verlieren mehr als
+`max_loss` und gehen weiter den vollen Weg. Ausrichten 27,4 gegen 27,1 und
+26,6 s (Streuung), dazu 36 bis 39 Zeilen anders, davon 6 bis 7 mit anderem
+Ort bei MAPQ ab 20, und 10 bis 26 Zusatzzeilen weniger. Abgeschnittene
+Reads sind überwiegend stark abgeschnitten (Chimären, Adapter) und brauchen
+den vollen Weg. Nicht im Code.
+
 ## Identische Verlängerung ohne Rechnung (2026-11-29)
 
 Stimmt die Referenz auf der ganzen Länge des zu verlängernden Read-Stücks
