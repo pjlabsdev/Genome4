@@ -171,8 +171,12 @@ Benchmark-Regionen, einfacher Rufer aus gestapelten Reads mit MAPQ und Basenqual
 
 Dazu an 100.000 simulierten Paaren mit bekanntem Ursprung: sicher (MAPQ ab 20) falsch platziert
 mit 50 und 20 Bereichen je 10 Reads, mit 10 Bereichen 20, mit 3 Bereichen 39. Seit dem
-2026-11-26 nimmt `fq2bam` deshalb 20 (pj); `--partnersuche-bereiche 50` gibt die bwa-gleiche
-Ausgabe. `PairOptions::max_matesw` bleibt in der Bibliothek 50.
+2026-11-26 nahm `fq2bam` deshalb 20 (pj), seit dem 2026-11-30 10 als Teil der Einstellung H
+(pj, nach zwei Ganzgenom-Läufen HG002 30x mit GIAB chr20 gleich gut, siehe
+[Strobemer-Weg](strobeweg.md#vorgabe-h-2026-11-30)). In der Simulation oben ist 10 mit 20 sicher
+falsch platzierten Reads gegen 10 bei 20 Bereichen schwächer; am echten 30x-Genom zeigte sich das
+in den Varianten nicht. `--partnersuche-bereiche 50` gibt die bwa-gleiche Ausgabe.
+`PairOptions::max_matesw` bleibt in der Bibliothek 50.
 
 ## Was in den SAM-Zeilen dazukommt
 

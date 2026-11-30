@@ -176,10 +176,18 @@ enum Command {
         #[arg(long, default_value = "aus", value_parser = ["aus", "an"])]
         grafikeinheit: String,
         /// Für höchstens so viele Bereiche eines Reads wird der Partner gesucht. bwa nimmt 50
-        /// (`-m`); 50 gibt die bwa-gleiche Ausgabe. 20 spart Rechenzeit in Wiederholungen und
+        /// (`-m`); 50 gibt die bwa-gleiche Ausgabe. 10 spart Rechenzeit in Wiederholungen und
         /// ruft gegen GIAB gleich gute Varianten, ändert aber einzelne Zeilen
-        #[arg(long, default_value_t = 20)]
+        #[arg(long, default_value_t = 10)]
         partnersuche_bereiche: usize,
+        /// Treffer mit mehr als 500 Fundstellen nur an so vielen Stichproben orten (bwa: 500).
+        /// 0 ortet 500 wie bwa. 32 spart Rechenzeit in Wiederholungen, ändert einzelne Zeilen
+        #[arg(long, default_value_t = 32)]
+        ort_haeufig: u64,
+        /// Im vollen Weg nur Treffer mit höchstens so vielen Fundstellen orten, die übrigen nur
+        /// auf den Diagonalen der georteten suchen. 0 ortet alle wie bwa
+        #[arg(long, default_value_t = 4)]
+        ort_diagonal: u64,
         /// Gleiche Verlängerungen eines Reads nur einmal rechnen (an). Das Ergebnis ist dasselbe;
         /// `aus` rechnet jede Verlängerung neu wie bwa, zum Vergleich
         #[arg(long, default_value = "an", value_parser = ["an", "aus"])]
@@ -473,6 +481,10 @@ struct SamRun<'a> {
     rescue_kernel: Option<&'a std::sync::Arc<dyn gc_align::local::RescueKernel>>,
     /// Für so viele Bereiche eines Reads wird der Partner gesucht (bwa `-m`, 50).
     max_matesw: usize,
+    /// Stichproben für häufige Treffer ([`gc_align::SeedOptions::frequent_samples`]).
+    frequent_samples: Option<u64>,
+    /// Orten nur seltener Treffer ([`gc_align::SeedOptions::diagonal_limit`]).
+    diagonal_limit: Option<u64>,
     /// Gleiche Verlängerungen eines Reads nur einmal rechnen.
     memo: bool,
     /// Strobemer-Weg mit diesem Index ([`gc_align::strobe`]); ohne aus.
@@ -516,6 +528,8 @@ fn align_into(
         fast,
         rescue_kernel,
         max_matesw,
+        frequent_samples,
+        diagonal_limit,
         memo,
         strobe,
         ..
@@ -529,6 +543,8 @@ fn align_into(
     opt.fast = fast;
     opt.rescue_kernel = rescue_kernel.cloned();
     opt.pair.max_matesw = max_matesw;
+    opt.seed.frequent_samples = frequent_samples;
+    opt.seed.diagonal_limit = diagonal_limit;
     opt.region.memo = memo;
     let reader1 = fastq::open(first)?;
     let reader2 = match second {
@@ -946,6 +962,10 @@ struct Fq2bamRun<'a> {
     fast: gc_align::FastMode,
     /// Für so viele Bereiche eines Reads wird der Partner gesucht.
     max_matesw: usize,
+    /// Stichproben für häufige Treffer ([`gc_align::SeedOptions::frequent_samples`]).
+    frequent_samples: Option<u64>,
+    /// Orten nur seltener Treffer ([`gc_align::SeedOptions::diagonal_limit`]).
+    diagonal_limit: Option<u64>,
     /// Gleiche Verlängerungen eines Reads nur einmal rechnen.
     memo: bool,
     /// Kompressionsstufe der BAM.
@@ -1274,6 +1294,8 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         fast: run.fast,
         rescue_kernel: kernel.as_ref(),
         max_matesw: run.max_matesw,
+        frequent_samples: run.frequent_samples,
+        diagonal_limit: run.diagonal_limit,
         memo: run.memo,
         strobe: strobe.as_ref(),
     };
@@ -2850,6 +2872,8 @@ fn main() -> Result<()> {
             ortsspeicher_mb,
             grafikeinheit,
             partnersuche_bereiche,
+            ort_haeufig,
+            ort_diagonal,
             verlaengerung_merken,
             bam_stufe,
             strobeweg,
@@ -2896,6 +2920,8 @@ fn main() -> Result<()> {
                 "ortsspeicher_mb": ortsspeicher_mb,
                 "grafikeinheit": grafikeinheit,
                 "partnersuche_bereiche": partnersuche_bereiche,
+                "ort_haeufig": ort_haeufig,
+                "ort_diagonal": ort_diagonal,
                 "verlaengerung_merken": verlaengerung_merken,
                 "bam_stufe": bam_stufe,
                 "strobeweg": strobeweg,
@@ -2935,6 +2961,8 @@ fn main() -> Result<()> {
                 locate_cache_mb: ortsspeicher_mb,
                 gpu: grafikeinheit == "an",
                 max_matesw: partnersuche_bereiche,
+                frequent_samples: (ort_haeufig > 0).then_some(ort_haeufig),
+                diagonal_limit: (ort_diagonal > 0).then_some(ort_diagonal),
                 memo: verlaengerung_merken == "an",
                 bam_level: bam_stufe,
                 strobe,
@@ -3168,6 +3196,8 @@ fn main() -> Result<()> {
                         fast: gc_align::FastMode::Off,
                         rescue_kernel: None,
                         max_matesw: gc_align::pair::PairOptions::default().max_matesw,
+                        frequent_samples: None,
+                        diagonal_limit: None,
                         memo: gc_align::RegionOptions::default().memo,
                         strobe: None,
                     },

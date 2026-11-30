@@ -34,6 +34,14 @@ pub struct SeedOptions {
     /// beweist, dass sie die Grenze für Kopien nicht überschreitet. Gleiche Entscheidung; aus
     /// richtet jede Kopie aus.
     pub fast_copy_filter: bool,
+    /// Treffer mit mehr als `max_occ` Fundstellen nur an so vielen Stichproben orten statt an
+    /// `max_occ`. `None` ortet `max_occ` Stichproben wie bwa. `GC_ORT_HAEUFIG=N` setzt den Wert
+    /// für Versuche, `GC_ORT_HAEUFIG=0` schaltet ab.
+    pub frequent_samples: Option<u64>,
+    /// Nur Treffer mit höchstens so vielen Fundstellen orten, die übrigen auf den Diagonalen
+    /// der georteten suchen ([`locate_seeds_diagonal`]). `None` ortet alle wie bwa.
+    /// `GC_ORT_DIAGONAL=N` setzt den Wert für Versuche, `GC_ORT_DIAGONAL=0` schaltet ab.
+    pub diagonal_limit: Option<u64>,
 }
 
 impl Default for SeedOptions {
@@ -49,6 +57,8 @@ impl Default for SeedOptions {
             fast_pieces_together: true,
             locate_unique: true,
             fast_copy_filter: true,
+            frequent_samples: None,
+            diagonal_limit: None,
         }
     }
 }
@@ -285,15 +295,19 @@ pub fn repeat_fraction(intervals: &[Smem], max_occ: u64, read_len: usize) -> f32
     }
 }
 
-/// Siehe [`locate_seeds`].
-fn frequent_samples() -> Option<u64> {
-    static N: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-    *N.get_or_init(|| {
-        std::env::var("GC_ORT_HAEUFIG")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .filter(|&n| n > 0)
-    })
+/// Wert einer Umgebungsvariable als Zahl; `Some(None)` bei 0 (abgeschaltet), `None` ohne
+/// Variable.
+fn env_override(name: &str) -> Option<Option<u64>> {
+    let v: u64 = std::env::var(name).ok()?.parse().ok()?;
+    Some((v > 0).then_some(v))
+}
+
+/// Stichproben für häufige Treffer, siehe [`SeedOptions::frequent_samples`].
+fn frequent_samples(opt: &SeedOptions) -> Option<u64> {
+    static ENV: std::sync::OnceLock<Option<Option<u64>>> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| env_override("GC_ORT_HAEUFIG"))
+        .unwrap_or(opt.frequent_samples)
+        .filter(|&n| n > 0)
 }
 
 /// Ortet die Fundstellen der Treffer, siehe [`collect_seeds`]. Erst werden die Zeilen aller
@@ -304,9 +318,11 @@ pub fn locate_seeds(index: &FmIndex, intervals: &[Smem], opt: &SeedOptions) -> V
     for (i, m) in intervals.iter().enumerate() {
         let iv = m.interval;
         // Treffer mit mehr als `max_occ` Fundstellen werden ohnehin nur in Stichproben geortet.
-        // Versuch `GC_ORT_HAEUFIG=N`: dann nur N Stichproben statt `max_occ`.
+        // Mit `frequent_samples` nur so viele Stichproben statt `max_occ`.
         let limit = if iv.size > opt.max_occ {
-            frequent_samples().unwrap_or(opt.max_occ).min(opt.max_occ)
+            frequent_samples(opt)
+                .unwrap_or(opt.max_occ)
+                .min(opt.max_occ)
         } else {
             opt.max_occ
         };
@@ -349,17 +365,16 @@ pub fn locate_seeds(index: &FmIndex, intervals: &[Smem], opt: &SeedOptions) -> V
     seeds
 }
 
-/// Versuch (`GC_ORT_DIAGONAL=N`): Nur Treffer mit höchstens N Fundstellen werden geortet. Die
-/// Fundstellen häufigerer Treffer werden nicht geortet, sondern nur auf den Diagonalen der
+/// Nur Treffer mit höchstens N Fundstellen werden geortet ([`SeedOptions::diagonal_limit`]).
+/// Die Fundstellen häufigerer Treffer werden nicht geortet, sondern nur auf den Diagonalen der
 /// georteten gesucht, durch Vergleich mit dem Text. Fundstellen häufiger Treffer an anderen
 /// Orten fehlen dann; hat der Read keinen seltenen Treffer, wird alles geortet wie sonst.
-pub fn diagonal_limit() -> Option<u64> {
-    static N: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-    *N.get_or_init(|| {
-        std::env::var("GC_ORT_DIAGONAL")
-            .ok()
-            .and_then(|v| v.parse().ok())
-    })
+/// `GC_ORT_DIAGONAL=N` überschreibt den Wert, `GC_ORT_DIAGONAL=0` schaltet ab.
+pub fn diagonal_limit(opt: &SeedOptions) -> Option<u64> {
+    static ENV: std::sync::OnceLock<Option<Option<u64>>> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| env_override("GC_ORT_DIAGONAL"))
+        .unwrap_or(opt.diagonal_limit)
+        .filter(|&n| n > 0)
 }
 
 /// Ab dieser Länge wird ein Treffer immer geortet (`GC_ORT_DIAGONAL_LANG`, Vorgabe 30).

@@ -123,7 +123,7 @@ pub fn regions_from_intervals(
     let frac_rep = repeat_fraction(intervals, opt.seed.max_occ, read.len());
     let timed = crate::zeiten::on();
     let t0 = timed.then(std::time::Instant::now);
-    let seeds = match crate::seed::diagonal_limit() {
+    let seeds = match crate::seed::diagonal_limit(&opt.seed) {
         Some(limit) => crate::seed::locate_seeds_diagonal(index, read, intervals, &opt.seed, limit),
         None => locate_seeds(index, intervals, &opt.seed),
     };

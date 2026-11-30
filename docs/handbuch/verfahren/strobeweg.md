@@ -618,7 +618,7 @@ Profil mit F (10 Mio. Paare, Rechenzeit 2.815 s): voller Weg 36 %
 Einzelposten ist die Partnersuche bei Paaren, deren beide Reads den vollen
 Weg gehen: 1,01 Mio. von 10 Mio. Paaren, 11,6 Mio. Fenster, 770 s.
 
-Einstellung H = F mit `--partnersuche-bereiche 10` (Vorgabe 20):
+Einstellung H = F mit `--partnersuche-bereiche 10` (damals Vorgabe 20):
 
 | | A (Vorgabe) | F | H |
 |---|---|---|---|
@@ -640,6 +640,37 @@ externen Datenträger nicht nachladen (alle Rechenfäden in
 `KERN_MEMORY_ERROR`, fast nur Systemzeit). Die Stelle lief im Kleinen und in
 der Wiederholung durch. Lange Läufe starten das Programm seither von der
 internen Platte und haben einen Wächter gegen Stillstand.
+
+## Vorgabe H (2026-11-30)
+
+Seit dem 2026-11-30 ist H die Vorgabe von `fq2bam` (pjs Entscheidung):
+`--ort-haeufig 32`, `--ort-diagonal 4` und `--partnersuche-bereiche 10`.
+Die Bibliothek bleibt ohne diese Hebel (`SeedOptions` mit `None`, 50
+Bereiche); nur `fq2bam` setzt sie. Zurück zur früheren Vorgabe:
+`--ort-haeufig 0 --ort-diagonal 0 --partnersuche-bereiche 20`.
+
+Beleg: zwei Ganzgenom-Läufe HG002 30x (NovaSeq, 703 Mio. Zeilen) auf dem
+MacBook Air M5, GIAB chr20 gegen die frühere Vorgabe vom 2026-11-28:
+
+| | Vorgabe (28.11.) | H, Temp auf USB 2 (n3) | H, Temp intern (n4) |
+|---|---|---|---|
+| Ausrichten | 18.019 s | 13.727 s | 13.447 s |
+| Zusammenführen | 2.337 s | 5.230 s | 435 s |
+| BAM-Index | 161 s | 1.118 s | 130 s |
+| gesamt | 5 h 42 min | 5 h 35 min | 3 h 54 min |
+| Rechenzeit | 154.503 s | 113.098 s | 113.096 s |
+| SNV F1 | 0,9926 | 0,9927 | 0,9927 |
+| Indel F1 | 0,9825 | 0,9826 | 0,9826 |
+| SNV richtig / falsch | 70.982 / 659 | 70.994 / 657 | 70.994 / 657 |
+| Indel richtig / falsch | 11.618 / 98 | 11.620 / 96 | 11.620 / 96 |
+| SNV F1 schwer kartierbar | 0,8911 | 0,8935 | 0,8935 |
+| Indel F1 schwer kartierbar | 0,8433 | 0,8550 | 0,8550 |
+
+n4 lief mit der Schranke der Partnersuche (d808996), die Ausgabe ist gleich
+n3. Die Rechenzeit der Schranke ist auf 30x nicht messbar (113.096 gegen
+113.098 s). Der Unterschied im Zusammenführen kommt allein von der Platte:
+Die ExtremeSSD war bei n3 nur mit USB 2 verbunden (38 MB/s). Temp und
+Ausgabe gehören auf eine schnelle Platte.
 
 ## Identische Verlängerung ohne Rechnung (2026-11-29)
 
