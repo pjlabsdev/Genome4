@@ -727,7 +727,21 @@ mit nahem Zweitem gehen weiter den vollen Weg.
 | Zusatzzeilen | 2.107 | 2.114 | 2.103 |
 
 Rund 8 % weniger Ausrichtzeit bei gleicher Trefferquote in der Simulation.
-Offen: Mac-Messung und GIAB chr20. Die Vorgabe ist unverändert.
+
+Mac (MacBook Air M5, intern, Index aus ~/genome4-intern/ref): verworfen.
+
+| Mac | H | eindeutige Strobe-Saat |
+|---|---|---|
+| 10 Mio. Paare, Rechenzeit (2 Läufe im Wechsel) | 2.210 / 2.609 s | 2.318 / 2.699 s |
+| 60 Mio. Paare, Ausrichten | 2.140 s | 2.237 s |
+| GIAB chr20 SNV richtig / falsch | 59.284 / 1.724 | 59.285 / 1.733 |
+| GIAB chr20 Indel richtig / falsch | 8.206 / 143 | 8.189 / 142 |
+| Segmentduplikationen SNV-Precision | 0,8628 | 0,8583 |
+
+Am Mac rund 4 % mehr Rechenzeit statt 8 % weniger (die 60-Mio.-Zeit ist
+durch einen gleichzeitigen Build belastet), dazu 17 richtige Indels weniger
+und 9 falsche SNVs mehr. Der Schalter bleibt für Versuche, die Vorgabe ist
+unverändert.
 
 ## Nachsuche ab 4 bei 30x und verworfene gezielte Nachsuche (2026-12-01)
 
