@@ -17,6 +17,7 @@ pub mod ksort;
 pub mod local;
 pub mod paarweg;
 pub mod pair;
+pub mod paralog;
 pub mod region;
 pub mod sam;
 pub mod seed;

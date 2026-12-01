@@ -789,3 +789,25 @@ klein, weil gleiche Verlängerungen eines Reads schon gemerkt werden und die
 teuren Reads in Wiederholungen meist abweichende Kopien haben.
 
 Zurückschalten: `GC_VERLAENGERN_GLEICH=0`.
+
+## Versuch: Paralog-Karte (2026-12-01)
+
+Einstellung B (`GC_STROBE_NAH_NEHMEN=2` und weitere, siehe oben) war am Mac 27 % schneller,
+verlor aber Qualität, weil dem Strobeweg bei vielen Kopien die richtige fehlt. Ein Selbstvergleich
+der Referenz (Paare aus 150er-Stücken alle 300 Basen, 19,5 Mio. Reads, Cloud 374 s) ergibt:
+93,1 % eindeutig, 3,75 % nahe Kopie mit 1 bis 5 gelisteten Kopien, 2,6 % mehr als 5 Kopien,
+0,5 % nahe Kopie ohne Liste.
+
+Von den 882 zusätzlichen Fehlern (Simulation, `NAH_NEHMEN=2`, `NAH_VORSICHT=0`) liegen 868 in
+Bereichen mit mehr als 5 Kopien. `GC_PARALOG_KARTE=Datei` (je Zeile `contig`, `anfang`, `ende`)
+markiert solche Bereiche; ein Read mit nahem Zweitem darin geht wieder den vollen Weg.
+Die Karte für GRCh38 liegt unter `experimente/paralog-karte/`.
+
+| Simulation 2 Mio. Paare | falsch mit MAPQ ≥ 20 | Reads mit nahem Zweitem im vollen Weg |
+|---|---|---|
+| Vorgabe H | 190 | 220.773 |
+| `NAH_NEHMEN=2`, `NAH_VORSICHT=0` | 1.030 | 0 |
+| dazu `GC_PARALOG_KARTE` | 223 | 91.249 |
+
+Die Cloud-Zeiten streuen an diesem Tag zu stark (H 80 bis 113 s). Offen: Mac-Messung und
+GIAB chr20. Ohne `GC_PARALOG_KARTE` ändert sich nichts.

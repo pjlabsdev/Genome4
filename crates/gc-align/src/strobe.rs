@@ -719,6 +719,12 @@ pub fn strobe_regions(
             && blocked > 0
             && std::env::var("GC_STROBE_NAH_GESPERRT_NULL").is_ok_and(|v| v == "1");
         let unseen = unseen && !zero;
+        // Versuch Paralog-Karte: viele Kopien laut Karte, dann sieht der Strobeweg nicht alle.
+        let unseen = unseen
+            || (so.take_close_multi
+                && close
+                && crate::paralog::on()
+                && crate::paralog::many_copies(index, rb, re));
         if close && (!so.take_close || unseen) {
             bump(&COUNTS.second_close);
             LAST_REPEAT.with(|c| c.set(true));
