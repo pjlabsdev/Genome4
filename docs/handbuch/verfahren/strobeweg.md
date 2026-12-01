@@ -708,6 +708,23 @@ zweimal, Rechenzeit H 2.253 und 2.555 s, F = 4 2.060 und 2.339 s (−8,5 %).
 Qualitätsneutral bei rund 6-facher Abdeckung. Ein Beleg bei 30x steht aus;
 die Vorgabe ist unverändert.
 
+## Nachsuche ab 4 bei 30x und verworfene gezielte Nachsuche (2026-12-01)
+
+30x HG002 (MacBook Air M5, intern, n5 gegen n4): Ausrichten 10.833 gegen
+13.447 s, Rechenzeit 94.605 gegen 113.096 s. GIAB chr20: richtige SNVs und
+Indels gleich (70.994 / 11.620), falsche SNVs 664 gegen 657, falsche Indels
+97 gegen 96; schwer kartierbar SNV-Precision 0,9080 gegen 0,9121. Ursache:
+Ohne Nachsuche fehlt bei Reads aus Paralogen der gleichwertige Zweitort,
+ihre MAPQ steigt (chr20:22.992.966: 6 Reads mit MAPQ 0 in n4, keiner in n5).
+Die Vorgabe bleibt H (pjs Wahl: nur als Option).
+
+Versuch gezielte Nachsuche: späte Nachsuche nur für Reads, bei denen der
+Strobeweg keine gesperrten Randstrobes und nur eine Kandidatengruppe sah.
+Cloud, Ganzgenom-Messsatz: 98 Zeilen anders statt 2.027, aber kein Tempo
+(19,8 bis 21,5 s gegen 20,3 bis 20,8 s; Nachsuche ab 4 für alle 17,5 und
+17,9 s). Die Zeit der Nachsuche steckt genau in den Reads mit Hinweisen auf
+weitere Orte, und dort bestimmt sie die MAPQ. Nicht im Code.
+
 ## Verworfen: abgeschnittene Enden im Strobeweg (2026-11-30)
 
 Versuch: Kostet ein Ende ohne Lücke mehr als den Abzug fürs Abschneiden,
