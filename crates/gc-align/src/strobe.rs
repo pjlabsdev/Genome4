@@ -297,6 +297,12 @@ fn prefetch_on() -> bool {
     *ON.get_or_init(|| std::env::var("GC_STROBE_VORAB").map_or(true, |v| v != "0"))
 }
 
+/// Versuch (`GC_STROBE_SAAT_EINDEUTIG=1`): Die Strobe-Saat nur für Reads ohne nahen Zweiten.
+pub fn seed_unique_only() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("GC_STROBE_SAAT_EINDEUTIG").is_ok_and(|v| v == "1"))
+}
+
 fn select_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("GC_STROBE_AUSWAHL").map_or(true, |v| v != "0"))
@@ -620,7 +626,9 @@ pub fn strobe_regions(
             let n = qb as u64;
             if rb < n || (rb < l) != (rb - n < l) {
                 bump(&COUNTS.clipped);
-                LAST_PARTIAL.with(|c| c.set(blocked == 0));
+                LAST_PARTIAL.with(|c| {
+                    c.set(blocked == 0 && (!seed_unique_only() || score - second >= so.min_gap))
+                });
                 return None;
             }
             let d = side(&read[..qb as usize], &index.text_range(rb - n, rb));
@@ -636,7 +644,9 @@ pub fn strobe_regions(
             };
             if d < -opt.region.pen_clip5 || gapped.is_none_or(|b| b > d) {
                 bump(&COUNTS.clipped);
-                LAST_PARTIAL.with(|c| c.set(blocked == 0));
+                LAST_PARTIAL.with(|c| {
+                    c.set(blocked == 0 && (!seed_unique_only() || score - second >= so.min_gap))
+                });
                 return None;
             }
             truesc += d;
@@ -646,7 +656,9 @@ pub fn strobe_regions(
             let n = (len as i32 - qe) as u64;
             if re + n > 2 * l || (re <= l) != (re + n <= l) {
                 bump(&COUNTS.clipped);
-                LAST_PARTIAL.with(|c| c.set(blocked == 0));
+                LAST_PARTIAL.with(|c| {
+                    c.set(blocked == 0 && (!seed_unique_only() || score - second >= so.min_gap))
+                });
                 return None;
             }
             let d = side(&read[qe as usize..], &index.text_range(re, re + n));
@@ -674,7 +686,9 @@ pub fn strobe_regions(
             };
             if d < -opt.region.pen_clip3 || gapped.is_none_or(|b| b > d) {
                 bump(&COUNTS.clipped);
-                LAST_PARTIAL.with(|c| c.set(blocked == 0));
+                LAST_PARTIAL.with(|c| {
+                    c.set(blocked == 0 && (!seed_unique_only() || score - second >= so.min_gap))
+                });
                 return None;
             }
             truesc += d;
@@ -682,7 +696,9 @@ pub fn strobe_regions(
         }
         if truesc < len as i32 * sc.matching - so.max_loss {
             bump(&COUNTS.too_weak);
-            LAST_PARTIAL.with(|c| c.set(blocked == 0));
+            LAST_PARTIAL.with(|c| {
+                c.set(blocked == 0 && (!seed_unique_only() || score - second >= so.min_gap))
+            });
             return None;
         }
         let close = score - second < so.min_gap;

@@ -708,6 +708,27 @@ zweimal, Rechenzeit H 2.253 und 2.555 s, F = 4 2.060 und 2.339 s (−8,5 %).
 Qualitätsneutral bei rund 6-facher Abdeckung. Ein Beleg bei 30x steht aus;
 die Vorgabe ist unverändert.
 
+## Versuch: Strobe-Saat nur für eindeutige Reads (2026-12-01)
+
+Kreuztabelle (Cloud, Ganzgenom-Messsatz, H): Von den Reads, die den
+Strobeweg verlassen, enden die abgeschnittenen zu 87 % und die zu schwachen
+zu 95 % eindeutig (MAPQ 60); die mit zu nahem Zweitem zu 67 % mit MAPQ unter
+60. `GC_STROBE_SAAT=2 GC_STROBE_SAAT_EINDEUTIG=1` nimmt die Strobe-Saat
+(siehe oben) nur für abgeschnittene und zu schwache Reads ohne gesperrte
+Randstrobes, deren Zweiter mindestens `min_gap` Punkte schlechter ist. Reads
+mit nahem Zweitem gehen weiter den vollen Weg.
+
+| Cloud, 4 Kerne, H | Vorgabe | eindeutige Strobe-Saat | Strobe-Saat für alle |
+|---|---|---|---|
+| Simulation 2 Mio. Paare, Ausrichten | 103,0 s | 93,8 s | 75,7 s |
+| falsch mit MAPQ ≥ 20 | 190 | 191 | 216 |
+| Ganzgenom-Messsatz, Ausrichten (je 3 bis 4 Läufe) | 25,0 bis 31,8 s | 22,9 bis 26,3 s | |
+| Zeilen gleich | | 99,94 % | 99,73 % |
+| Zusatzzeilen | 2.107 | 2.114 | 2.103 |
+
+Rund 8 % weniger Ausrichtzeit bei gleicher Trefferquote in der Simulation.
+Offen: Mac-Messung und GIAB chr20. Die Vorgabe ist unverändert.
+
 ## Nachsuche ab 4 bei 30x und verworfene gezielte Nachsuche (2026-12-01)
 
 30x HG002 (MacBook Air M5, intern, n5 gegen n4): Ausrichten 10.833 gegen

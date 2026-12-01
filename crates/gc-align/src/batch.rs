@@ -115,7 +115,8 @@ fn quick_region(
         let s = opt.strobe_index.as_ref()?;
         let r = crate::strobe::strobe_regions(index, s, read, opt);
         let mode = strobe_seed_mode();
-        let close = crate::strobe::LAST_CLOSE.with(|c| c.get());
+        let close =
+            !crate::strobe::seed_unique_only() && crate::strobe::LAST_CLOSE.with(|c| c.get());
         let partial = mode >= 2 && crate::strobe::LAST_PARTIAL.with(|c| c.get());
         if r.is_none() && mode >= 1 && (close || partial) {
             use crate::zeiten::{SAAT, add};
