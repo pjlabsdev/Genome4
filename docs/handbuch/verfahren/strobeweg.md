@@ -809,5 +809,19 @@ Die Karte für GRCh38 liegt unter `experimente/paralog-karte/`.
 | `NAH_NEHMEN=2`, `NAH_VORSICHT=0` | 1.030 | 0 |
 | dazu `GC_PARALOG_KARTE` | 223 | 91.249 |
 
-Die Cloud-Zeiten streuen an diesem Tag zu stark (H 80 bis 113 s). Offen: Mac-Messung und
-GIAB chr20. Ohne `GC_PARALOG_KARTE` ändert sich nichts.
+Die Cloud-Zeiten streuen an diesem Tag zu stark (H 80 bis 113 s).
+
+Mac (MacBook Air M5, intern), H gegen `NAH_NEHMEN=2`, `NAH_VORSICHT=0` mit Karte:
+
+| Mac | H | mit Karte |
+|---|---|---|
+| 10 Mio. Paare, Rechenzeit (2 Läufe im Wechsel) | 2.165 / 2.538 s | 2.439 / 2.800 s |
+| Reads mit nahem Zweitem im vollen Weg | 1,81 Mio. | 0,67 Mio. |
+| 60 Mio. Paare, Ausrichten / Rechenzeit | 2.140 / 17.418 s | 2.312 / 18.731 s |
+| GIAB chr20 SNV richtig / falsch | 59.284 / 1.724 | 59.284 / 1.720 |
+| GIAB chr20 Indel richtig / falsch | 8.206 / 143 | 8.205 / 144 |
+| Segmentduplikationen SNV-Precision | 0,8628 | 0,8654 |
+
+Qualität gleich, aber rund 8 bis 11 % mehr Rechenzeit: Die lokalen Ausrichtungen gegen alle
+Kandidaten-Kopien im Strobeweg kosten am Mac mehr als der volle Weg. Verworfen; der Schalter
+bleibt für Versuche. Ohne `GC_PARALOG_KARTE` ändert sich nichts.
