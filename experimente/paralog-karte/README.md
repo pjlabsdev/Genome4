@@ -7,3 +7,6 @@ Kopien oder naher Kopie ohne Liste, 93.578 Bereiche, 95,7 Mb. Entstanden aus ein
 als "viele Kopien"; benachbarte Stücke (Abstand bis 150) werden zusammengelegt.
 
 Nutzung: `GC_STROBE_NAH_NEHMEN=2 GC_STROBE_NAH_VORSICHT=0 GC_PARALOG_KARTE=<Datei>`.
+
+`grch38_nahe_kopien.tsv`: alle Stücke mit `AS - XS <= 30` (mit oder ohne `XA`), 125.869 Bereiche,
+205,3 Mb (6,6 % des Genoms). Nutzung: `GC_NACHSUCHE_AB=4 GC_NACHSUCHE_KARTE=<Datei>`.

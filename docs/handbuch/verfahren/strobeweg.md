@@ -825,3 +825,22 @@ Mac (MacBook Air M5, intern), H gegen `NAH_NEHMEN=2`, `NAH_VORSICHT=0` mit Karte
 Qualität gleich, aber rund 8 bis 11 % mehr Rechenzeit: Die lokalen Ausrichtungen gegen alle
 Kandidaten-Kopien im Strobeweg kosten am Mac mehr als der volle Weg. Verworfen; der Schalter
 bleibt für Versuche. Ohne `GC_PARALOG_KARTE` ändert sich nichts.
+
+## Versuch: Nachsuche ab 4 nur außerhalb naher Kopien (2026-12-02)
+
+`GC_NACHSUCHE_AB=4` sparte bei 30x 16 % Rechenzeit, kostete aber 7 falsche SNVs: Bei Reads aus
+Paralogen fehlt ohne Nachsuche der Zweitort. `GC_NACHSUCHE_KARTE=Datei` (Format wie oben,
+`experimente/paralog-karte/grch38_nahe_kopien.tsv`, 205 Mb) lässt die Nachsuche wie bwa
+(`-r 1.5`) bei Treffern, deren erste Fundstelle in einem Bereich mit naher Kopie liegt.
+
+| Cloud | Vorgabe H | ab 4 | ab 4 mit Karte |
+|---|---|---|---|
+| Simulation, falsch mit MAPQ ≥ 20 | 190 | 190 | 188 |
+| Ganzgenom-Messsatz, Ausrichten (je 1 Lauf) | 23,0 s | 18,0 s | 19,9 s |
+| Reads mit höherer MAPQ als H | | 1.555 | 975 |
+| davon von unter 20 auf 20 und mehr | | 190 | 113 |
+| Reads an anderem Ort als H | | 413 | 258 |
+
+Die Karte nimmt gut ein Drittel der MAPQ-Anhebungen zurück. Von den übrigen 975 liegen 804
+außerhalb der Karte, meist kleine Verschiebungen (50 auf 60, 40 auf 50). Offen: Mac-Tempo und
+GIAB chr20. Ohne `GC_NACHSUCHE_KARTE` ändert sich nichts.

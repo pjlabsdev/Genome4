@@ -76,6 +76,25 @@ pub struct Seed {
     pub occurrences: u64,
 }
 
+/// Mindestlänge für die Nachsuche in `m`. Im Versuch `GC_NACHSUCHE_KARTE` gilt in Bereichen mit
+/// naher Kopie die bwa-Schwelle (`-r 1.5`), sonst `split_factor`.
+fn split_len_for(index: &FmIndex, m: &Smem, opt: &SeedOptions) -> u32 {
+    let len = |f: f32| (opt.min_seed_len as f32 * f + 0.499) as u32;
+    let base = len(opt.split_factor);
+    if opt.split_factor > 1.5
+        && m.len() < base
+        && m.len() >= len(1.5)
+        && m.interval.size <= opt.split_width
+        && crate::paralog::near_on()
+    {
+        let pos = index.locate(m.interval.k);
+        if crate::paralog::near_copy(index, pos, pos + u64::from(m.len())) {
+            return len(1.5);
+        }
+    }
+    base
+}
+
 /// Treffer aller drei Runden (SMEM, Nachsuche in langen Treffern, seltene Seeds von links nach
 /// rechts), nach Anfang und Ende geordnet. Doppelte bleiben erhalten.
 pub fn collect_intervals(index: &FmIndex, read: &[u8], opt: &SeedOptions) -> Vec<Smem> {
@@ -83,11 +102,11 @@ pub fn collect_intervals(index: &FmIndex, read: &[u8], opt: &SeedOptions) -> Vec
     // Nachsuche: Ein langer, seltener Treffer kann kürzere, häufigere Treffer verdecken, die zum
     // richtigen Ort führen. Deshalb in seiner Mitte neu ansetzen und nur Treffer zulassen, die
     // häufiger vorkommen als er selbst.
-    let split_len = (opt.min_seed_len as f32 * opt.split_factor + 0.499) as u32;
     let first_round = all.len();
     let mut extra = Vec::new();
     for i in 0..first_round {
         let m = all[i];
+        let split_len = split_len_for(index, &m, opt);
         if m.len() < split_len || m.interval.size > opt.split_width {
             continue;
         }
@@ -230,8 +249,8 @@ impl<'r> Driver<'r> {
                     self.stage = Stage::Split(0, self.all.len());
                 }
                 Stage::Split(i, first_round) if i < first_round => {
-                    let split_len = (opt.min_seed_len as f32 * opt.split_factor + 0.499) as u32;
                     let m = self.all[i];
+                    let split_len = split_len_for(index, &m, opt);
                     if m.len() < split_len || m.interval.size > opt.split_width {
                         self.stage = Stage::Split(i + 1, first_round);
                         continue;
