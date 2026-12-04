@@ -41,6 +41,8 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 
 ### Verfahren
 - [FASTQ-Prüfung und Herkunft der Lesungen](verfahren/fastq-pruefung.md)
+- [Lesequalität und Telomere](verfahren/lesequalitaet.md)
+- [Fingerabdruck, Herkunft und fremde DNA](verfahren/fingerabdruck.md)
 - [BAM lesen und schreiben](verfahren/bam-schreiben.md)
 - [Ausrichten auf mehreren Kernen](verfahren/mehrere-kerne.md)
 - [Suffix-Array nach SA-IS](verfahren/suffix-array-sais.md)
