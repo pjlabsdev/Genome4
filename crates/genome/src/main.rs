@@ -49,6 +49,9 @@ impl OptischArgs {
     }
 }
 
+// Wird einmal beim Start gelesen; die Größe der Varianten spielt keine Rolle. Unter Windows
+// ist PathBuf größer, dort schlug clippy (large_enum_variant) an.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     /// FASTQ (einzeln oder gepaart) vollständig prüfen und Kennzahlen als JSON ausgeben.
