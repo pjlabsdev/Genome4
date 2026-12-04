@@ -1555,6 +1555,15 @@ fn write_bam_report(
     Ok(result)
 }
 
+/// Allele an den Fingerabdruck-Stellen zählen (Fingerabdruck, Geschlecht aus X, Herkunft,
+/// fremde DNA); Schalter zurück: `GC_FINGERABDRUCK=0`.
+fn attach_fingerprint(qc: &mut gc_bam::BamQc) {
+    if std::env::var("GC_FINGERABDRUCK").map_or(true, |v| v != "0") {
+        let names: Vec<String> = qc.contigs.iter().map(|c| c.name.clone()).collect();
+        qc.fingerprint = Some(Box::new(gc_bam::fingerprint::Fingerprint::builtin(&names)));
+    }
+}
+
 /// Lesequalität (FastQC-Teile, Telomere) zählen; Schalter zurück: `GC_LESEQUALITAET=0`.
 fn lesequalitaet_an() -> bool {
     std::env::var("GC_LESEQUALITAET").map_or(true, |v| v != "0")
@@ -1568,6 +1577,7 @@ fn qc_bam(bam: &std::path::Path, kerne: usize) -> Result<gc_bam::BamQc> {
     if lesequalitaet_an() {
         qc.reads = Some(Box::default());
     }
+    attach_fingerprint(&mut qc);
     let mut st = gc_log::stage("bericht.lesen", json!({}));
     let mut record = Vec::new();
     loop {
@@ -1789,6 +1799,7 @@ fn index_bam(
     let mut qc = qc;
     if let Some(qc) = qc.as_mut() {
         **qc = gc_bam::BamQc::new(gc_io::bam::contigs(&header));
+        attach_fingerprint(qc);
     }
     // Stelle hinter dem zuletzt gelesenen Datensatz; am Anfang die Stelle hinter dem Kopf.
     let mut position = gc_io::bam::virtual_position(&reader);

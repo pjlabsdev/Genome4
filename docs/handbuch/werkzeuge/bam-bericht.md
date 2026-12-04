@@ -9,7 +9,8 @@ Datensätze, Zusatzfelder) und wie gut die Daten sind (Kartierung, MAPQ, Insertg
 Abdeckung). Als HTML-Seite zum Lesen, umschaltbar zwischen Deutsch und Englisch, und als
 JSON-Datei für Programme. Ersetzt für diesen Zweck `samtools flagstat`, `samtools stats`,
 `samtools coverage` und die Abdeckungsverteilung von mosdepth, dazu die Lesequalität wie FastQC
-und die Telomer-Zählung wie TelSeq ([Lesequalität](../verfahren/lesequalitaet.md)).
+und die Telomer-Zählung wie TelSeq ([Lesequalität](../verfahren/lesequalitaet.md)),
+Fingerabdruck, Herkunft und fremde DNA wie Somalier und VerifyBamID ([Fingerabdruck](../verfahren/fingerabdruck.md)).
 
 ## Aufruf
 ```bash

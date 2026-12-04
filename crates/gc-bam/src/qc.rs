@@ -106,6 +106,8 @@ pub struct BamQc {
     /// Lesequalität: von `fq2bam` aus den FASTQ-Reads eingesetzt; ist sie beim Zählen schon
     /// da (`bam-bericht`), zählt `push` die Hauptzeilen hinzu.
     pub reads: Option<Box<crate::readqc::ReadQc>>,
+    /// Allele an den Fingerabdruck-Stellen, wenn vor dem Zählen eingesetzt.
+    pub fingerprint: Option<Box<crate::fingerprint::Fingerprint>>,
     seq_buf: Vec<u8>,
     qual_buf: Vec<u8>,
     // Zustand der Abdeckung.
@@ -193,6 +195,7 @@ impl BamQc {
             depth_autosomes: vec![0; MAX_DEPTH + 1],
             clipped_blocks: 0,
             reads: None,
+            fingerprint: None,
             seq_buf: Vec::new(),
             qual_buf: Vec::new(),
             ring: vec![0; RING as usize],
@@ -210,6 +213,9 @@ impl BamQc {
         }
         self.records += 1;
         self.flags.add(rec);
+        if let Some(f) = self.fingerprint.as_deref_mut() {
+            f.push(rec);
+        }
         let i32_at =
             |at: usize| i32::from_le_bytes([rec[at], rec[at + 1], rec[at + 2], rec[at + 3]]);
         let tid = i32_at(0);

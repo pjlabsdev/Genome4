@@ -75,6 +75,110 @@ fn quantile(hist: &[u64], p: f64) -> Value {
     json!(hist.len() - 1)
 }
 
+/// Mindesttiefe für einen Genotyp an einer Fingerabdruck-Stelle (Somalier nimmt 7; 10 hält
+/// die Fehlrate bei 30x klein und lässt bei 30x noch über 95 % der Stellen zu).
+const FP_MIN_DEPTH: u32 = 10;
+/// Kleinster Lesefehler je Base für die Schätzung fremder DNA. Der Fehler selbst wird aus den
+/// Daten geschätzt: Basen, die weder Ref noch Alt sind, zählen zwei der drei möglichen falschen
+/// Basen, also ist der Fehler zur Alt-Base die Hälfte ihres Anteils. Ein fester Wert von 0,005
+/// war an GIAB-Mischungen zehnmal zu hoch (gemessen 0,0016 andere Basen) und deutete kleine
+/// Anteile fremder DNA als Lesefehler: 5 % wurden zu 3,6 %, 1 % zu 0.
+const FP_ERR_MIN: f64 = 1e-4;
+
+/// Proben-Fingerabdruck, Herkunft und Verunreinigung, siehe `gc_bam::fingerprint`.
+fn fingerprint_json(fp: &gc_bam::fingerprint::Fingerprint) -> Value {
+    use gc_bam::fingerprint::{Genotype, ancestry, contamination, is_autosome, is_x};
+    let n = fp.sites.len();
+    let mut gt = String::with_capacity(n);
+    let (mut auto_called, mut auto_het, mut x_called, mut x_het) = (0u64, 0u64, 0u64, 0u64);
+    let mut depths: Vec<u32> = Vec::with_capacity(n);
+    for (site, c) in fp.sites.iter().zip(&fp.counts) {
+        let g = c.genotype(FP_MIN_DEPTH);
+        gt.push(match g {
+            Genotype::HomRef => '0',
+            Genotype::Het => '1',
+            Genotype::HomAlt => '2',
+            Genotype::Unknown => '.',
+        });
+        let auto = is_autosome(&site.contig);
+        // Nur Stellen mit Reads: Bei einer Teil-BAM (eine Region, ein Ausschnitt) läge der
+        // Median sonst bei 0, und die Höchsttiefe würfe fast alle Stellen weg.
+        if auto && c.depth() > 0 {
+            depths.push(c.depth());
+        }
+        if g != Genotype::Unknown {
+            if auto {
+                auto_called += 1;
+                auto_het += (g == Genotype::Het) as u64;
+            } else if is_x(&site.contig) {
+                x_called += 1;
+                x_het += (g == Genotype::Het) as u64;
+            }
+        }
+    }
+    depths.sort_unstable();
+    let median = depths.get(depths.len() / 2).copied().unwrap_or(0);
+    let ratio = |a: u64, b: u64| {
+        if b == 0 {
+            Value::Null
+        } else {
+            json!(round_to(a as f64 / b as f64, 4))
+        }
+    };
+    let weights = ancestry(fp, FP_MIN_DEPTH, 200);
+    // Stellen mit mehr als der doppelten Mediantiefe fallen weg (Kopienzahl, Wiederholungen).
+    let max_depth = (2 * median).max(FP_MIN_DEPTH);
+    let use_site = |i: usize| is_autosome(&fp.sites[i].contig);
+    let (mut other, mut all) = (0u64, 0u64);
+    for (i, c) in fp.counts.iter().enumerate() {
+        if use_site(i) && c.depth() <= max_depth {
+            other += c.other as u64;
+            all += (c.depth() + c.other) as u64;
+        }
+    }
+    let err = if all == 0 {
+        FP_ERR_MIN
+    } else {
+        (other as f64 / all as f64 / 2.0).max(FP_ERR_MIN)
+    };
+    let plain = contamination(&fp.counts, |i| fp.sites[i].af, use_site, err, max_depth);
+    let mixed_af = |i: usize| -> f64 {
+        let f = &fp.sites[i].pop_af;
+        if f.len() != weights.len() {
+            return fp.sites[i].af;
+        }
+        f.iter().zip(&weights).map(|(p, w)| p * w).sum()
+    };
+    let adjusted = contamination(&fp.counts, mixed_af, use_site, err, max_depth);
+    let cont = |c: &gc_bam::fingerprint::Contamination| {
+        json!({
+            "anteil": round_to(c.alpha, 5),
+            "log_likelihood_abstand": round_to(c.log_lik - c.log_lik_zero, 2),
+            "stellen": c.sites,
+        })
+    };
+    json!({
+        "verfahren": "Allele an festen gnomAD-v4.1-Stellen (MAPQ ab 20, Basenqualität ab 20, ohne Duplikate); Genotyp wie Somalier, fremde DNA wie VerifyBamID (FREEMIX), Herkunft als überwachte Mischung",
+        "quelle": "gnomAD v4.1 Genome (CC0): häufige SNVs außerhalb von Wiederholungen und Segmentduplikationen",
+        "stellen": n,
+        "mindesttiefe": FP_MIN_DEPTH,
+        "mediantiefe": median,
+        "genotypen": gt,
+        "autosomen": { "bestimmt": auto_called, "gemischt_anteil": ratio(auto_het, auto_called) },
+        "x": { "bestimmt": x_called, "gemischt_anteil": ratio(x_het, x_called) },
+        "herkunft": fp.populations.iter().zip(&weights)
+            .map(|(p, w)| json!({ "population": p, "anteil": round_to(*w, 4) }))
+            .collect::<Vec<_>>(),
+        "verunreinigung": {
+            "anteil": round_to(adjusted.alpha, 5),
+            "an_herkunft_angepasst": cont(&adjusted),
+            "mit_gesamtfrequenz": cont(&plain),
+            "lesefehler": round_to(err, 6),
+            "hoechsttiefe": max_depth,
+        },
+    })
+}
+
 /// Lesequalität je Read eines Paars (FastQC-Teile und Telomere), siehe `gc_bam::readqc`.
 fn readqc_json(r: &gc_bam::ReadQc) -> Value {
     use gc_bam::readqc::{ADAPTERS, MAX_CYCLE, MAX_QUAL, TEL_K};
@@ -423,6 +527,9 @@ pub fn facts(
     });
     if let Some(r) = qc.reads.as_deref() {
         f["lesequalitaet"] = readqc_json(r);
+    }
+    if let Some(fp) = qc.fingerprint.as_deref() {
+        f["fingerabdruck"] = fingerprint_json(fp);
     }
     f
 }
@@ -1410,6 +1517,94 @@ pub fn html(f: &Value) -> String {
             l(
                 "TelSeq ist für Reads von 100 Basen geeicht; bei anderen Längen den Wert nur zum Vergleich zwischen Proben gleicher Art nutzen.",
                 "TelSeq is calibrated for 100 base reads; for other lengths use the value only to compare samples of the same kind."
+            )
+        );
+    }
+
+    // Proben-Fingerabdruck: Herkunft und fremde DNA.
+    let fp = &f["fingerabdruck"];
+    if fp.is_object() {
+        let v = &fp["verunreinigung"];
+        let anteil = v["anteil"].as_f64().unwrap_or(0.0);
+        let _ = write!(
+            s,
+            "<h2>{}</h2><p class=\"note\">{}</p><table>",
+            l(
+                "Probe: fremde DNA und Herkunft",
+                "Sample: foreign DNA and ancestry"
+            ),
+            l(
+                "An festen häufigen SNVs aus gnomAD v4.1 gezählt. Fremde DNA wie VerifyBamID (FREEMIX), Genotypen wie Somalier. Ab 2 % fremder DNA leiden Variantenaufrufe merklich.",
+                "Counted at fixed common gnomAD v4.1 SNVs. Foreign DNA as in VerifyBamID (FREEMIX), genotypes as in Somalier. From 2 % foreign DNA variant calls suffer noticeably."
+            )
+        );
+        let rows: [(String, String); 6] = [
+            (
+                l("Fremde DNA (geschätzt)", "Foreign DNA (estimated)"),
+                format!(
+                    "{}{}",
+                    pct(&json!(anteil), 2),
+                    if anteil >= 0.02 {
+                        l(" · auffällig", " · notable")
+                    } else {
+                        String::new()
+                    }
+                ),
+            ),
+            (
+                l(
+                    "Fremde DNA mit Gesamtfrequenz",
+                    "Foreign DNA with overall frequency",
+                ),
+                pct(&v["mit_gesamtfrequenz"]["anteil"], 2),
+            ),
+            (
+                l("Stellen benutzt / im Panel", "Sites used / in panel"),
+                format!(
+                    "{} / {}",
+                    int(&v["an_herkunft_angepasst"]["stellen"]),
+                    int(&fp["stellen"])
+                ),
+            ),
+            (
+                l("Mediantiefe an den Stellen", "Median depth at sites"),
+                format!("{}x", int(&fp["mediantiefe"])),
+            ),
+            (
+                l("Gemischterbig (Autosomen)", "Heterozygous (autosomes)"),
+                pct(&fp["autosomen"]["gemischt_anteil"], 1),
+            ),
+            (
+                l("Gemischterbig (X)", "Heterozygous (X)"),
+                pct(&fp["x"]["gemischt_anteil"], 1),
+            ),
+        ];
+        for (k, val) in rows {
+            s.push_str(&row(&[k, val]));
+        }
+        s.push_str("</table><table>");
+        let _ = write!(
+            s,
+            "<tr><th>{}</th><th>{}</th><th></th></tr>",
+            l("Herkunft (gnomAD-Gruppe)", "Ancestry (gnomAD group)"),
+            l("Anteil", "Share")
+        );
+        for h in fp["herkunft"].as_array().into_iter().flatten() {
+            let w = h["anteil"].as_f64().unwrap_or(0.0);
+            let _ = write!(
+                s,
+                "<tr><td>{}</td><td>{}</td><td><span style=\"display:inline-block;height:.7em;background:var(--s1);width:{:.0}px\"></span></td></tr>",
+                esc(h["population"].as_str().unwrap_or("")),
+                pct(&json!(w), 1),
+                (w * 200.0).round()
+            );
+        }
+        let _ = write!(
+            s,
+            "</table><p class=\"note\">{}</p>",
+            l(
+                "Gruppen: afr Afrika, amr Amerika, eas Ostasien, nfe Europa ohne Finnland, sas Südasien. Die Anteile sind eine Schätzung aus festen Allelfrequenzen, keine Abstammungsaussage.",
+                "Groups: afr African, amr admixed American, eas East Asian, nfe non-Finnish European, sas South Asian. Shares are an estimate from fixed allele frequencies, not a statement of descent."
             )
         );
     }

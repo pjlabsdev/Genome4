@@ -1,5 +1,6 @@
 //! BAM-Datensätze verarbeiten: sortieren, Duplikate markieren, Index bauen.
 
+pub mod fingerprint;
 pub mod flagstat;
 pub mod header;
 pub mod index;
