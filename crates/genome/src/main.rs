@@ -506,7 +506,7 @@ fn index_sam(
         ..
     } = *run;
     let mut out = AlignOutput::open(fm, read_group, bam, threads)?;
-    align_into(fm, first, second, run, &mut out)?;
+    align_into(fm, first, second, run, &mut out, None)?;
     out.finish()
 }
 
@@ -518,6 +518,7 @@ fn align_into(
     second: Option<&std::path::Path>,
     run: &SamRun<'_>,
     out: &mut AlignOutput,
+    mut readqc: Option<&mut gc_bam::ReadQc>,
 ) -> Result<(u64, u64, gc_io::trim::Counts)> {
     let SamRun {
         block_bases,
@@ -614,13 +615,35 @@ fn align_into(
                     qual: &records[i].qual,
                 })
                 .collect();
-            let lines = if paired {
-                let (lines, pes) = gc_align::align_pairs(fm, &inputs, n_reads / 2, &opt, threads);
-                log_insert_sizes(block_nr, records.len() / 2, &pes);
+            // Lesequalität zählt ein eigener Faden, während der Block ausgerichtet wird. Sie sieht
+            // die Reads so, wie sie zum Ausrichten gehen (nach dem Trimmen, wenn es an ist).
+            let lines = std::thread::scope(|inner| {
+                let counting = readqc.is_some().then(|| {
+                    let records = &records;
+                    inner.spawn(move || {
+                        let mut q = gc_bam::ReadQc::default();
+                        for (i, r) in records.iter().enumerate() {
+                            q.add(if paired { i & 1 } else { 0 }, &r.seq, &r.qual);
+                        }
+                        q
+                    })
+                });
+                let lines = if paired {
+                    let (lines, pes) =
+                        gc_align::align_pairs(fm, &inputs, n_reads / 2, &opt, threads);
+                    log_insert_sizes(block_nr, records.len() / 2, &pes);
+                    lines
+                } else {
+                    gc_align::align_reads(fm, &inputs, n_reads, &opt, threads)
+                };
+                if let (Some(h), Some(total)) = (counting, readqc.as_deref_mut()) {
+                    match h.join() {
+                        Ok(q) => total.merge(&q),
+                        Err(e) => std::panic::resume_unwind(e),
+                    }
+                }
                 lines
-            } else {
-                gc_align::align_reads(fm, &inputs, n_reads, &opt, threads)
-            };
+            });
             t_align += t1.elapsed().as_secs_f64();
             n_reads += records.len() as u64;
             block_nr += 1;
@@ -1307,7 +1330,17 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         memo: run.memo,
         strobe: strobe.as_ref(),
     };
-    let (reads, lines, trim_counts) = align_into(&fm, run.fastq, run.fastq2, &sam_run, &mut out)?;
+    // Lesequalität (FastQC-Teile, Telomere) für den Überblick; Schalter zurück:
+    // `GC_LESEQUALITAET=0`.
+    let mut readqc = (run.report && lesequalitaet_an()).then(gc_bam::ReadQc::default);
+    let (reads, lines, trim_counts) = align_into(
+        &fm,
+        run.fastq,
+        run.fastq2,
+        &sam_run,
+        &mut out,
+        readqc.as_mut(),
+    )?;
     let trim_json = trimmer.as_ref().map(|_| trim_counts_json(&trim_counts));
     if let Some(j) = &trim_json {
         anyhow::ensure!(
@@ -1448,6 +1481,9 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
     let bai = PathBuf::from(bai);
     let mut qc = run.report.then(|| gc_bam::BamQc::new(Vec::new()));
     let index_result = index_bam(run.dst, &bai, run.threads, qc.as_mut())?;
+    if let Some(qc) = qc.as_mut() {
+        qc.reads = readqc.map(Box::new);
+    }
     let seconds_index = t.elapsed().as_secs_f64();
 
     let seconds = started.elapsed().as_secs_f64();
@@ -1516,11 +1552,19 @@ fn write_bam_report(
     Ok(result)
 }
 
+/// Lesequalität (FastQC-Teile, Telomere) zählen; Schalter zurück: `GC_LESEQUALITAET=0`.
+fn lesequalitaet_an() -> bool {
+    std::env::var("GC_LESEQUALITAET").map_or(true, |v| v != "0")
+}
+
 /// Ein Durchlauf über eine nach Ort sortierte BAM, nur für den Überblick.
 fn qc_bam(bam: &std::path::Path, kerne: usize) -> Result<gc_bam::BamQc> {
     let (mut reader, header, _) =
         gc_io::bam::open_raw(bam, kerne).with_context(|| format!("{} öffnen", bam.display()))?;
     let mut qc = gc_bam::BamQc::new(gc_io::bam::contigs(&header));
+    if lesequalitaet_an() {
+        qc.reads = Some(Box::default());
+    }
     let mut st = gc_log::stage("bericht.lesen", json!({}));
     let mut record = Vec::new();
     loop {

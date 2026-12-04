@@ -68,12 +68,12 @@
     host.appendChild(svg);
     return svg;
   }
-  function yAxis(svg, H, m, ymax, fy, label) {
-    var ph = H - m.t - m.b;
-    for (var i = 0; i <= 4; i++) {
-      var y = m.t + ph * (1 - i / 4);
+  function yAxis(svg, H, m, ymax, fy, label, ticks) {
+    var ph = H - m.t - m.b, n = ticks || 4;
+    for (var i = 0; i <= n; i++) {
+      var y = m.t + ph * (1 - i / n);
       el('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, 'class': i === 0 ? 'base' : 'grid' }, svg);
-      txt(svg, m.l - 6, y + 4, fy(ymax * i / 4), 'ax', 'end');
+      txt(svg, m.l - 6, y + 4, fy(ymax * i / n), 'ax', 'end');
     }
     if (label) {
       var yc = m.t + ph / 2;
@@ -121,7 +121,7 @@
     var top = 0;
     for (var i = 0; i < ys.length; i++) if (isFinite(ys[i]) && ys[i] > top) top = ys[i];
     var ymax = o.ymax || niceMax(top);
-    yAxis(svg, H, m, ymax, o.fy || pctAxis, o.ylabel);
+    yAxis(svg, H, m, ymax, o.fy || pctAxis, o.ylabel, o.ticks);
     var pw = W - m.l - m.r, ph = H - m.t - m.b;
     function X(x) { return m.l + pw * (x - xmin) / ((xmax - xmin) || 1); }
     function Y(y) { return m.t + ph * (1 - Math.max(0, Math.min(y, ymax)) / ymax); }
@@ -377,6 +377,38 @@
         h: 200, from: 1, xlabel: t('Länge in Basen', 'Length in bases'), ylabel: t('Anteil der Reads', 'Share of reads'), unit: ' bp', of: t('der Reads', 'of reads'), count: 'Reads'
       });
     }
+    if (D.lesequalitaet && D.lesequalitaet.length) {
+      var rq = D.lesequalitaet, m0 = rq[0];
+      var qx = m0.median.map(function (_, i) { return i + 1; });
+      var svgq = area(document.getElementById('v-rq-qual'), qx, m0.median.map(function (v) { return v === null ? NaN : v; }), {
+        h: 220, ymax: 50, ticks: 5, fy: function (v) { return fmt(v); }, xlabel: t('Zyklus (Base im Read)', 'Cycle (base in read)'), ylabel: t('Phred-Qualität', 'Phred quality'),
+        refs: [{ y: 30, label: 'Q30' }],
+        tip: function (k) {
+          var l = [t('Zyklus ', 'Cycle ') + qx[k]];
+          rq.forEach(function (m, j) { l.push([fmt(m.median[k]) + ' (' + fmt(m.p10[k]) + '-' + fmt(m.p90[k]) + ')', (rq.length > 1 ? (j ? t('zweiter', 'second') : t('erster', 'first')) + ', ' : '') + t('Median (10-90 %)', 'median (10-90 %)')]); });
+          return l;
+        }
+      });
+      if (rq.length > 1 && svgq) {
+        var H = 220, mm = { l: 58, r: 12, t: 16, b: 38 }, pw = W - mm.l - mm.r, ph = H - mm.t - mm.b, xmax = qx[qx.length - 1];
+        var d2 = '';
+        rq[1].median.forEach(function (v, i) {
+          if (v === null) return;
+          d2 += (d2 ? 'L' : 'M') + (mm.l + pw * i / ((xmax - 1) || 1)).toFixed(1) + ',' + (mm.t + ph * (1 - Math.min(v, 50) / 50)).toFixed(1);
+        });
+        el('path', { d: d2, 'class': 'line2' }, svgq);
+      }
+      var gx = [], gy = [], gt = 0;
+      m0.gc.forEach(function (v) { gt += v; });
+      if (rq.length > 1) rq[1].gc.forEach(function (v) { gt += v; });
+      gt = gt || 1;
+      for (var gi = 0; gi <= 100; gi++) { gx.push(gi); gy.push((m0.gc[gi] + (rq.length > 1 ? rq[1].gc[gi] : 0)) / gt); }
+      area(document.getElementById('v-rq-gc'), gx, gy, {
+        h: 200, xmin: 0, xmax: 100, ticks: 5, xlabel: t('GC-Anteil des Reads in %', 'GC content of the read in %'), ylabel: t('Anteil der Reads', 'Share of reads'),
+        tip: function (k) { return [fmt(gx[k]) + ' % GC', [pct(gy[k], 2), t('der Reads', 'of reads')]]; }
+      });
+    }
+
     var dh = D.tiefe.verteilung, dt = 0;
     dh.forEach(function (v) { dt += v; });
     dt = dt || 1;

@@ -57,6 +57,99 @@ fn sparse(hist: &[u64]) -> Value {
     )
 }
 
+/// Quantil `p` (0 bis 1) einer Verteilung über ganze Werte, wie FastQC (kleinster Wert, bei dem
+/// die Summe `p` des Ganzen erreicht).
+fn quantile(hist: &[u64], p: f64) -> Value {
+    let total: u64 = hist.iter().sum();
+    if total == 0 {
+        return Value::Null;
+    }
+    let want = (p * total as f64).ceil().max(1.0) as u64;
+    let mut seen = 0u64;
+    for (v, c) in hist.iter().enumerate() {
+        seen += c;
+        if seen >= want {
+            return json!(v);
+        }
+    }
+    json!(hist.len() - 1)
+}
+
+/// Lesequalität je Read eines Paars (FastQC-Teile und Telomere), siehe `gc_bam::readqc`.
+fn readqc_json(r: &gc_bam::ReadQc) -> Value {
+    use gc_bam::readqc::{ADAPTERS, MAX_CYCLE, MAX_QUAL, TEL_K};
+    let mates: Vec<Value> = r
+        .mates
+        .iter()
+        .filter(|m| m.reads > 0)
+        .map(|m| {
+            let w = MAX_QUAL + 1;
+            let cycles: Vec<Value> = (0..m.cycles)
+                .map(|c| {
+                    let h = &m.qual[c * w..(c + 1) * w];
+                    let n: u64 = h.iter().sum();
+                    let sum: u64 = h.iter().enumerate().map(|(q, k)| q as u64 * k).sum();
+                    let b = &m.base[c * 5..c * 5 + 5];
+                    let nb: u64 = b.iter().sum();
+                    json!({
+                        "basen": nb,
+                        "q_mittel": if n > 0 { json!(sum as f64 / n as f64) } else { Value::Null },
+                        "q_p10": quantile(h, 0.10),
+                        "q_p25": quantile(h, 0.25),
+                        "q_median": quantile(h, 0.50),
+                        "q_p75": quantile(h, 0.75),
+                        "q_p90": quantile(h, 0.90),
+                        "a": share(b[0], nb), "c": share(b[1], nb), "g": share(b[2], nb),
+                        "t": share(b[3], nb), "n": share(b[4], nb),
+                    })
+                })
+                .collect();
+            let adapters: Vec<Value> = ADAPTERS
+                .iter()
+                .enumerate()
+                .map(|(a, (name, seq))| {
+                    let first = &m.adapter[a * MAX_CYCLE..(a + 1) * MAX_CYCLE];
+                    let mut run = 0u64;
+                    let cumulative: Vec<Value> = first[..m.cycles]
+                        .iter()
+                        .map(|k| {
+                            run += k;
+                            share(run, m.reads)
+                        })
+                        .collect();
+                    json!({
+                        "name": name,
+                        "anfang": String::from_utf8_lossy(&seq[..]),
+                        "reads": first.iter().sum::<u64>(),
+                        "anteil_bis_zyklus": cumulative,
+                    })
+                })
+                .collect();
+            json!({
+                "reads": m.reads,
+                "basen": m.bases,
+                "zyklen": m.cycles,
+                "je_zyklus": cycles,
+                "mittlere_qualitaet": sparse(&m.mean_qual),
+                "gc_prozent": m.gc_percent().iter().map(|v| round_to(*v, 3)).collect::<Vec<f64>>(),
+                "adapter": adapters,
+                "telomer_wiederholungen": sparse(&m.telomere),
+                "telomerisch_ab_k": m.telomeric(TEL_K),
+                "gc_48_52": m.gc_48_52,
+            })
+        })
+        .collect();
+    json!({
+        "quelle": "Reads, wie sie aus dem Sequenzierer kommen (FASTQ oder Hauptzeilen der BAM)",
+        "reads": mates,
+        "telomer": {
+            "verfahren": "TelSeq (Ding et al. 2014)",
+            "k": TEL_K,
+            "laenge_kb": r.telomere_kb(TEL_K),
+        },
+    })
+}
+
 fn summary_json(s: &HistSummary) -> Value {
     json!({ "n": s.n, "mittel": s.mean, "streuung": s.sd, "median": s.median, "p05": s.p05, "p95": s.p95 })
 }
@@ -250,7 +343,7 @@ pub fn facts(
     };
 
     let mapq_total: u64 = qc.mapq.iter().sum();
-    json!({
+    let mut f = json!({
         "schema": SCHEMA,
         "werkzeug": "genome",
         "version": env!("CARGO_PKG_VERSION"),
@@ -327,7 +420,11 @@ pub fn facts(
             "contigs": contigs,
         },
         "lauf": lauf,
-    })
+    });
+    if let Some(r) = qc.reads.as_deref() {
+        f["lesequalitaet"] = readqc_json(r);
+    }
+    f
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -637,7 +734,32 @@ fn viz_data(f: &Value) -> Value {
     let depth = dense(&cov["verteilung"], gc_bam::qc::MAX_DEPTH);
     let total: u64 = depth.iter().sum();
     let beyond: u64 = depth[depth_cut + 1..].iter().sum();
+    let lesequalitaet = f["lesequalitaet"]["reads"].as_array().map(|mates| {
+        let col = |m: &Value, k: &str| -> Vec<Value> {
+            m["je_zyklus"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|z| z[k].clone())
+                .collect()
+        };
+        Value::Array(
+            mates
+                .iter()
+                .map(|m| {
+                    json!({
+                        "median": col(m, "q_median"),
+                        "p10": col(m, "q_p10"),
+                        "p90": col(m, "q_p90"),
+                        "gc": m["gc_prozent"].clone(),
+                        "reads": m["reads"],
+                    })
+                })
+                .collect(),
+        )
+    });
     json!({
+        "lesequalitaet": lesequalitaet,
         "autosomen_mittel": auto,
         "fach": bin,
         "zusammenfassen": ((1_000_000.0 / bin).round() as usize).max(1),
@@ -1190,6 +1312,105 @@ pub fn html(f: &Value) -> String {
                 &format!("above {}", gc_bam::qc::MAX_INSERT)
             ),
             int(&f["insertgroesse"]["ueber_max"])
+        );
+    }
+
+    // Lesequalität aus den FASTQ-Reads.
+    if let Some(mates) = f["lesequalitaet"]["reads"].as_array() {
+        let _ = write!(
+            s,
+            "<h2>{}</h2><p class=\"note\">{}</p><div class=\"viz\" id=\"v-rq-qual\"></div><div class=\"viz\" id=\"v-rq-gc\"></div>",
+            l("Lesequalität", "Read quality"),
+            l(
+                "Aus den Reads vor dem Ausrichten, wie FastQC. Linie: Median der Basenqualität je Zyklus, erster Read blau, zweiter orange.",
+                "From the reads before alignment, as in FastQC. Line: median base quality per cycle, first read blue, second orange."
+            )
+        );
+        s.push_str("<table><tr>");
+        for h in [
+            l("Read", "Read"),
+            l("Reads", "Reads"),
+            l("Zyklen", "Cycles"),
+            l("Qualität im Mittel", "Mean quality"),
+            l("GC im Mittel", "Mean GC"),
+            l("N-Anteil", "N share"),
+            l("Adapter bis Ende", "Adapter by end"),
+            l("telomerische Reads", "telomeric reads"),
+        ] {
+            let _ = write!(s, "<th>{h}</th>");
+        }
+        s.push_str("</tr>");
+        for (i, m) in mates.iter().enumerate() {
+            let z = m["je_zyklus"].as_array().cloned().unwrap_or_default();
+            let (mut qs, mut qn, mut ns, mut bn) = (0f64, 0f64, 0f64, 0f64);
+            for c in &z {
+                let b = c["basen"].as_f64().unwrap_or(0.0);
+                qs += c["q_mittel"].as_f64().unwrap_or(0.0) * b;
+                qn += b;
+                ns += c["n"].as_f64().unwrap_or(0.0) * b;
+                bn += b;
+            }
+            let gc = m["gc_prozent"].as_array().cloned().unwrap_or_default();
+            let (gs, gn) = gc.iter().enumerate().fold((0f64, 0f64), |(a, n), (p, k)| {
+                let k = k.as_f64().unwrap_or(0.0);
+                (a + p as f64 * k, n + k)
+            });
+            let adapter = m["adapter"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|a| {
+                    let end = a["anteil_bis_zyklus"].as_array()?.last()?.as_f64()?;
+                    Some((a["name"].as_str().unwrap_or("").to_string(), end))
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            s.push_str(&row(&[
+                if mates.len() == 1 {
+                    l("einzeln", "single")
+                } else if i == 0 {
+                    l("erster", "first")
+                } else {
+                    l("zweiter", "second")
+                },
+                int(&m["reads"]),
+                int(&m["zyklen"]),
+                if qn > 0.0 {
+                    num(qs / qn, 1)
+                } else {
+                    "-".into()
+                },
+                if gn > 0.0 {
+                    format!("{} %", num(gs / gn, 1))
+                } else {
+                    "-".into()
+                },
+                if bn > 0.0 {
+                    pct(&json!(ns / bn), 3)
+                } else {
+                    "-".into()
+                },
+                adapter
+                    .map(|(n, v)| format!("{} ({})", pct(&json!(v), 2), esc(&n)))
+                    .unwrap_or_else(|| "-".into()),
+                int(&m["telomerisch_ab_k"]),
+            ]));
+        }
+        s.push_str("</table>");
+        let tel = &f["lesequalitaet"]["telomer"];
+        let _ = write!(
+            s,
+            "<p class=\"note\">{}: {} kb ({}, k = {}). {}</p>",
+            l("Telomerlänge geschätzt", "Estimated telomere length"),
+            tel["laenge_kb"]
+                .as_f64()
+                .map(|v| num(v, 2))
+                .unwrap_or_else(|| "-".into()),
+            esc(tel["verfahren"].as_str().unwrap_or("")),
+            int(&tel["k"]),
+            l(
+                "TelSeq ist für Reads von 100 Basen geeicht; bei anderen Längen den Wert nur zum Vergleich zwischen Proben gleicher Art nutzen.",
+                "TelSeq is calibrated for 100 base reads; for other lengths use the value only to compare samples of the same kind."
+            )
         );
     }
 

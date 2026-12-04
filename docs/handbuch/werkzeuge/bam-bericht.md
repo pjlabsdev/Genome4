@@ -8,7 +8,8 @@ Ein Überblick über eine nach Ort sortierte BAM: was in der Datei steckt (Kopf,
 Datensätze, Zusatzfelder) und wie gut die Daten sind (Kartierung, MAPQ, Insertgröße, Fehlerrate,
 Abdeckung). Als HTML-Seite zum Lesen, umschaltbar zwischen Deutsch und Englisch, und als
 JSON-Datei für Programme. Ersetzt für diesen Zweck `samtools flagstat`, `samtools stats`,
-`samtools coverage` und die Abdeckungsverteilung von mosdepth.
+`samtools coverage` und die Abdeckungsverteilung von mosdepth, dazu die Lesequalität wie FastQC
+und die Telomer-Zählung wie TelSeq ([Lesequalität](../verfahren/lesequalitaet.md)).
 
 ## Aufruf
 ```bash
