@@ -192,7 +192,11 @@ impl Fingerprint {
                             let q = query_at + (s.pos - ref_at) as usize;
                             if rec[qual_at + q] >= MIN_BASEQ {
                                 let byte = rec[seq_at + q / 2];
-                                let code = if q.is_multiple_of(2) { byte >> 4 } else { byte & 0xf };
+                                let code = if q.is_multiple_of(2) {
+                                    byte >> 4
+                                } else {
+                                    byte & 0xf
+                                };
                                 let base = BASES[code as usize];
                                 let n = &mut self.counts[k];
                                 if base == s.reference {
