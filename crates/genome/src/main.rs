@@ -595,6 +595,26 @@ fn align_into(
             }
             Ok((n_lines, busy))
         });
+        // Lesequalität zählt ein eigener, langlebiger Faden. Er bekommt jeden Block erst nach
+        // dem Ausrichten und zählt ihn, während schon der nächste ausgerichtet wird; das
+        // Ausrichten wartet also nie auf ihn. Mit `GC_QC_JE_BLOCK=1` zählt er wie bis b78b935
+        // während des Blocks, und der Block wartet am Ende auf ihn. Die Summe ist dieselbe.
+        let per_block = std::env::var("GC_QC_JE_BLOCK").is_ok_and(|v| v == "1");
+        let (qc_tx, qc_handle) = if readqc.is_some() && !per_block {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<Record>>(2);
+            let h = scope.spawn(move || {
+                let mut q = gc_bam::ReadQc::default();
+                for records in rx {
+                    for (i, r) in records.iter().enumerate() {
+                        q.add(if paired { i & 1 } else { 0 }, &r.seq, &r.qual);
+                    }
+                }
+                q
+            });
+            (Some(tx), Some(h))
+        } else {
+            (None, None)
+        };
         let (mut n_reads, mut block_nr, mut t_align, mut t_wait) = (0u64, 0u64, 0f64, 0f64);
         loop {
             let t0 = std::time::Instant::now();
@@ -621,7 +641,7 @@ fn align_into(
             // Lesequalität zählt ein eigener Faden, während der Block ausgerichtet wird. Sie sieht
             // die Reads so, wie sie zum Ausrichten gehen (nach dem Trimmen, wenn es an ist).
             let lines = std::thread::scope(|inner| {
-                let counting = readqc.is_some().then(|| {
+                let counting = (readqc.is_some() && qc_tx.is_none()).then(|| {
                     let records = &records;
                     inner.spawn(move || {
                         let mut q = gc_bam::ReadQc::default();
@@ -649,6 +669,13 @@ fn align_into(
             });
             t_align += t1.elapsed().as_secs_f64();
             n_reads += records.len() as u64;
+            drop(inputs);
+            drop(names);
+            drop(seqs);
+            if let Some(tx) = &qc_tx {
+                // Fällt der Zählfaden aus, kommt sein Fehler beim Zusammenführen unten.
+                let _ = tx.send(records);
+            }
             block_nr += 1;
             if lines_tx.send(lines).is_err() {
                 // Der Schreiber hat aufgehört; sein Fehler kommt unten.
@@ -657,6 +684,13 @@ fn align_into(
         }
         drop(block_rx);
         drop(lines_tx);
+        drop(qc_tx);
+        if let (Some(h), Some(total)) = (qc_handle, readqc) {
+            match h.join() {
+                Ok(q) => total.merge(&q),
+                Err(e) => std::panic::resume_unwind(e),
+            }
+        }
         let written = writer
             .join()
             .map_err(|_| anyhow::anyhow!("Schreiben abgestürzt"))?;

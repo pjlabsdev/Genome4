@@ -10,8 +10,12 @@ und läuft im selben Durchgang wie das Ausrichten, damit kein eigener Lauf über
 ist.
 
 ## Verfahren
-In `fq2bam` zählt ein eigener Faden jeden Block von Reads, während der Block ausgerichtet
-wird. Gezählt werden die Reads so, wie sie zum Ausrichten gehen; mit `--trimmen` also nach dem
+In `fq2bam` zählt ein eigener Faden jeden Block von Reads, nachdem er ausgerichtet ist, und
+zwar während schon der nächste Block ausgerichtet wird. Bis b78b935 zählte er während desselben
+Blocks, und der Block wartete am Ende auf ihn; am Mac kostete das bei gleicher Rechenzeit
+etwa 12 % Wanduhr (10 Mio. HG002-Paare, je 5 Läufe in beiden Reihenfolgen, Median Ausrichten
+320 s ohne und 362 s mit Zählen). `GC_QC_JE_BLOCK=1` stellt das alte Verhalten her; die
+Ausgabe ist in beiden Fällen gleich. Gezählt werden die Reads so, wie sie zum Ausrichten gehen; mit `--trimmen` also nach dem
 Trimmen. `bam-bericht` zählt dieselben Reads aus den Hauptzeilen der BAM (jeder Read hat genau
 eine), Reads auf dem Gegenstrang werden dafür zurück umgedreht. Beide Wege ergeben dieselbe
 Datei; ein Test prüft das.
