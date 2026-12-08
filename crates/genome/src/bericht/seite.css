@@ -31,6 +31,7 @@ code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-al
 .chart .area{fill:var(--s1soft);stroke:var(--s1);stroke-width:2;stroke-linejoin:round}
 .chart .area2{fill:var(--s2soft);stroke:var(--s2);stroke-width:2;stroke-linejoin:round}
 .chart .area3{fill:var(--s3soft);stroke:var(--s3);stroke-width:2;stroke-linejoin:round}
+.chart .line2{fill:none;stroke:var(--s2);stroke-width:2;stroke-linejoin:round}
 .chart .lineonly{fill:none;stroke:var(--s1);stroke-width:2;stroke-linejoin:round}
 .chart .ref{stroke:var(--fg);stroke-width:1;stroke-dasharray:4 3;opacity:.55}.chart .refl{fill:var(--fg);opacity:.75}
 .chart .hair{stroke:var(--fg);stroke-width:1;opacity:.5}.chart .dot{fill:var(--s1);stroke:var(--card);stroke-width:2}

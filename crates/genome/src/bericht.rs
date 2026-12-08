@@ -57,6 +57,203 @@ fn sparse(hist: &[u64]) -> Value {
     )
 }
 
+/// Quantil `p` (0 bis 1) einer Verteilung über ganze Werte, wie FastQC (kleinster Wert, bei dem
+/// die Summe `p` des Ganzen erreicht).
+fn quantile(hist: &[u64], p: f64) -> Value {
+    let total: u64 = hist.iter().sum();
+    if total == 0 {
+        return Value::Null;
+    }
+    let want = (p * total as f64).ceil().max(1.0) as u64;
+    let mut seen = 0u64;
+    for (v, c) in hist.iter().enumerate() {
+        seen += c;
+        if seen >= want {
+            return json!(v);
+        }
+    }
+    json!(hist.len() - 1)
+}
+
+/// Mindesttiefe für einen Genotyp an einer Fingerabdruck-Stelle (Somalier nimmt 7; 10 hält
+/// die Fehlrate bei 30x klein und lässt bei 30x noch über 95 % der Stellen zu).
+const FP_MIN_DEPTH: u32 = 10;
+/// Kleinster Lesefehler je Base für die Schätzung fremder DNA. Der Fehler selbst wird aus den
+/// Daten geschätzt: Basen, die weder Ref noch Alt sind, zählen zwei der drei möglichen falschen
+/// Basen, also ist der Fehler zur Alt-Base die Hälfte ihres Anteils. Ein fester Wert von 0,005
+/// war an GIAB-Mischungen zehnmal zu hoch (gemessen 0,0016 andere Basen) und deutete kleine
+/// Anteile fremder DNA als Lesefehler: 5 % wurden zu 3,6 %, 1 % zu 0.
+const FP_ERR_MIN: f64 = 1e-4;
+
+/// Proben-Fingerabdruck, Herkunft und Verunreinigung, siehe `gc_bam::fingerprint`.
+fn fingerprint_json(fp: &gc_bam::fingerprint::Fingerprint) -> Value {
+    use gc_bam::fingerprint::{Genotype, ancestry, contamination, is_autosome, is_x};
+    let n = fp.sites.len();
+    let mut gt = String::with_capacity(n);
+    let (mut auto_called, mut auto_het, mut x_called, mut x_het) = (0u64, 0u64, 0u64, 0u64);
+    let mut depths: Vec<u32> = Vec::with_capacity(n);
+    for (site, c) in fp.sites.iter().zip(&fp.counts) {
+        let g = c.genotype(FP_MIN_DEPTH);
+        gt.push(match g {
+            Genotype::HomRef => '0',
+            Genotype::Het => '1',
+            Genotype::HomAlt => '2',
+            Genotype::Unknown => '.',
+        });
+        let auto = is_autosome(&site.contig);
+        // Nur Stellen mit Reads: Bei einer Teil-BAM (eine Region, ein Ausschnitt) läge der
+        // Median sonst bei 0, und die Höchsttiefe würfe fast alle Stellen weg.
+        if auto && c.depth() > 0 {
+            depths.push(c.depth());
+        }
+        if g != Genotype::Unknown {
+            if auto {
+                auto_called += 1;
+                auto_het += (g == Genotype::Het) as u64;
+            } else if is_x(&site.contig) {
+                x_called += 1;
+                x_het += (g == Genotype::Het) as u64;
+            }
+        }
+    }
+    depths.sort_unstable();
+    let median = depths.get(depths.len() / 2).copied().unwrap_or(0);
+    let ratio = |a: u64, b: u64| {
+        if b == 0 {
+            Value::Null
+        } else {
+            json!(round_to(a as f64 / b as f64, 4))
+        }
+    };
+    let weights = ancestry(fp, FP_MIN_DEPTH, 200);
+    // Stellen mit mehr als der doppelten Mediantiefe fallen weg (Kopienzahl, Wiederholungen).
+    let max_depth = (2 * median).max(FP_MIN_DEPTH);
+    let use_site = |i: usize| is_autosome(&fp.sites[i].contig);
+    let (mut other, mut all) = (0u64, 0u64);
+    for (i, c) in fp.counts.iter().enumerate() {
+        if use_site(i) && c.depth() <= max_depth {
+            other += c.other as u64;
+            all += (c.depth() + c.other) as u64;
+        }
+    }
+    let err = if all == 0 {
+        FP_ERR_MIN
+    } else {
+        (other as f64 / all as f64 / 2.0).max(FP_ERR_MIN)
+    };
+    let plain = contamination(&fp.counts, |i| fp.sites[i].af, use_site, err, max_depth);
+    let mixed_af = |i: usize| -> f64 {
+        let f = &fp.sites[i].pop_af;
+        if f.len() != weights.len() {
+            return fp.sites[i].af;
+        }
+        f.iter().zip(&weights).map(|(p, w)| p * w).sum()
+    };
+    let adjusted = contamination(&fp.counts, mixed_af, use_site, err, max_depth);
+    let cont = |c: &gc_bam::fingerprint::Contamination| {
+        json!({
+            "anteil": round_to(c.alpha, 5),
+            "log_likelihood_abstand": round_to(c.log_lik - c.log_lik_zero, 2),
+            "stellen": c.sites,
+        })
+    };
+    json!({
+        "verfahren": "Allele an festen gnomAD-v4.1-Stellen (MAPQ ab 20, Basenqualität ab 20, ohne Duplikate); Genotyp wie Somalier, fremde DNA wie VerifyBamID (FREEMIX), Herkunft als überwachte Mischung",
+        "quelle": "gnomAD v4.1 Genome (CC0): häufige SNVs außerhalb von Wiederholungen und Segmentduplikationen",
+        "stellen": n,
+        "mindesttiefe": FP_MIN_DEPTH,
+        "mediantiefe": median,
+        "genotypen": gt,
+        "autosomen": { "bestimmt": auto_called, "gemischt_anteil": ratio(auto_het, auto_called) },
+        "x": { "bestimmt": x_called, "gemischt_anteil": ratio(x_het, x_called) },
+        "herkunft": fp.populations.iter().zip(&weights)
+            .map(|(p, w)| json!({ "population": p, "anteil": round_to(*w, 4) }))
+            .collect::<Vec<_>>(),
+        "verunreinigung": {
+            "anteil": round_to(adjusted.alpha, 5),
+            "an_herkunft_angepasst": cont(&adjusted),
+            "mit_gesamtfrequenz": cont(&plain),
+            "lesefehler": round_to(err, 6),
+            "hoechsttiefe": max_depth,
+        },
+    })
+}
+
+/// Lesequalität je Read eines Paars (FastQC-Teile und Telomere), siehe `gc_bam::readqc`.
+fn readqc_json(r: &gc_bam::ReadQc) -> Value {
+    use gc_bam::readqc::{ADAPTERS, MAX_CYCLE, MAX_QUAL, TEL_K};
+    let mates: Vec<Value> = r
+        .mates
+        .iter()
+        .filter(|m| m.reads > 0)
+        .map(|m| {
+            let w = MAX_QUAL + 1;
+            let cycles: Vec<Value> = (0..m.cycles)
+                .map(|c| {
+                    let h = &m.qual[c * w..(c + 1) * w];
+                    let n: u64 = h.iter().sum();
+                    let sum: u64 = h.iter().enumerate().map(|(q, k)| q as u64 * k).sum();
+                    let b = &m.base[c * 5..c * 5 + 5];
+                    let nb: u64 = b.iter().sum();
+                    json!({
+                        "basen": nb,
+                        "q_mittel": if n > 0 { json!(sum as f64 / n as f64) } else { Value::Null },
+                        "q_p10": quantile(h, 0.10),
+                        "q_p25": quantile(h, 0.25),
+                        "q_median": quantile(h, 0.50),
+                        "q_p75": quantile(h, 0.75),
+                        "q_p90": quantile(h, 0.90),
+                        "a": share(b[0], nb), "c": share(b[1], nb), "g": share(b[2], nb),
+                        "t": share(b[3], nb), "n": share(b[4], nb),
+                    })
+                })
+                .collect();
+            let adapters: Vec<Value> = ADAPTERS
+                .iter()
+                .enumerate()
+                .map(|(a, (name, seq))| {
+                    let first = &m.adapter[a * MAX_CYCLE..(a + 1) * MAX_CYCLE];
+                    let mut run = 0u64;
+                    let cumulative: Vec<Value> = first[..m.cycles]
+                        .iter()
+                        .map(|k| {
+                            run += k;
+                            share(run, m.reads)
+                        })
+                        .collect();
+                    json!({
+                        "name": name,
+                        "anfang": String::from_utf8_lossy(&seq[..]),
+                        "reads": first.iter().sum::<u64>(),
+                        "anteil_bis_zyklus": cumulative,
+                    })
+                })
+                .collect();
+            json!({
+                "reads": m.reads,
+                "basen": m.bases,
+                "zyklen": m.cycles,
+                "je_zyklus": cycles,
+                "mittlere_qualitaet": sparse(&m.mean_qual),
+                "gc_prozent": m.gc_percent().iter().map(|v| round_to(*v, 3)).collect::<Vec<f64>>(),
+                "adapter": adapters,
+                "telomer_wiederholungen": sparse(&m.telomere),
+                "telomerisch_ab_k": m.telomeric(TEL_K),
+                "gc_48_52": m.gc_48_52,
+            })
+        })
+        .collect();
+    json!({
+        "quelle": "Reads, wie sie aus dem Sequenzierer kommen (FASTQ oder Hauptzeilen der BAM)",
+        "reads": mates,
+        "telomer": {
+            "verfahren": "TelSeq (Ding et al. 2014)",
+            "k": TEL_K,
+            "laenge_kb": r.telomere_kb(TEL_K),
+        },
+    })
+}
+
 fn summary_json(s: &HistSummary) -> Value {
     json!({ "n": s.n, "mittel": s.mean, "streuung": s.sd, "median": s.median, "p05": s.p05, "p95": s.p95 })
 }
@@ -250,7 +447,7 @@ pub fn facts(
     };
 
     let mapq_total: u64 = qc.mapq.iter().sum();
-    json!({
+    let mut f = json!({
         "schema": SCHEMA,
         "werkzeug": "genome",
         "version": env!("CARGO_PKG_VERSION"),
@@ -327,7 +524,14 @@ pub fn facts(
             "contigs": contigs,
         },
         "lauf": lauf,
-    })
+    });
+    if let Some(r) = qc.reads.as_deref() {
+        f["lesequalitaet"] = readqc_json(r);
+    }
+    if let Some(fp) = qc.fingerprint.as_deref() {
+        f["fingerabdruck"] = fingerprint_json(fp);
+    }
+    f
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -637,7 +841,32 @@ fn viz_data(f: &Value) -> Value {
     let depth = dense(&cov["verteilung"], gc_bam::qc::MAX_DEPTH);
     let total: u64 = depth.iter().sum();
     let beyond: u64 = depth[depth_cut + 1..].iter().sum();
+    let lesequalitaet = f["lesequalitaet"]["reads"].as_array().map(|mates| {
+        let col = |m: &Value, k: &str| -> Vec<Value> {
+            m["je_zyklus"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|z| z[k].clone())
+                .collect()
+        };
+        Value::Array(
+            mates
+                .iter()
+                .map(|m| {
+                    json!({
+                        "median": col(m, "q_median"),
+                        "p10": col(m, "q_p10"),
+                        "p90": col(m, "q_p90"),
+                        "gc": m["gc_prozent"].clone(),
+                        "reads": m["reads"],
+                    })
+                })
+                .collect(),
+        )
+    });
     json!({
+        "lesequalitaet": lesequalitaet,
         "autosomen_mittel": auto,
         "fach": bin,
         "zusammenfassen": ((1_000_000.0 / bin).round() as usize).max(1),
@@ -1190,6 +1419,193 @@ pub fn html(f: &Value) -> String {
                 &format!("above {}", gc_bam::qc::MAX_INSERT)
             ),
             int(&f["insertgroesse"]["ueber_max"])
+        );
+    }
+
+    // Lesequalität aus den FASTQ-Reads.
+    if let Some(mates) = f["lesequalitaet"]["reads"].as_array() {
+        let _ = write!(
+            s,
+            "<h2>{}</h2><p class=\"note\">{}</p><div class=\"viz\" id=\"v-rq-qual\"></div><div class=\"viz\" id=\"v-rq-gc\"></div>",
+            l("Lesequalität", "Read quality"),
+            l(
+                "Aus den Reads vor dem Ausrichten, wie FastQC. Linie: Median der Basenqualität je Zyklus, erster Read blau, zweiter orange.",
+                "From the reads before alignment, as in FastQC. Line: median base quality per cycle, first read blue, second orange."
+            )
+        );
+        s.push_str("<table><tr>");
+        for h in [
+            l("Read", "Read"),
+            l("Reads", "Reads"),
+            l("Zyklen", "Cycles"),
+            l("Qualität im Mittel", "Mean quality"),
+            l("GC im Mittel", "Mean GC"),
+            l("N-Anteil", "N share"),
+            l("Adapter bis Ende", "Adapter by end"),
+            l("telomerische Reads", "telomeric reads"),
+        ] {
+            let _ = write!(s, "<th>{h}</th>");
+        }
+        s.push_str("</tr>");
+        for (i, m) in mates.iter().enumerate() {
+            let z = m["je_zyklus"].as_array().cloned().unwrap_or_default();
+            let (mut qs, mut qn, mut ns, mut bn) = (0f64, 0f64, 0f64, 0f64);
+            for c in &z {
+                let b = c["basen"].as_f64().unwrap_or(0.0);
+                qs += c["q_mittel"].as_f64().unwrap_or(0.0) * b;
+                qn += b;
+                ns += c["n"].as_f64().unwrap_or(0.0) * b;
+                bn += b;
+            }
+            let gc = m["gc_prozent"].as_array().cloned().unwrap_or_default();
+            let (gs, gn) = gc.iter().enumerate().fold((0f64, 0f64), |(a, n), (p, k)| {
+                let k = k.as_f64().unwrap_or(0.0);
+                (a + p as f64 * k, n + k)
+            });
+            let adapter = m["adapter"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|a| {
+                    let end = a["anteil_bis_zyklus"].as_array()?.last()?.as_f64()?;
+                    Some((a["name"].as_str().unwrap_or("").to_string(), end))
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            s.push_str(&row(&[
+                if mates.len() == 1 {
+                    l("einzeln", "single")
+                } else if i == 0 {
+                    l("erster", "first")
+                } else {
+                    l("zweiter", "second")
+                },
+                int(&m["reads"]),
+                int(&m["zyklen"]),
+                if qn > 0.0 {
+                    num(qs / qn, 1)
+                } else {
+                    "-".into()
+                },
+                if gn > 0.0 {
+                    format!("{} %", num(gs / gn, 1))
+                } else {
+                    "-".into()
+                },
+                if bn > 0.0 {
+                    pct(&json!(ns / bn), 3)
+                } else {
+                    "-".into()
+                },
+                adapter
+                    .map(|(n, v)| format!("{} ({})", pct(&json!(v), 2), esc(&n)))
+                    .unwrap_or_else(|| "-".into()),
+                int(&m["telomerisch_ab_k"]),
+            ]));
+        }
+        s.push_str("</table>");
+        let tel = &f["lesequalitaet"]["telomer"];
+        let _ = write!(
+            s,
+            "<p class=\"note\">{}: {} kb ({}, k = {}). {}</p>",
+            l("Telomerlänge geschätzt", "Estimated telomere length"),
+            tel["laenge_kb"]
+                .as_f64()
+                .map(|v| num(v, 2))
+                .unwrap_or_else(|| "-".into()),
+            esc(tel["verfahren"].as_str().unwrap_or("")),
+            int(&tel["k"]),
+            l(
+                "TelSeq ist für Reads von 100 Basen geeicht; bei anderen Längen den Wert nur zum Vergleich zwischen Proben gleicher Art nutzen.",
+                "TelSeq is calibrated for 100 base reads; for other lengths use the value only to compare samples of the same kind."
+            )
+        );
+    }
+
+    // Proben-Fingerabdruck: Herkunft und fremde DNA.
+    let fp = &f["fingerabdruck"];
+    if fp.is_object() {
+        let v = &fp["verunreinigung"];
+        let anteil = v["anteil"].as_f64().unwrap_or(0.0);
+        let _ = write!(
+            s,
+            "<h2>{}</h2><p class=\"note\">{}</p><table>",
+            l(
+                "Probe: fremde DNA und Herkunft",
+                "Sample: foreign DNA and ancestry"
+            ),
+            l(
+                "An festen häufigen SNVs aus gnomAD v4.1 gezählt. Fremde DNA wie VerifyBamID (FREEMIX), Genotypen wie Somalier. Ab 2 % fremder DNA leiden Variantenaufrufe merklich.",
+                "Counted at fixed common gnomAD v4.1 SNVs. Foreign DNA as in VerifyBamID (FREEMIX), genotypes as in Somalier. From 2 % foreign DNA variant calls suffer noticeably."
+            )
+        );
+        let rows: [(String, String); 6] = [
+            (
+                l("Fremde DNA (geschätzt)", "Foreign DNA (estimated)"),
+                format!(
+                    "{}{}",
+                    pct(&json!(anteil), 2),
+                    if anteil >= 0.02 {
+                        l(" · auffällig", " · notable")
+                    } else {
+                        String::new()
+                    }
+                ),
+            ),
+            (
+                l(
+                    "Fremde DNA mit Gesamtfrequenz",
+                    "Foreign DNA with overall frequency",
+                ),
+                pct(&v["mit_gesamtfrequenz"]["anteil"], 2),
+            ),
+            (
+                l("Stellen benutzt / im Panel", "Sites used / in panel"),
+                format!(
+                    "{} / {}",
+                    int(&v["an_herkunft_angepasst"]["stellen"]),
+                    int(&fp["stellen"])
+                ),
+            ),
+            (
+                l("Mediantiefe an den Stellen", "Median depth at sites"),
+                format!("{}x", int(&fp["mediantiefe"])),
+            ),
+            (
+                l("Gemischterbig (Autosomen)", "Heterozygous (autosomes)"),
+                pct(&fp["autosomen"]["gemischt_anteil"], 1),
+            ),
+            (
+                l("Gemischterbig (X)", "Heterozygous (X)"),
+                pct(&fp["x"]["gemischt_anteil"], 1),
+            ),
+        ];
+        for (k, val) in rows {
+            s.push_str(&row(&[k, val]));
+        }
+        s.push_str("</table><table>");
+        let _ = write!(
+            s,
+            "<tr><th>{}</th><th>{}</th><th></th></tr>",
+            l("Herkunft (gnomAD-Gruppe)", "Ancestry (gnomAD group)"),
+            l("Anteil", "Share")
+        );
+        for h in fp["herkunft"].as_array().into_iter().flatten() {
+            let w = h["anteil"].as_f64().unwrap_or(0.0);
+            let _ = write!(
+                s,
+                "<tr><td>{}</td><td>{}</td><td><span style=\"display:inline-block;height:.7em;background:var(--s1);width:{:.0}px\"></span></td></tr>",
+                esc(h["population"].as_str().unwrap_or("")),
+                pct(&json!(w), 1),
+                (w * 200.0).round()
+            );
+        }
+        let _ = write!(
+            s,
+            "</table><p class=\"note\">{}</p>",
+            l(
+                "Gruppen: afr Afrika, amr Amerika, eas Ostasien, nfe Europa ohne Finnland, sas Südasien. Die Anteile sind eine Schätzung aus festen Allelfrequenzen, keine Abstammungsaussage.",
+                "Groups: afr African, amr admixed American, eas East Asian, nfe non-Finnish European, sas South Asian. Shares are an estimate from fixed allele frequencies, not a statement of descent."
+            )
         );
     }
 
