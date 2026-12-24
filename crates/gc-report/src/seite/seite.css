@@ -75,3 +75,4 @@ footer p{margin:6px 0}
 svg .bar1{fill:var(--acc)}svg .bar2{fill:var(--f4)}svg .bar3{fill:var(--line)}svg .iv{stroke:var(--fg);stroke-width:2}
 td{overflow-wrap:anywhere}td.g{white-space:normal}
 @media print{.chap{break-before:page;margin-top:0;border-top:0}}
+td .nw{white-space:nowrap}.panel+details{margin-top:12px}ul.find li{padding-left:18px;text-indent:-18px}

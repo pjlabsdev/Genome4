@@ -160,7 +160,16 @@ fn table(p: &Part, t: &Value, l: &Lang) -> String {
     for r in rows {
         o.push_str("<tr>");
         for (i, v) in items(r).iter().enumerate() {
-            o.push_str(&format!("<td{}>{}</td>", class(i), cell(p, v, l)));
+            let text = cell(p, v, l);
+            // Allelnamen und Zahlen bleiben ganz, nur lange Listen und Sätze brechen um.
+            if text.chars().count() <= 24 && !text.contains(' ') {
+                o.push_str(&format!(
+                    "<td{}><span class=\"nw\">{text}</span></td>",
+                    class(i)
+                ));
+            } else {
+                o.push_str(&format!("<td{}>{text}</td>", class(i)));
+            }
         }
         o.push_str("</tr>");
     }
