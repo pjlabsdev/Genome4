@@ -1,6 +1,6 @@
 //! Neue Probe: Dateien, Name, Werkzeuge, starten.
 
-use crate::app::{App, Tools, problem_text};
+use crate::app::{App, FilePage, Tools, problem_text};
 use crate::format::{Tr, short_path};
 use crate::theme::{bold, color, mono, palette};
 use crate::widgets::{self as w, Tone};
@@ -211,10 +211,16 @@ fn tools(app: &mut App, ui: &mut Ui, tr: Tr, input: &Input) {
                     ui,
                     &tr.f(key, &[("what", m.name.get(tr.0)), ("size", &size)]),
                 );
-                if let Some(c) = &m.command {
-                    w::code(ui, c);
-                }
             });
+        }
+    }
+    let lacks = list
+        .iter()
+        .any(|t| t.accepts(input.id()) && !t.missing.is_empty());
+    if lacks {
+        ui.add_space(4.0);
+        if w::secondary(ui, &tr.t("data-open")).clicked() {
+            app.show_file(FilePage::Data);
         }
     }
 }

@@ -354,3 +354,43 @@ genes-more = { $n ->
     [one] { $n } weiteres Gen
    *[other] { $n } weitere Gene
 }
+
+### Referenzdaten
+
+data-text = Mit diesen Dateien vergleicht Genome 4 deine Reads. Sie werden einmal geladen, geprüft und bleiben auf diesem Rechner. Deine eigenen Daten werden nirgendwohin gesendet.
+data-open = Referenzdaten laden
+data-asking = Prüft, was da ist
+data-unknown = Der Zustand der Referenzdaten ließ sich nicht lesen.
+data-ready = Alles ist da. Alle Analysen können laufen.
+data-load-all = Fehlendes laden
+data-load = Laden
+data-size = Rund { $size } auf dem Datenträger
+data-free = Freier Platz
+data-loading = Referenzdaten werden geladen
+data-loading-part = In Arbeit: { $part }
+data-background = Du kannst weiterarbeiten. Das Laden geht weiter, auch wenn du die App schließt.
+data-stop = Laden anhalten
+data-state-ready = Bereit
+data-state-missing = Fehlt
+data-state-partial = Unvollständig
+data-state-outdated = Veraltet
+data-state-loading = In Arbeit
+data-failed = Nicht fertig: { $part }
+data-error-net = Die Quelle war nicht erreichbar. Prüf die Verbindung und versuch es noch einmal. Was schon geladen ist, bleibt erhalten.
+data-error-space = Es ist zu wenig Platz frei. Schaff Platz oder wähl einen anderen Ordner.
+data-error-checksum = Eine geladene Datei war zweimal beschädigt. Versuch es später oder aus einem anderen Netz.
+data-error-program = Ein Programm, das diesen Teil baut, fehlt. Installier das vollständige Paket.
+data-error-reference = Zuerst wird das Referenzgenom gebraucht.
+data-error-processor = Dieser Prozessor kann die Verschlüsselung des Downloads nicht rechnen. Im Handbuch steht, wie du eine Datei von einem anderen Rechner verwendest.
+data-ref = Referenzgenom
+data-ref-text = GRCh38. Nötig für Varianten, Annotation und Zielregionen.
+data-index = Index zum Ausrichten
+data-index-text = Wird hier aus dem Referenzgenom gebaut. Dauert rund eine halbe Stunde und braucht bis zu 12,3 GB Arbeitsspeicher. Nur für FASTQ-Dateien nötig.
+data-hla = HLA-Datenbank
+data-hla-text = Bekannte HLA-Allele
+data-kir = KIR-Datenbank
+data-kir-text = Bekannte KIR-Allele
+data-anno = Annotation
+data-anno-text = Gene, Auswirkungen und bekannte Varianten
+data-loci = Zielregionen
+data-loci-text = Pharmakogene, Wiederholungen, mitochondriale und Y-Haplogruppen

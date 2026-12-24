@@ -3,6 +3,7 @@
 //! - [`library`]: Proben (Ordner mit `sample.json`), Einstellungen.
 //! - [`input`]: Eingabedateien erkennen und zu einer Eingabe zusammenstellen.
 //! - [`tools`]: Werkzeugliste von `genome tools --json`.
+//! - [`data`]: Referenz und Datenbanken über `genome data`.
 //! - [`launch`]: `genome run` starten, abbrechen, wiederfinden.
 //! - [`run`]: Zustand eines Laufs (`run.json`, Schema `genome.run.v1`).
 //! - [`journal`]: Laufprotokoll (`run.log.jsonl`, Schema `genome.log.v1`) mitlesen.
@@ -13,6 +14,7 @@
 //!
 //! Die Crate rechnet keine Befunde. Jede Zahl, die sie weitergibt, steht in einer Datei des Laufs.
 
+pub mod data;
 pub mod genes;
 pub mod input;
 pub mod journal;

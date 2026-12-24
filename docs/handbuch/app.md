@@ -28,7 +28,7 @@ Aufbau, Farben, Symbole und Bedienmuster stammen aus Mindfrei, der Gedankenkarte
 | Arbeitsfläche | Befunde, Karte, Analyse oder Protokoll der offenen Probe |
 | Eigenschaften | rechts: Einzelheiten zum gewählten Befund oder Kartenausschnitt, dazu Angaben zur Probe. In schmalen Fenstern ausgeblendet |
 | Statusleiste | Fortschritt, Proben als Reiter, Zahl der Befunde, Umschalter der Ansichten, in der Karte der Zoomregler |
-| Datei | ganze Seite mit Start, neue Probe, Öffnen, Informationen, Berichte, Einstellungen. „Zurück“ oder Esc führt zur Probe |
+| Datei | ganze Seite mit Start, neue Probe, Öffnen, Informationen, Berichte, Referenzdaten, Einstellungen. „Zurück“ oder Esc führt zur Probe |
 
 Das Programmsymbol liegt als SVG und PNG in `crates/genome-ui/symbol`: drei Chromosomenpaare in den
 Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
@@ -42,6 +42,7 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 | Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
+| Referenzdaten | zeigt je Teil (Referenz, Index, HLA, KIR, Annotation, Zielregionen), ob er da ist, und lädt Fehlendes mit einem Knopf. Ein Balken für alles; das Laden läuft als eigener Prozess weiter, auch wenn die App geschlossen wird, und setzt nach einem Abbruch fort. Dahinter steht [`genome data`](werkzeuge/data.md) |
 | Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Ordner, Programm, Prozessorkerne |
 
 ## Suche
@@ -89,13 +90,14 @@ Der Ring beschreibt nur die Sicherheit der Aussage, nie ihre Bedeutung für die 
 
 ## Datenschutz
 
-Die App öffnet keine Netzverbindung. Verweise auf Literatur öffnet der Browser des Systems.
+Die App öffnet selbst keine Netzverbindung. Nur auf Knopfdruck lädt `genome data` die Referenzdaten; gesendet werden
+dabei keine eigenen Daten. Verweise auf Literatur öffnet der Browser des Systems.
 
 ## Nachweis
 
 `crates/genome-ui/tests/app.rs` bedient die App ohne Bildschirm: Probe anlegen, Analyse starten und
 anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Menüband, Datei-Bereich,
-Fehler beim Start, Karte und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
+Fehler beim Start, Referenzdaten laden, Karte und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
 Bedienelement einen Namen für Bildschirmleser hat.
 Mit `GENOME_APP_BILDER=ORDNER` entstehen Bilder aller Ansichten.
 Ein weiterer Test (`a_real_run_from_file_to_findings`, von Hand) führt mit dem echten `genome run` von der BAM bis zum

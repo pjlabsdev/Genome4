@@ -38,7 +38,7 @@ pub(crate) enum Cmd {
     Quit,
 }
 
-pub(crate) const ALL: [Cmd; 31] = [
+pub(crate) const ALL: [Cmd; 32] = [
     Cmd::File(FilePage::New),
     Cmd::OpenFolder,
     Cmd::Start,
@@ -68,6 +68,7 @@ pub(crate) const ALL: [Cmd; 31] = [
     Cmd::File(FilePage::Start),
     Cmd::File(FilePage::Info),
     Cmd::File(FilePage::Reports),
+    Cmd::File(FilePage::Data),
     Cmd::File(FilePage::Settings),
     Cmd::Quit,
 ];
@@ -146,6 +147,7 @@ impl Cmd {
             Cmd::Panel => "properties-hint",
             Cmd::Find => "cmd-hint",
             Cmd::File(FilePage::New) => "drop-text",
+            Cmd::File(FilePage::Data) => "data-text",
             Cmd::OpenFolder => "open-folder-hint",
             _ => return None,
         })
