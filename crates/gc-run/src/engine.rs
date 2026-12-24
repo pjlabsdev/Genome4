@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result, bail};
 use serde_json::json;
 
+use crate::history::{self, History};
 use crate::layout::{DataDir, Part};
 use crate::logs::{Event, Tail};
 use crate::model::{
@@ -202,6 +203,7 @@ struct Engine<'a> {
     o: &'a Options,
     dir: PathBuf,
     run: Run,
+    history: History,
     last_cancel_check: Instant,
 }
 
@@ -398,9 +400,13 @@ pub fn run(o: &Options) -> Result<Outcome> {
         gc_log::input_file(&f.role, Path::new(&f.path));
     }
 
-    let previous = Run::load(&dir)
+    let before = Run::load(&dir)
         .ok()
-        .filter(|r| r.schema == SCHEMA && r.sample == o.sample && same_input(&r.input, &input));
+        .filter(|r| r.schema == SCHEMA && r.sample == o.sample);
+    let previous = before
+        .as_ref()
+        .filter(|r| same_input(&r.input, &input))
+        .cloned();
     let of = |role: &str| {
         input
             .files
@@ -473,6 +479,7 @@ pub fn run(o: &Options) -> Result<Outcome> {
         all,
     ));
 
+    let started = gc_log::now_rfc3339();
     let mut e = Engine {
         o,
         run: Run {
@@ -484,7 +491,7 @@ pub fn run(o: &Options) -> Result<Outcome> {
             assembly: genome.as_ref().map(|g| g.0.clone()),
             data_dir: o.data.root.display().to_string(),
             threads,
-            started: gc_log::now_rfc3339(),
+            started: started.clone(),
             finished: None,
             state: State::Running,
             error: None,
@@ -492,6 +499,7 @@ pub fn run(o: &Options) -> Result<Outcome> {
             steps: list,
         },
         dir: dir.clone(),
+        history: History::new(&dir, before.as_ref(), &started),
         last_cancel_check: Instant::now(),
     };
     e.save();
@@ -550,7 +558,14 @@ pub fn run(o: &Options) -> Result<Outcome> {
             continue;
         }
         let program = program.expect("oben geprüft");
-        stop = e.step(i, spec, &program, &context, previous.as_ref());
+        stop = e.step(
+            i,
+            spec,
+            &program,
+            &context,
+            previous.as_ref(),
+            before.as_ref(),
+        );
     }
 
     if stop {
@@ -568,6 +583,7 @@ impl Engine<'_> {
         program: &Path,
         c: &Context<'_>,
         previous: Option<&Run>,
+        before: Option<&Run>,
     ) -> bool {
         let id = spec.id;
         let arguments = steps::arguments(id, c);
@@ -647,6 +663,9 @@ impl Engine<'_> {
         if let Err(e) = std::fs::create_dir_all(&folder) {
             self.fail(i, io_error("ABLAUF.ORDNER", &folder, &e));
             return false;
+        }
+        if let Some(old) = before.and_then(|p| p.step(id)) {
+            self.keep(old);
         }
         // Reste eines früheren Versuchs: sonst sähe ein Fehlschlag wie ein Ergebnis aus.
         for (_, ending) in steps::FILES {
@@ -834,6 +853,23 @@ impl Engine<'_> {
         Outcome::Cancelled
     }
 
+    /// Hebt das vorige Ergebnis eines Schritts auf. Misslingt das, rechnet der Lauf trotzdem.
+    fn keep(&self, old: &Step) {
+        match self.history.keep(&self.dir, old) {
+            Ok(true) => gc_log::info(
+                "SCHRITT.AUFGEHOBEN",
+                &format!("{}: voriges Ergebnis aufgehoben", old.name.de),
+                json!({ "schritt": old.id, "fertig": old.finished, "ordner": history::FOLDER }),
+            ),
+            Ok(false) => {}
+            Err(e) => gc_log::warn(
+                "ABLAUF.VORIGES_ERGEBNIS",
+                &format!("{}: voriges Ergebnis nicht aufgehoben", old.name.de),
+                json!({ "schritt": old.id, "ursache": e.to_string() }),
+            ),
+        }
+    }
+
     /// Nimmt heraus, was aus einem früheren Aufruf stammt und auf einem Schritt beruht, der
     /// seither neu gerechnet wurde, und stellt die feste Reihenfolge her.
     fn settle(&mut self) {
@@ -843,7 +879,7 @@ impl Engine<'_> {
             .iter()
             .map(|s| (s.id.clone(), s.finished.clone()))
             .collect();
-        self.run.steps.retain(|s| {
+        let (kept, dropped): (Vec<Step>, Vec<Step>) = self.run.steps.drain(..).partition(|s| {
             s.state != State::Done
                 || s.needs.iter().all(|n| {
                     times
@@ -852,6 +888,10 @@ impl Engine<'_> {
                         .is_none_or(|(_, t)| *t <= s.finished)
                 })
         });
+        self.run.steps = kept;
+        for s in &dropped {
+            self.keep(s);
+        }
         let place = |id: &str| {
             steps::ALL
                 .iter()

@@ -11,12 +11,14 @@
 //! - [`genes`]: Chromosomen, Banden und Gene von GRCh38, Suche.
 //! - [`reads`]: Abdeckung und Lesungen einer BAM für die Karte.
 //! - [`variants`]: Varianten mit Wirkung aus der annotierten VCF.
+//! - [`history`]: frühere Ergebnisse einer Probe.
 //! - [`text`]: Texte der App in Englisch und Deutsch (Fluent).
 //!
 //! Die Crate rechnet keine Befunde. Jede Zahl, die sie weitergibt, steht in einer Datei des Laufs.
 
 pub mod data;
 pub mod genes;
+pub mod history;
 pub mod input;
 pub mod journal;
 pub mod launch;

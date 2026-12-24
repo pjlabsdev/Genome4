@@ -395,6 +395,11 @@ impl Part {
         let h = &v["head"];
         let method = &v["method"];
         let paper = &method["paper"];
+        // anno-wgs nennt den Stand einer Datei `release`.
+        let data = |d: &Value| {
+            let version = d["version"].as_str().or(d["release"].as_str());
+            (string(&d["name"]), version.unwrap_or_default().to_string())
+        };
         Ok(Part {
             path: path.into(),
             tool: string(&h["tool"]),
@@ -404,11 +409,8 @@ impl Part {
             assembly: h["assembly"].as_str().map(str::to_string),
             runtime_s: h["runtime_s"].as_f64(),
             data: match &h["data"] {
-                Value::Array(a) => a
-                    .iter()
-                    .map(|d| (string(&d["name"]), string(&d["version"])))
-                    .collect(),
-                d @ Value::Object(_) => vec![(string(&d["name"]), string(&d["version"]))],
+                Value::Array(a) => a.iter().map(data).collect(),
+                d @ Value::Object(_) => vec![data(d)],
                 _ => Vec::new(),
             },
             title: Msg(h["title"].clone()),
@@ -427,7 +429,12 @@ impl Part {
                             _ => Certainty::Unstated,
                         },
                         certainty_text: some(&c["text"]).or_else(|| some(&c["per_copy"])),
-                        alternatives: texts(&f["alternatives"]),
+                        alternatives: list(&f["alternatives"])
+                            .iter()
+                            // hla-wgs lässt das nächste Allel leer, wenn es keinen Namen hat.
+                            .filter(|a| a["alternative"] != "")
+                            .flat_map(texts)
+                            .collect(),
                         source: f["source"]["path"]
                             .as_str()
                             .map(|p| (string(&f["source"]["file"]), p.to_string())),
@@ -535,6 +542,17 @@ fn link(v: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_alternative_without_a_name_is_left_out() {
+        let text = |name: &str| serde_json::json!({"alternative": name, "text": {"key": "next", "args": {"a": name}}});
+        let part = serde_json::json!({
+            "schema": SCHEMA,
+            "findings": [{"id": "drb1", "text": "x", "alternatives": [text(""), text("DRB1*10:01")]}]
+        });
+        let part = Part::parse(Path::new("x"), &part.to_string()).unwrap();
+        assert_eq!(part.findings[0].alternatives.len(), 1);
+    }
 
     #[test]
     fn statements_of_two_samples() {

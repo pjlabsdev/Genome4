@@ -16,6 +16,7 @@ use genome_engine::library::Sample;
 use genome_engine::report::Part;
 use genome_engine::run::{self, Run, State, Step, StepError};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -128,8 +129,13 @@ impl Opened {
         })
     }
 
-    /// Liest neue oder geänderte Berichtsbausteine.
-    pub fn sync(&mut self, s: &Sample) {
+    /// Liest neue oder geänderte Berichtsbausteine und frühere Ergebnisse.
+    pub fn sync(&mut self, s: &Sample, samples: &[Rc<Sample>]) {
+        self.read(s);
+        self.compare.sync(s, samples);
+    }
+
+    pub fn read(&mut self, s: &Sample) {
         let Some(run) = &s.run else {
             self.parts.clear();
             return;

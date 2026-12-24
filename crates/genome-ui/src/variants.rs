@@ -267,11 +267,10 @@ pub(crate) fn what(v: &Variant) -> String {
     }
 }
 
-pub(crate) fn clinvar(tr: Tr, v: &Variant) -> String {
-    let Some(c) = &v.clinvar else {
-        return String::new();
-    };
-    tr.t(match c.class {
+/// Textschlüssel der Einstufung in ClinVar.
+pub(crate) fn clinvar_key(v: &Variant) -> Option<&'static str> {
+    let c = v.clinvar.as_ref()?;
+    Some(match c.class {
         Class::Pathogenic if c.text.starts_with("Likely") => "clinvar-likely-pathogenic",
         Class::Pathogenic => "clinvar-pathogenic",
         Class::Conflicting => "clinvar-conflicting",
@@ -279,6 +278,10 @@ pub(crate) fn clinvar(tr: Tr, v: &Variant) -> String {
         Class::Benign => "clinvar-benign",
         Class::Other => "clinvar-other",
     })
+}
+
+pub(crate) fn clinvar(tr: Tr, v: &Variant) -> String {
+    clinvar_key(v).map_or(String::new(), |key| tr.t(key))
 }
 
 /// Annotierte VCF der Probe und wann der Schritt fertig war.

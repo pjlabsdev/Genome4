@@ -5,6 +5,7 @@
 //! Absturz eines Werkzeugs reißt den Lauf nicht mit; ein zweiter Aufruf übernimmt fertige Schritte.
 
 pub mod engine;
+pub mod history;
 pub mod layout;
 pub mod logs;
 pub mod model;

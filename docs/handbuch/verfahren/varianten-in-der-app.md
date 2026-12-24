@@ -61,6 +61,16 @@ Geprüft am 24.12.2026 mit HG002 und HG003 (GIAB v4.2.1, ganze Genome): Unter de
 Varianten, die das Protein ändern, zählt die App 361 in beiden, 317 nur in HG002 und 346 nur in
 HG003. Ein getrenntes Skript, das die beiden VCF selbst liest, kommt auf dieselben drei Zahlen.
 
+## Vergleich mit einem früheren Ergebnis
+Für zwei Stände derselben Probe gelten dieselben Regeln, mit einem Zusatz: Eine Variante zählt auch
+dann als geändert, wenn ihre Einstufung in ClinVar oder die Stärke ihrer Wirkung anders ist. Zwischen
+zwei Proben zählt das nicht, weil es dort nur die Annotation betrifft. Die Spalte „Vorher“ nennt, was
+anders war. Die Auswahl nimmt eine Variante auf, wenn sie jetzt oder vorher dazu passt; so bleibt
+sichtbar, was nicht mehr als pathogen gilt.
+
+Varianten gibt es nur zum jüngsten Ergebnis, dessen Annotation ersetzt wurde. Die annotierte VCF eines
+ganzen Genoms hat fast 1 GB, deshalb hebt `genome run` nur eine auf.
+
 ## Kind und beide Eltern
 
 Unter „Familie“ ist die offene Probe das Kind; die zweite und eine dritte Probe sind die Eltern.
