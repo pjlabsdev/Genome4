@@ -103,11 +103,11 @@ pub const HLA_BESIDE: &[FilePin] = &[
     },
 ];
 
-pub const KIR_VERSION: &str = "IPD-KIR 2.15.0";
-/// ANHIG/IPDKIR, Zweig 2150
+pub const KIR_VERSION: &str = "IPD-KIR 2.16.0";
+/// ANHIG/IPDKIR, Zweig 2160
 pub const KIR_DAT: FilePin = FilePin {
     name: "kir.dat",
-    url: "https://raw.githubusercontent.com/ANHIG/IPDKIR/7dbb1d8b4e35963369ecb2e65c4fef8fdd976810/kir.dat",
-    bytes: 37_073_598,
-    sha256: "6cffa4beac43a6b948f126b5a2a84311cef9710396b7eccafebf00d13590012e",
+    url: "https://raw.githubusercontent.com/ANHIG/IPDKIR/43c57a645507fcc1381e314593934937a707e11e/kir.dat",
+    bytes: 37_689_863,
+    sha256: "8dbea0bb96298c5641e71def584b7f57c02b5d439eced20ea6b2272b8e8ef134",
 };
