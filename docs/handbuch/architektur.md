@@ -16,6 +16,7 @@ Stand: gebaut (Grundgerüst), Erweiterung nach Plan Abschnitt 4 und 12.
 | `gc-schema` | Ergebnis-Hülle | serde, serde_json |
 | `gc-sys` | Systemnahes je Prozessor und Betriebssystem: Vorab-Laden in den Cache (`prefetch`) für x86_64 und aarch64, Code mit AVX2 übersetzen, wenn der Prozessor es kann (`with_avx2`), freier Platz auf dem Datenträger | libc (nur Unix) |
 | `genome` | das Programm mit allen Unterbefehlen | alle oben, clap, anyhow |
+| `genome-paket` | baut und prüft die [Installationspakete](pakete.md), wird nicht ausgeliefert | clap, serde, sha2, tar, zip |
 
 Geplant: `gc-ref`, `gc-stats`, `gc-bench`, `gc-report` und die Werkzeug-
 Crates aus Plan Abschnitt 4.1.
