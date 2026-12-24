@@ -558,7 +558,8 @@ impl Engine<'_> {
         let data = spec
             .data
             .iter()
-            .map(|p| signature(&p.path(c.data)))
+            .flat_map(|p| p.files(c.data))
+            .map(|p| signature(&p))
             .collect::<Vec<_>>();
         let fingerprint = fnv(&format!(
             "{tool}\n{version:?}\n{without_threads:?}\n{source}\n{data:?}\n{upstream:?}"

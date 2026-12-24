@@ -144,17 +144,26 @@ impl Part {
         }
     }
 
+    /// Dateien, ohne die der Teil nicht vollständig ist. Was ein Werkzeug sonst in den Ordner
+    /// legt (hla-wgs einen Zwischenspeicher), gehört nicht dazu.
+    pub fn files(self, d: &DataDir) -> Vec<PathBuf> {
+        match self {
+            Part::Ref => vec![d.fasta(), d.fasta_index()],
+            Part::Index => vec![d.align_index()],
+            Part::Hla => vec![d.hla().join("hladb.json.gz"), d.hla().join("panel.fa")],
+            Part::Kir => vec![d.kir().join("kirdb.json.gz")],
+            Part::Anno => vec![d.anno().join("gnomad.agp")],
+            Part::Loci => finished_files(&d.loci()),
+        }
+    }
+
     /// Grobe Prüfung, ob der Teil da ist. Prüfsummen prüft `genome data verify`.
     pub fn present(self, d: &DataDir) -> bool {
-        let file = |p: PathBuf| p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0);
-        match self {
-            Part::Ref => file(d.fasta()) && file(d.fasta_index()),
-            Part::Index => file(d.align_index()),
-            Part::Hla => file(d.hla().join("hladb.json.gz")) && file(d.hla().join("panel.fa")),
-            Part::Kir => file(d.kir().join("kirdb.json.gz")),
-            Part::Anno => file(d.anno().join("gnomad.agp")),
-            Part::Loci => has_file(&d.loci()),
-        }
+        let files = self.files(d);
+        !files.is_empty()
+            && files
+                .iter()
+                .all(|p| p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
     }
 
     /// Befehl, der den Teil holt.
@@ -163,12 +172,16 @@ impl Part {
     }
 }
 
-/// Liegt im Ordner mindestens eine fertige Datei (keine `.part` eines abgebrochenen Ladens)?
-fn has_file(dir: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|entries| {
-        entries.flatten().any(|e| {
-            e.path().extension().is_none_or(|x| x != "part")
-                && e.metadata().is_ok_and(|m| m.is_file() && m.len() > 0)
-        })
-    })
+/// Fertige Dateien im Ordner (keine `.part` eines abgebrochenen Ladens), nach Namen.
+fn finished_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_none_or(|x| x != "part"))
+        .collect();
+    files.sort();
+    files
 }

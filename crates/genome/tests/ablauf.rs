@@ -164,6 +164,30 @@ fn one_failing_tool_does_not_stop_the_rest_and_done_steps_are_kept() {
     assert_eq!((p.calls("apoe"), p.calls("lpa")), (1, 1));
 }
 
+/// hla-wgs legt beim ersten Lauf einen Zwischenspeicher in seinen Datenordner.
+#[test]
+fn a_cache_beside_the_database_does_not_repeat_the_step() {
+    let p = Place::new("daten");
+    let hla = p.root.join("data").join("hla");
+    std::fs::create_dir_all(&hla).unwrap();
+    std::fs::write(hla.join("hladb.json.gz"), b"x").unwrap();
+    std::fs::write(hla.join("panel.fa"), b"x").unwrap();
+    // Aufruf: DBDIR BAM PREFIX
+    p.tool(
+        "hla-wgs",
+        &GOOD
+            .replace("$2", "$3")
+            .replace("echo '{}'", "sleep 1.1; echo x > \"$1/cache\"; echo '{}'"),
+    );
+    assert_eq!(p.run("hla").status.code(), Some(0));
+    assert_eq!(p.run("hla").status.code(), Some(0));
+    assert_eq!(p.calls("hla"), 1);
+    // Eine neue Datenbank rechnet neu.
+    std::fs::write(hla.join("hladb.json.gz"), b"xy").unwrap();
+    assert_eq!(p.run("hla").status.code(), Some(0));
+    assert_eq!(p.calls("hla"), 2);
+}
+
 #[test]
 fn stopping_ends_the_tool_and_is_no_failure() {
     let p = Place::new("abbruch");
