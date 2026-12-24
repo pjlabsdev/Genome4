@@ -68,7 +68,7 @@ fn finished(home: &Home) -> PathBuf {
         "overall":{{"html":"HG002.genome.html"}},
         "steps":[{},{},{},
         {{"id":"lpa","name":{{"en":"Lipoprotein(a)","de":"Lipoprotein(a)"}},"tool":"lpa-wgs","version":"1.0.0","state":"failed",
-          "error":{{"code":"LPA_TEST","message":{{"en":"Too few reads.","de":"Zu wenige Lesungen."}},
+          "error":{{"code":"LPA_TEST","message":{{"en":"Too few reads.","de":"Zu wenige Reads."}},
           "cause":{{"en":"The BAM holds no reads on chromosome 6.","de":"Die BAM enthält keine Lesungen auf Chromosom 6."}},
           "action":{{"en":"Use the complete BAM.","de":"Verwende die ganze BAM."}}}}}}]}}"#,
         step("apoe", "APOE", "APOE", "apoe-wgs", 1),
@@ -355,6 +355,93 @@ exit 4
     h.run_steps(3);
     press(&mut h, "Create and start");
     wait(&mut h, "error: no reference data");
+}
+
+/// Befehlszeile: ein Tippen führt zum Befund, zum Gen oder zu einer Handlung.
+#[test]
+fn the_command_line_finds_findings_genes_and_actions() {
+    use eframe::egui::{Key, Modifiers};
+    let home = Home::new("befehl");
+    finished(&home);
+    let mut h = open(&home, Settings::default(), Lang::En, [1240.0, 820.0]);
+    wait(&mut h, "ε2/ε3");
+    let ask = |h: &mut Harness<'_, App>, text: &str| {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+        h.run_steps(3);
+        h.get_by_label("Gene, position, finding, sample or action")
+            .type_text(text);
+        h.run_steps(3);
+    };
+    ask(&mut h, "rs429358");
+    h.get_by_label_contains("48 × T, 0 × C), quality 99, Finding");
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("APOE from the genome: rs429358, rs7412 and ε genotype");
+    ask(&mut h, "BRCA2");
+    picture(&mut h, "befehl-en");
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    h.get_by_label_contains("Map of chr13:32,3");
+    ask(&mut h, "settings");
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("Appearance");
+    ask(&mut h, "xyzxyz");
+    h.get_by_label("Nothing found.");
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label("Nothing found.").is_none());
+}
+
+/// Karte: alle Chromosomen mit Befunden, Suche nach einem Gen, einzelne Lesungen einer echten BAM.
+/// `GENOME_APP_BAM` nimmt für die Bilder eine größere Datei.
+#[test]
+fn the_map_from_chromosomes_to_single_reads() {
+    let home = Home::new("karte");
+    let dir = finished(&home);
+    if let Some(bam) = std::env::var_os("GENOME_APP_BAM") {
+        write(&dir, "sample.json", &serde_input(Path::new(&bam)));
+    }
+    for (lang, theme, code) in [
+        (Lang::En, Theme::Light, "en"),
+        (Lang::De, Theme::Dark, "de"),
+    ] {
+        let set = Settings {
+            theme,
+            ..Settings::default()
+        };
+        let mut h = open(&home, set, lang, [1240.0, 860.0]);
+        wait(&mut h, "ε2/ε3");
+        press(&mut h, if lang == Lang::En { "Map" } else { "Karte" });
+        h.run_steps(4);
+        assert!(h.query_all_by_label_contains("HLA-A: A*01:01").count() > 0);
+        picture(&mut h, &format!("karte-alle-{code}"));
+        for (text, name) in [
+            ("chr19", "chromosom"),
+            ("chr19:44.8M-45.0M", "abdeckung"),
+            ("APOE", "gen"),
+            ("chr19:44908650-44908860", "lesungen"),
+            ("chr19:44908800-44908845", "basen"),
+        ] {
+            let field = if lang == Lang::En {
+                "Gene or position"
+            } else {
+                "Gen oder Stelle"
+            };
+            h.state_mut().search_map(text);
+            h.get_by_label(field);
+            h.run_steps(2);
+            std::thread::sleep(Duration::from_millis(400));
+            h.run_steps(3);
+            picture(&mut h, &format!("karte-{name}-{code}"));
+        }
+        let spoken = if lang == Lang::En {
+            "Map of"
+        } else {
+            "Karte von"
+        };
+        h.get_by_label_contains(&format!("{spoken} chr19:44,908,7"));
+    }
 }
 
 /// Jeder Schlüssel in `t("…")`, `f("…")`, `n("…")` steht in den Texten; jeder Text wird benutzt.

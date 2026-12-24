@@ -9,9 +9,9 @@ input-mate-missing = Die zweite FASTQ-Datei des Paars wurde nicht gefunden. Wäh
 input-too-many = Wähle eine Probe nach der anderen: zwei FASTQ-Dateien, eine BAM oder eine CRAM.
 input-not-a-pair = Diese zwei FASTQ-Dateien sehen nicht wie ein Paar aus. Die Namen sollten sich nur in 1 und 2 unterscheiden.
 input-missing = Die Datei gibt es nicht mehr.
-input-kind-fastq = Rohe Lesungen (FASTQ)
-input-kind-bam = Ausgerichtete Lesungen (BAM)
-input-kind-cram = Ausgerichtete Lesungen (CRAM)
+input-kind-fastq = Rohe Reads (FASTQ)
+input-kind-bam = Ausgerichtete Reads (BAM)
+input-kind-cram = Ausgerichtete Reads (CRAM)
 name-empty = Gib einen Namen ein.
 name-characters = Erlaubt sind Buchstaben ohne Umlaute, Ziffern, Punkt, Bindestrich und Unterstrich. Das erste Zeichen ist ein Buchstabe, eine Ziffer oder ein Unterstrich.
 name-too-long = Der Name darf höchstens 64 Zeichen haben.
@@ -27,7 +27,7 @@ settings = Einstellungen
 open-folder = Probenordner öffnen
 local-only = Alles wird auf diesem Rechner berechnet.
 welcome-title = Beginne mit einer Probe
-welcome-text = Genome 4 richtet deine Lesungen aus, sucht Varianten und typisiert die Gene, bei denen das schwierig ist. Deine Dateien bleiben, wo sie sind.
+welcome-text = Genome 4 richtet deine Reads aus, sucht Varianten und typisiert die Gene, bei denen das schwierig ist. Deine Dateien bleiben, wo sie sind.
 drop-title = Zieh deine Dateien hierher
 drop-text = Zwei FASTQ-Dateien, eine BAM oder eine CRAM
 drop-now = Loslassen zum Hinzufügen
@@ -44,7 +44,7 @@ status-new = Noch nicht analysiert
 status-starting = Startet
 status-running = { $done } von { $all } Schritten fertig
 status-done = Fertig
-status-partial = Fertig, einzelne Schritte gescheitert
+status-partial = Fertig mit Fehlern
 status-failed = Gescheitert
 status-cancelled = Angehalten
 status-interrupted = Unterbrochen
@@ -190,3 +190,51 @@ threads-used = Kerne
 version = Version
 license = Schrift
 license-text = IBM Plex, SIL Open Font License 1.1.
+
+### Karte
+
+tab-map = Karte
+on-map = { $gene } auf der Karte zeigen
+map-search = Gen oder Stelle
+map-not-found = Nichts gefunden. Beispiele: APOE, chr19:44.9M oder 6p21.3.
+map-whole = Alle Chromosomen
+zoom-in = Vergrößern
+zoom-out = Verkleinern
+map-strip = Stelle auf { $name }
+map-spoken = Karte von { $region }. Pfeiltasten verschieben, Plus und Minus zoomen.
+map-hint = Ziehen verschiebt, das Rad blättert, mit Strg oder Cmd zoomt es. Nach einem Klick gelten Pfeiltasten, Plus und Minus.
+map-hint-all = Ringe zeigen Befunde: voll heißt sicher, halb teilweise sicher, gestrichelt unsicher. Klick auf ein Chromosom oder einen Ring.
+map-assembly = Die Karte gibt es nur für GRCh38. Diese Probe verwendet { $assembly }.
+map-no-bam = Es gibt noch keine ausgerichteten Reads.
+map-no-index = Die BAM hat keinen Index (.bai). Die Karte zeigt Gene und Befunde, aber keine Reads.
+map-other = Die BAM ist nicht auf GRCh38 ausgerichtet. Die Karte zeigt keine Reads, weil sie an der falschen Stelle stünden.
+map-read-error = Die BAM lässt sich nicht lesen: { $error }
+map-loading = Lädt
+map-amount = Datenmenge laut Index (keine Abdeckung)
+map-depth = Abdeckung, bis { $max }
+map-zoom-depth = Die Abdeckung erscheint ab 500.000 Basen Breite und darunter.
+map-zoom-reads = Einzelne Reads erscheinen ab 60.000 Basen Breite und darunter.
+map-no-md = Die Reads haben kein MD-Feld, Abweichungen von der Referenz sind deshalb unbekannt.
+map-no-reads = Hier liegen keine Reads.
+map-hidden = { $n ->
+    [one] { $n } Read ist nicht gezeichnet.
+   *[other] { $n } Reads sind nicht gezeichnet.
+}
+read-tip = { $start } bis { $end }, Mapping-Qualität { $mapq }
+read-forward = Vorwärtsstrang
+read-reverse = Rückwärtsstrang
+read-duplicate = Duplikat
+read-secondary = Neben- oder ergänzende Ausrichtung
+read-phase = Phase { $n }
+
+### Befehlszeile
+
+cmd-open = Suchen
+cmd-hint = Gen, Stelle, Befund, Probe oder Handlung
+cmd-none = Nichts gefunden.
+cmd-gene = Gen
+cmd-place = Stelle
+cmd-finding = Befund
+cmd-view = Ansicht
+cmd-sample = Probe
+cmd-action = Handlung

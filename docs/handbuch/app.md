@@ -21,10 +21,33 @@ Das Programm `genome` wird in dieser Reihenfolge gesucht: Einstellung, Ordner de
 | Ansicht | Inhalt |
 |---|---|
 | Neue Probe | Dateien auswählen oder ins Fenster ziehen (FASTQ-Paar, BAM, CRAM); die zweite FASTQ-Datei wird gefunden. Name, Analysen, eigene Referenz, freier Speicherplatz. Analysen, denen Daten fehlen, stehen mit dem Grund da |
+| Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
 | Befunde | Kernaussagen aller Werkzeuge mit Sicherheit; je Werkzeug Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
 | Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Ordner, Programm, Prozessorkerne |
+
+## Befehlszeile
+
+Cmd+K (Windows und Linux: Strg+K) öffnet ein Feld für alles: Gen (`BRCA2`), Stelle
+(`chr19:44.9M`, `6p21.3`), Befund (`rs429358`, `HLA-B`), Probe oder Handlung. Pfeiltasten wählen,
+Eingabe springt hin.
+
+## Karte bedienen
+
+| Eingabe | Wirkung |
+|---|---|
+| Ziehen, zwei Finger zur Seite | verschieben |
+| Rad über den Reads | durch die Reads blättern |
+| Rad über Genen und Abdeckung, Strg oder Cmd mit Rad, Spreizen | zoomen |
+| Doppelklick | hineinzoomen |
+| nach einem Klick: Pfeiltasten, `+`, `-` | verschieben und zoomen |
+| Zeiger auf einem Read | Lage, Strang, Mapping-Qualität, Duplikat, Phase; nah genug auch die Basenzahlen der Stelle |
+
+Ein Ring auf der Karte steht für alle Befunde eines Werkzeugs an diesem Ort und zeigt die
+schwächste Sicherheit darunter. Farbige Säulen in der Abdeckung stehen dort, wo mindestens 15 % der
+Reads von der Referenz abweichen und mindestens 4 Reads liegen. Das ist eine Darstellung der rohen
+Reads, kein Varianten-Befund.
 
 ## Woher die Angaben kommen
 
@@ -54,6 +77,6 @@ Die App öffnet keine Netzverbindung. Verweise auf Literatur öffnet der Browser
 ## Nachweis
 
 `crates/genome-ui/tests/app.rs` bedient die App ohne Bildschirm: Probe anlegen, Analyse starten und
-anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Fehler beim Start, beide
-Sprachen. Der Testrahmen prüft dabei, dass jedes Bedienelement einen Namen für Bildschirmleser hat.
+anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Fehler beim Start, Karte
+und Befehlszeile, beide Sprachen. Der Testrahmen prüft dabei, dass jedes Bedienelement einen Namen für Bildschirmleser hat.
 Mit `GENOME_APP_BILDER=ORDNER` entstehen Bilder aller Ansichten.

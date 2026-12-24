@@ -5,12 +5,14 @@
 
 use crate::app::App;
 use crate::format::Tr;
+use crate::map;
 use crate::sample::{Loaded, step_name};
 use crate::theme::{color, medium, mono, palette, sans};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{
     self, Align2, CornerRadius, Grid, Rect, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
+use genome_engine::genes::Region;
 use genome_engine::library::Sample;
 use genome_engine::report::{
     Block, Certainty, ChartKind, Checksum, Content, Finding, Msg, Part, Series,
@@ -21,6 +23,7 @@ use genome_engine::run::{self, State};
 enum Click {
     Tool(Option<String>),
     Open(std::ffi::OsString),
+    Map(Region),
 }
 
 pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
@@ -82,6 +85,11 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
             }
         }
         Some(Click::Open(t)) => app.open_external(t),
+        Some(Click::Map(r)) => {
+            if let Some(o) = &mut app.opened {
+                map::jump(o, r);
+            }
+        }
         None => {}
     }
 }
@@ -101,7 +109,7 @@ fn chip(ui: &mut Ui, on: bool, text: &str) -> bool {
     r.clicked()
 }
 
-fn certainty_name(tr: Tr, c: Certainty) -> String {
+pub(crate) fn certainty_name(tr: Tr, c: Certainty) -> String {
     tr.t(match c {
         Certainty::Certain => "certain",
         Certainty::Partial => "partial",
@@ -150,7 +158,7 @@ fn overview(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, name: &str, click: &mut
         };
         warnings(ui, tr, s, part);
         for f in part.findings.iter().take(SHOWN) {
-            finding(ui, tr, part, f, false);
+            finding(ui, tr, part, f, false, click);
         }
         if part.findings.len() > SHOWN {
             w::small(ui, &tr.n("more-findings", part.findings.len() - SHOWN));
@@ -162,7 +170,7 @@ fn overview(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, name: &str, click: &mut
     ui.add_space(4.0);
 }
 
-fn finding(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, full: bool) {
+fn finding(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, full: bool, click: &mut Option<Click>) {
     ui.horizontal_top(|ui| {
         w::certainty(ui, f.certainty, &certainty_name(tr, f.certainty));
         ui.vertical(|ui| {
@@ -181,6 +189,12 @@ fn finding(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, full: bool) {
                 }
                 if let Some((file, path)) = &f.source {
                     w::small(ui, &tr.f("source", &[("file", file), ("path", path)]));
+                }
+                if let Some(g) = map::gene_of(&part.tool, f) {
+                    let r = w::text_button(ui, &tr.f("on-map", &[("gene", &g.name)]));
+                    if r.clicked() {
+                        *click = Some(Click::Map(g.region()));
+                    }
                 }
             }
         });
@@ -226,7 +240,7 @@ fn tool(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, click: &mut Option<Click>) 
     w::heading(ui, &tr.t("findings"));
     w::card(ui, |ui| {
         for f in &part.findings {
-            finding(ui, tr, part, f, true);
+            finding(ui, tr, part, f, true, click);
         }
         if part.findings.is_empty() {
             w::muted(ui, &tr.t("no-findings"));

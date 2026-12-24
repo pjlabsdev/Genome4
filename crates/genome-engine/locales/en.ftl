@@ -44,7 +44,7 @@ status-new = Not analyzed yet
 status-starting = Starting
 status-running = { $done } of { $all } steps done
 status-done = Finished
-status-partial = Finished, some steps failed
+status-partial = Finished with errors
 status-failed = Failed
 status-cancelled = Stopped
 status-interrupted = Interrupted
@@ -190,3 +190,51 @@ threads-used = cores
 version = Version
 license = Font
 license-text = IBM Plex, SIL Open Font License 1.1.
+
+### Map
+
+tab-map = Map
+on-map = Show { $gene } on the map
+map-search = Gene or position
+map-not-found = Nothing found. Try APOE, chr19:44.9M or 6p21.3.
+map-whole = All chromosomes
+zoom-in = Zoom in
+zoom-out = Zoom out
+map-strip = Position on { $name }
+map-spoken = Map of { $region }. Arrow keys move, plus and minus zoom.
+map-hint = Drag to move, use the wheel to scroll, and Ctrl or Cmd with the wheel to zoom. After a click, arrow keys, plus and minus work too.
+map-hint-all = Rings mark findings: full means certain, half partly certain, dashed uncertain. Click a chromosome or a ring.
+map-assembly = The map exists only for GRCh38. This sample uses { $assembly }.
+map-no-bam = There are no aligned reads yet.
+map-no-index = The BAM has no index (.bai). The map shows genes and findings, but no reads.
+map-other = The BAM is not aligned to GRCh38. The map shows no reads, because they would be in the wrong place.
+map-read-error = The BAM cannot be read: { $error }
+map-loading = Loading
+map-amount = Amount of data from the index (not coverage)
+map-depth = Coverage, up to { $max }
+map-zoom-depth = Zoom in to 500,000 bases or less to see coverage.
+map-zoom-reads = Zoom in to 60,000 bases or less to see single reads.
+map-no-md = The reads carry no MD field, so differences from the reference are unknown.
+map-no-reads = No reads here.
+map-hidden = { $n ->
+    [one] { $n } read is not drawn.
+   *[other] { $n } reads are not drawn.
+}
+read-tip = { $start } to { $end }, mapping quality { $mapq }
+read-forward = Forward strand
+read-reverse = Reverse strand
+read-duplicate = Duplicate
+read-secondary = Secondary or supplementary alignment
+read-phase = Phase { $n }
+
+### Command line
+
+cmd-open = Search
+cmd-hint = Gene, position, finding, sample or action
+cmd-none = Nothing found.
+cmd-gene = Gene
+cmd-place = Position
+cmd-finding = Finding
+cmd-view = View
+cmd-sample = Sample
+cmd-action = Action

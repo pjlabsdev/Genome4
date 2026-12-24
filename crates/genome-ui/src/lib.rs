@@ -4,7 +4,9 @@
 //! gerechnet wird nur im Programm `genome`, das als eigener Prozess läuft.
 
 mod app;
+mod command;
 mod format;
+mod map;
 mod new_sample;
 mod report;
 mod sample;

@@ -2,6 +2,7 @@
 
 use crate::app::{App, status_text};
 use crate::format::{Tr, short_path};
+use crate::map::{self, MapState};
 use crate::report;
 use crate::theme::{color, medium, mono, palette};
 use crate::widgets::{self as w, Tone};
@@ -17,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Tab {
     Findings,
+    Map,
     Analysis,
     Log,
 }
@@ -36,6 +38,7 @@ pub(crate) struct Opened {
     /// Gezeigtes Werkzeug; `None`: alle Kernaussagen.
     pub tool: Option<String>,
     pub parts: Vec<Loaded>,
+    pub map: MapState,
     journal: Journal,
     polled: Option<Instant>,
     journal_error: Option<String>,
@@ -52,6 +55,7 @@ impl Opened {
             tab: None,
             tool: None,
             parts: Vec::new(),
+            map: MapState::default(),
             journal: Journal::new(dir.join(journal::FILE)),
             polled: None,
             journal_error: None,
@@ -174,6 +178,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     let mut tab = o.tab.unwrap_or(fallback);
     let all = [
         (Tab::Findings, tr.t("tab-findings")),
+        (Tab::Map, tr.t("tab-map")),
         (Tab::Analysis, tr.t("tab-analysis")),
         (Tab::Log, tr.t("tab-log")),
     ];
@@ -184,6 +189,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     }
     match tab {
         Tab::Findings => report::show(app, ui, tr, &s),
+        Tab::Map => map::show(app, ui, tr, &s),
         Tab::Analysis => analysis(app, ui, tr, &s),
         Tab::Log => log(app, ui, tr, &s),
     }

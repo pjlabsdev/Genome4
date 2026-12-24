@@ -1,5 +1,6 @@
 //! Zustand der App, Seitenleiste und Wechsel zwischen den Ansichten.
 
+use crate::command::{self, Command};
 use crate::format::Tr;
 use crate::new_sample::{self, Draft};
 use crate::sample::{self, Opened};
@@ -48,6 +49,7 @@ pub struct App {
     pub(crate) program: Option<PathBuf>,
     pub(crate) tools: Tools,
     pub(crate) work: Work,
+    pub(crate) command: Option<Command>,
     notice: Option<(Tone, String)>,
 }
 
@@ -66,6 +68,7 @@ impl App {
             opened: None,
             program: None,
             tools: Tools::Asking,
+            command: None,
             notice: None,
         };
         app.find_tools();
@@ -129,6 +132,14 @@ impl App {
         }
         self.page = Page::Sample;
         self.sync_reports();
+    }
+
+    /// Sucht in der Karte der offenen Probe, wie das Suchfeld.
+    pub fn search_map(&mut self, text: &str) {
+        if let Some(o) = &mut self.opened {
+            o.tab = Some(sample::Tab::Map);
+            o.map.search(text);
+        }
     }
 
     pub(crate) fn current(&self) -> Option<Rc<Sample>> {
@@ -285,7 +296,7 @@ impl App {
         }
         ui.add_space(6.0);
         w::small(ui, &tr.t("samples"));
-        let bottom = 118.0;
+        let bottom = 156.0;
         let mut open = None;
         ScrollArea::vertical()
             .max_height((ui.available_height() - bottom).max(80.0))
@@ -321,6 +332,13 @@ impl App {
             {
                 self.work
                     .pick(Pick::SampleFolder, &tr.t("open-folder"), None);
+            }
+            let find = egui::Button::new(tr.t("cmd-open"))
+                .shortcut_text(command::shortcut_text())
+                .min_size(vec2(ui.available_width(), 0.0))
+                .frame(false);
+            if ui.add(find).clicked() {
+                self.command = Some(Command::default());
             }
             let y = ui.cursor().bottom() - 2.0;
             ui.painter()
@@ -496,6 +514,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.receive(&ctx);
         self.drops(ui);
+        command::show(self, &ctx);
         let p = palette(ui);
         egui::Panel::left("proben")
             .exact_size(244.0)
