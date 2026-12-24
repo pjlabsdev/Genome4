@@ -156,6 +156,9 @@ fn style(s: &mut egui::Style, p: &Palette) {
     v.weak_text_color = Some(color(p.muted));
     v.selection.bg_fill = color(p.accent_soft);
     v.selection.stroke = Stroke::new(1.0, color(p.accent_text));
+    // Wie in Word: Schreibmarke in Textfarbe, eingerückter Text ohne Linie davor.
+    v.text_cursor.stroke.color = color(p.text);
+    v.indent_has_left_vline = false;
     let w = &mut v.widgets;
     for (state, fill, edge) in [
         (&mut w.noninteractive, p.surface, p.line),

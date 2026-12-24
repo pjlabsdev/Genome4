@@ -178,7 +178,7 @@ const SHOWN: usize = 8;
 const COLUMN: f32 = 268.0;
 const GAP: f32 = 12.0;
 
-/// Alle Kernaussagen als Tafel: je Werkzeug eine farbige Gruppe aus Karten, in Spalten verteilt.
+/// Alle Kernaussagen als Tafel: je Werkzeug ein Blatt mit seinen Zeilen, in Spalten verteilt.
 fn overview(app: &App, o: &Opened, ui: &mut Ui, tr: Tr, s: &Sample, click: &mut Option<Click>) {
     let all: Vec<_> = o
         .parts
@@ -248,7 +248,7 @@ fn overview(app: &App, o: &Opened, ui: &mut Ui, tr: Tr, s: &Sample, click: &mut 
                     ui.allocate_ui_with_layout(vec2(each, 0.0), layout, |ui| {
                         ui.set_width(each);
                         for &i in c {
-                            group(app, o, ui, tr, s, i, click);
+                            w::group(ui, |ui| group(app, o, ui, tr, s, i, click));
                             ui.add_space(12.0);
                         }
                     });
@@ -270,18 +270,15 @@ fn group(
 ) {
     let p = palette(ui);
     let l = &o.parts[i];
-    let ink = color(p.branches[i % p.branches.len()]);
     let name = name(tr, s, &l.step);
     let count = l.part.as_ref().map_or(0, |p| p.findings.len());
-    // Kopf: Farbstreifen, Name, Anzahl; ein Klick öffnet das ganze Ergebnis.
+    // Kopf: Name, Anzahl; ein Klick öffnet das ganze Ergebnis.
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
     let label = format!("{name}: {}", tr.t("full-result"));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &label));
     w::button_ground(ui, r, &resp, false);
     let q = ui.painter();
-    let bar = Rect::from_min_size(r.left_top() + vec2(4.0, 6.0), vec2(4.0, 18.0));
-    q.rect_filled(bar, 2, ink);
-    let at = r.left_center() + vec2(16.0, 0.0);
+    let at = r.left_center() + vec2(8.0, 0.0);
     q.text(at, Align2::LEFT_CENTER, &name, bold(14.5), color(p.text));
     let at = r.right_center() - vec2(8.0, 0.0);
     q.text(at, Align2::RIGHT_CENTER, count, sans(12.5), color(p.muted));
@@ -304,7 +301,7 @@ fn group(
             .picked
             .as_ref()
             .is_some_and(|(s, n)| *s == l.step && *n == k);
-        let r = finding_card(ui, tr, part, f, ink, on);
+        let r = finding_row(ui, tr, part, f, on);
         if r.clicked() {
             *click = Some(Click::Pick(l.step.clone(), k));
         }
@@ -321,19 +318,12 @@ fn group(
     }
 }
 
-/// Karte einer Kernaussage mit Farbstreifen und Sicherheitsring.
-fn finding_card(
-    ui: &mut Ui,
-    tr: Tr,
-    part: &Part,
-    f: &Finding,
-    stripe: egui::Color32,
-    on: bool,
-) -> egui::Response {
+/// Zeile einer Kernaussage mit Sicherheitsring.
+fn finding_row(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, on: bool) -> egui::Response {
     let p = palette(ui);
     let text = part.text(&f.text, tr.0);
     let width = ui.available_width();
-    let inner = width - 52.0;
+    let inner = width - 40.0;
     let q = ui.painter();
     let body = q.layout(text.clone(), sans(13.5), color(p.text), inner);
     let certainty = certainty_name(tr, f.certainty);
@@ -352,17 +342,12 @@ fn finding_card(
     }
     let hot = resp.hovered() || resp.has_focus();
     let q = ui.painter();
-    let round = CornerRadius::same(6);
-    let (fill, line) = match (on, hot) {
-        (true, _) => (p.accent_soft, Stroke::new(1.5, color(p.accent))),
-        (_, true) => (p.soft, Stroke::new(1.0, color(p.line))),
-        _ => (p.surface, Stroke::new(1.0, color(p.line))),
-    };
-    q.rect(r, round, color(fill), line, egui::StrokeKind::Inside);
-    let bar = Rect::from_min_max(r.min + vec2(5.0, 7.0), pos2(r.min.x + 8.0, r.max.y - 7.0));
-    q.rect_filled(bar, 2, stripe);
-    w::paint_certainty(ui, q, r.min + vec2(24.0, 17.0), 6.0, f.certainty);
-    let at = r.min + vec2(40.0, 8.0);
+    if on || hot {
+        let fill = if on { p.accent_soft } else { p.soft };
+        q.rect_filled(r, pj_design::RADIUS_CONTROL, color(fill));
+    }
+    w::paint_certainty(ui, q, r.min + vec2(16.0, 17.0), 6.0, f.certainty);
+    let at = r.min + vec2(32.0, 8.0);
     let below = body.size().y + 2.0;
     q.galley(at, body, color(p.text));
     if let Some(n) = note {

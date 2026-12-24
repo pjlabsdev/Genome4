@@ -70,6 +70,22 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// Blatt einer Gruppe von Zeilen, die beim Überfahren bis nah an den Rand reichen.
+pub fn group<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let p = palette(ui);
+    Frame::new()
+        .fill(color(p.surface))
+        .stroke(Stroke::new(1.0, color(p.line)))
+        .corner_radius(CornerRadius::same(pj_design::RADIUS_CARD))
+        .inner_margin(Margin::same(6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            add(ui)
+        })
+        .inner
+}
+
 /// Karte über den ganzen übrigen Platz: das Blatt einer Ansicht.
 pub fn sheet<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let p = palette(ui);
@@ -93,7 +109,7 @@ pub enum Tone {
     Error,
 }
 
-/// Hinweis mit farbiger Kante. Die Bedeutung steht im Text, die Farbe unterstützt nur.
+/// Meldungsleiste wie in Word: getönte Fläche, vorn ein Zeichen. Die Bedeutung steht im Text, die Farbe unterstützt nur.
 pub fn banner<R>(ui: &mut Ui, tone: Tone, add: impl FnOnce(&mut Ui) -> R) -> R {
     let p = palette(ui);
     let edge = color(match tone {
@@ -102,10 +118,11 @@ pub fn banner<R>(ui: &mut Ui, tone: Tone, add: impl FnOnce(&mut Ui) -> R) -> R {
         Tone::Error => p.error,
     });
     let r = Frame::new()
-        .fill(color(p.soft))
+        .fill(color(p.surface).lerp_to_gamma(edge, 0.1))
+        .stroke(Stroke::new(1.0, color(p.surface).lerp_to_gamma(edge, 0.3)))
         .corner_radius(CornerRadius::same(pj_design::RADIUS_CONTROL))
         .inner_margin(Margin {
-            left: 16,
+            left: 38,
             right: 12,
             top: 9,
             bottom: 9,
@@ -114,12 +131,21 @@ pub fn banner<R>(ui: &mut Ui, tone: Tone, add: impl FnOnce(&mut Ui) -> R) -> R {
             ui.set_width(ui.available_width());
             add(ui)
         });
-    let b = r.response.rect;
-    ui.painter().rect_filled(
-        Rect::from_min_max(b.min, pos2(b.min.x + 4.0, b.max.y)),
-        CornerRadius::same(2),
-        edge,
-    );
+    let at = r.response.rect.min + vec2(20.0, 19.0);
+    let q = ui.painter();
+    match tone {
+        Tone::Warn => paint_attention(ui, at),
+        Tone::Info => {
+            q.circle_stroke(at, 7.0, Stroke::new(1.5, edge));
+            q.text(at, egui::Align2::CENTER_CENTER, "i", bold(11.0), edge);
+        }
+        Tone::Error => {
+            q.circle_filled(at, 7.5, edge);
+            let ink = Stroke::new(1.5, color(p.surface));
+            q.line_segment([at - vec2(2.8, 2.8), at + vec2(2.8, 2.8)], ink);
+            q.line_segment([at + vec2(2.8, -2.8), at + vec2(-2.8, 2.8)], ink);
+        }
+    }
     r.inner
 }
 
@@ -228,12 +254,21 @@ pub fn paint_state(ui: &Ui, c: Pos2, state: State) {
     }
 }
 
-/// Fertig, aber nicht alles hat geklappt.
+/// Warndreieck: fertig, aber nicht alles hat geklappt.
 pub fn paint_attention(ui: &Ui, c: Pos2) {
-    let ink = Stroke::new(2.0, color(palette(ui).warn));
+    let p = palette(ui);
+    let at = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    let corners = vec![at(0.0, -6.5), at(7.5, 6.0), at(-7.5, 6.0)];
+    let ink = color(p.warn);
     let q = ui.painter();
-    q.line_segment([pos2(c.x, c.y - 6.0), pos2(c.x, c.y + 1.5)], ink);
-    q.circle_filled(pos2(c.x, c.y + 5.5), 1.4, ink.color);
+    q.add(egui::Shape::convex_polygon(
+        corners,
+        ink,
+        Stroke::new(1.0, ink),
+    ));
+    let sign = color(p.surface);
+    q.line_segment([at(0.0, -2.8), at(0.0, 1.8)], Stroke::new(1.5, sign));
+    q.circle_filled(at(0.0, 4.0), 0.9, sign);
 }
 
 /// Sicherheitsring: voll heißt sicher, halb heißt Alternativen vorhanden, gestrichelt heißt offen.

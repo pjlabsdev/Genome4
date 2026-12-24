@@ -16,14 +16,19 @@ Variantensuche nicht bestanden, stehen dort eigens gezählt.
 
 ## Unsichere Genotypen
 
-Ein gestrichelter Ring vor dem Genotyp heißt: schwach belegt. Das gilt bei
+Ein gestrichelter Ring vor dem Genotyp heißt: unsicher. Es gilt das Urteil der Variantensuche.
+call-wgs schreibt zu jedem Fund, wie wahrscheinlich es die Variante gibt (`PV`) und der Genotyp stimmt
+(`PG`), und setzt darunter das Kennzeichen `UNSURE`. Die Seitenleiste zeigt beide Zahlen.
+
+Sagt die VCF dazu nichts, gelten feste Grenzen. Unsicher ist dann ein Genotyp bei
 
 - weniger als 10 Reads (`DP`),
-- einer Genotypqualität (`GQ`) unter 20,
-- der Variante in weniger als 20 % der Reads (`AD`), oder
-- einem teils offenen Genotyp wie `./1`.
+- einer Genotypqualität (`GQ`) unter 20, oder
+- der Variante in weniger als 20 % der Reads (`AD`).
 
-Die ersten drei Grenzen sind dieselben wie im Bericht von anno-wgs. Auf der Karte ist so eine Variante ein Ring
+Ein teils offener Genotyp wie `./1` ist immer unsicher.
+
+Die Grenzen sind dieselben wie im Bericht von anno-wgs. Auf der Karte ist so eine Variante ein Ring
 statt eines Punkts. Nennt die VCF Tiefe oder Qualität nicht, steht in der Seitenleiste „Keine Angabe
 zur Sicherheit“.
 

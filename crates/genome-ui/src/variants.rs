@@ -379,7 +379,7 @@ pub(crate) fn weak(v: &Variant) -> bool {
 pub(crate) fn legend(ui: &mut Ui, tr: Tr) {
     ui.horizontal(|ui| {
         w::certainty(ui, Certainty::None, &tr.t("uncertain"));
-        w::small(ui, &rule(tr));
+        w::small(ui, &format!("{} {}", tr.t("variants-unsure"), rule(tr)));
     });
 }
 

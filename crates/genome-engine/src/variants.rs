@@ -18,7 +18,7 @@ use std::time::UNIX_EPOCH;
 
 pub const CACHE: &str = "app.variants.json";
 /// Steigt, wenn sich [`Variant`] oder die Auswahl ändert; ältere Ablagen gelten dann nicht mehr.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 const BLOCK: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -108,6 +108,17 @@ pub struct Variant {
     pub reads: Option<u32>,
     /// Genotypqualität (`GQ`, Phred).
     pub quality: Option<f32>,
+    /// Urteil der Variantensuche selbst, wenn sie eins abgibt.
+    pub caller: Option<Caller>,
+}
+
+/// Was call-wgs über einen Fund sagt (`PV`, `PG`, `UNSURE` in INFO).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Caller {
+    pub unsure: bool,
+    /// Wahrscheinlichkeit, dass es die Variante gibt und dass der Genotyp stimmt.
+    pub variant: Option<f32>,
+    pub genotype: Option<f32>,
 }
 
 /// Wie gut die Reads den Genotyp belegen.
@@ -120,7 +131,7 @@ pub enum Support {
     Unstated,
 }
 
-/// Grenzen für [`Support::Good`], dieselben wie in anno-wgs (`funde.rs`).
+/// Grenzen für [`Support::Good`], wo die Variantensuche nichts sagt; dieselben wie in anno-wgs (`funde.rs`).
 pub const MIN_DEPTH: u32 = 10;
 pub const MIN_QUALITY: f32 = 20.0;
 pub const MIN_SHARE: f64 = 0.2;
@@ -132,6 +143,18 @@ impl Variant {
     }
 
     pub fn support(&self) -> Support {
+        // Ein teils offener Genotyp (`./1`) nennt nicht beide Kopien.
+        if self.genotype.contains('.') {
+            return Support::Weak;
+        }
+        // Die Variantensuche kennt ihre Fehler besser als feste Grenzen.
+        if let Some(c) = self.caller {
+            return if c.unsure {
+                Support::Weak
+            } else {
+                Support::Good
+            };
+        }
         let share = match (self.alt_depth, self.reads) {
             (Some(a), Some(d)) if d > 0 => f64::from(a) / f64::from(d),
             _ => 1.0,
@@ -139,8 +162,7 @@ impl Variant {
         let weak = self.depth.is_some_and(|d| d < MIN_DEPTH)
             || self.quality.is_some_and(|q| q < MIN_QUALITY)
             || share < MIN_SHARE;
-        // Ein teils offener Genotyp (`./1`) nennt nicht beide Kopien.
-        if weak || self.genotype.contains('.') {
+        if weak {
             Support::Weak
         } else if self.depth.is_none() || self.quality.is_none() || self.genotype.is_empty() {
             Support::Unstated
@@ -674,6 +696,7 @@ struct Info<'a> {
     rsid: &'a str,
     frequency: &'a str,
     clinvar: [&'a str; 4],
+    caller: Option<Caller>,
 }
 
 fn info(text: &str) -> Info<'_> {
@@ -682,15 +705,22 @@ fn info(text: &str) -> Info<'_> {
         rsid: "",
         frequency: "",
         clinvar: [""; 4],
+        caller: None,
+    };
+    let none = Caller {
+        unsure: false,
+        variant: None,
+        genotype: None,
     };
     for field in text.split(';') {
-        let Some((k, v)) = field.split_once('=') else {
-            continue;
-        };
+        let (k, v) = field.split_once('=').unwrap_or((field, ""));
         match k {
             "CSQ" => i.csq = v,
             "dbSNP" => i.rsid = v,
             "gnomAD_AF" => i.frequency = v,
+            "UNSURE" => i.caller.get_or_insert(none).unsure = true,
+            "PV" => i.caller.get_or_insert(none).variant = v.parse().ok(),
+            "PG" => i.caller.get_or_insert(none).genotype = v.parse().ok(),
             "ClinVar_ID" => i.clinvar[0] = v,
             "ClinVar_CLNSIG" => i.clinvar[1] = v,
             "ClinVar_CLNREVSTAT" => i.clinvar[2] = v,
@@ -794,6 +824,7 @@ fn parse_line(line: &[u8], columns: &Columns, tally: &mut Tally, out: &mut Vec<V
             depth,
             alt_depth: counts.and_then(|x| x.split(',').nth(allele + 1)?.parse().ok()),
             reads: all.or(depth),
+            caller: i.caller,
             quality: value("GQ", &mut format.split(':')).and_then(|x| x.parse().ok()),
             ..Variant::default()
         };
@@ -1118,5 +1149,26 @@ mod tests {
             assert_eq!(of("GT:AD:DP:GQ", sample), want, "{sample}");
         }
         assert_eq!(of("GT", "0/1"), Support::Unstated);
+    }
+
+    #[test]
+    fn the_caller_decides_what_is_unsure() {
+        let of = |mark: &str, sample: &str| {
+            let line = format!(
+                "chr19\t100\t.\tA\tG\t50\tPASS\t{mark};CSQ=G|missense_variant|MODERATE|X|E1|protein_coding|||1|YES||\tGT:AD:DP:GQ\t{sample}\n"
+            );
+            scan_text("urteil", &(HEAD.to_string() + &line))
+                .unwrap()
+                .list
+                .remove(0)
+        };
+        let v = of("PV=0.9800;PG=0.9971;UNSURE", "0/1:14,16:30:99");
+        assert_eq!(v.support(), Support::Weak);
+        let c = v.caller.unwrap();
+        assert_eq!((c.variant, c.genotype), (Some(0.98), Some(0.9971)));
+        // Sicher trotz neun Reads: feste Grenzen gelten nur ohne Urteil.
+        let v = of("PV=0.9990;PG=0.9990", "0/1:5,4:9:18");
+        assert_eq!(v.support(), Support::Good);
+        assert_eq!(of("X=1", "0/1:5,4:9:18").support(), Support::Weak);
     }
 }

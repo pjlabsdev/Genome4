@@ -70,8 +70,6 @@ pub struct Palette {
     pub bases: [Rgb; 5],
     /// Balkenteile in Diagrammen: eigener Wert, Vergleich, Rest.
     pub series: [Rgb; 3],
-    /// Farbstreifen der Spalten, wie die Hauptäste in Mindfrei. Nur Schmuck, ohne Bedeutung.
-    pub branches: [Rgb; 6],
 }
 
 pub const LIGHT: Palette = Palette {
@@ -100,14 +98,6 @@ pub const LIGHT: Palette = Palette {
         hex(0x6E6C63),
     ],
     series: [hex(0x00838A), hex(0x8C8C8C), hex(0xCFCFCF)],
-    branches: [
-        hex(0xC8453C),
-        hex(0x2F6DB5),
-        hex(0x2E8F6A),
-        hex(0x8B5CC4),
-        hex(0xD08A1E),
-        hex(0x00838A),
-    ],
 };
 
 pub const DARK: Palette = Palette {
@@ -136,20 +126,12 @@ pub const DARK: Palette = Palette {
         hex(0xA8A8A8),
     ],
     series: [hex(0x4FD1C5), hex(0x9A9A9A), hex(0x5C5C5C)],
-    branches: [
-        hex(0xFF7066),
-        hex(0x5B9BF0),
-        hex(0x4FC08D),
-        hex(0xB48AEA),
-        hex(0xF2B765),
-        hex(0x4FD1C5),
-    ],
 };
 
 /// Eckenradius von Karten.
-pub const RADIUS_CARD: u8 = 10;
+pub const RADIUS_CARD: u8 = 8;
 /// Eckenradius von Knöpfen und Feldern.
-pub const RADIUS_CONTROL: u8 = 5;
+pub const RADIUS_CONTROL: u8 = 4;
 /// Höhe eines Knopfs oder Felds.
 pub const CONTROL_HEIGHT: f32 = 28.0;
 
