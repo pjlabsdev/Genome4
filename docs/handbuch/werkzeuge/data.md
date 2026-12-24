@@ -64,7 +64,7 @@ Feste Stände, im Programm eingetragen (`crates/gc-data/src/pins.rs`), jeweils m
 |---|---|---|---|
 | `ref` | GCA_000001405.15, GRCh38 no_alt plus hs38d1 (2580 Contigs) | NCBI, ersatzweise 1000 Genomes Project | frei |
 | `hla` | IPD-IMGT/HLA 3.66.0 | GitHub ANHIG/IMGTHLA, fester Commit | CC BY-ND |
-| `hla` | Häufigkeiten und Wiederholungsmaske | hla-wgs 1.4.0 | MIT |
+| `hla` | Häufigkeiten | hla-wgs, Stand wie in `tools.json` | MIT |
 | `kir` | IPD-KIR 2.15.0 | GitHub ANHIG/IPDKIR, fester Commit | CC BY-ND |
 
 IPD-IMGT/HLA und IPD-KIR werden wegen ihrer Lizenz nie mitgeliefert, sondern beim Nutzer geladen und
