@@ -133,3 +133,87 @@ mod memory_tests {
         }
     }
 }
+
+/// Freier Platz in Bytes auf dem Datenträger, auf dem `path` liegt (für den angemeldeten Nutzer).
+/// `path` muss vorhanden sein. `None`, wenn das Betriebssystem keine Auskunft gibt.
+pub fn free_disk_bytes(path: &std::path::Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // SAFETY: `statvfs` füllt nur die übergebene, vollständig angelegte Struktur; der Pfad
+        // endet mit Null.
+        let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+            return None;
+        }
+        // Die Feldbreiten unterscheiden sich je System.
+        #[allow(clippy::unnecessary_cast)]
+        Some(s.f_bavail as u64 * s.f_frsize as u64)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetDiskFreeSpaceExW(
+                dir: *const u16,
+                available: *mut u64,
+                total: *mut u64,
+                free: *mut u64,
+            ) -> i32;
+        }
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let mut available = 0u64;
+        // SAFETY: der Pfad endet mit Null, `available` ist gültig, die übrigen Zeiger dürfen
+        // laut Schnittstelle Null sein.
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                wide.as_ptr(),
+                &mut available,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(available)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// Hat der Prozessor die Befehle, die die Verschlüsselung in `gc-data` (graviola) voraussetzt?
+pub fn has_crypto_extensions() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::is_x86_feature_detected as has;
+        has!("aes")
+            && has!("pclmulqdq")
+            && has!("bmi1")
+            && has!("bmi2")
+            && has!("adx")
+            && has!("avx")
+            && has!("avx2")
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        use std::arch::is_aarch64_feature_detected as has;
+        has!("neon") && has!("aes") && has!("pmull") && has!("sha2")
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        false
+    }
+}
+
+#[cfg(test)]
+mod disk_tests {
+    #[test]
+    fn free_space_is_known_for_an_existing_folder_only() {
+        let free = super::free_disk_bytes(&std::env::temp_dir()).expect("freier Platz");
+        assert!(free > 0);
+        assert!(super::free_disk_bytes(std::path::Path::new("gibt/es/nicht")).is_none());
+    }
+}

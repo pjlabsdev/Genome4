@@ -4,7 +4,7 @@ Stand: gebaut.
 
 ## Voraussetzung
 
-Rust in der aktuellen stabilen Version (mindestens 1.88). Sonst nichts: keine Systembibliotheken,
+Rust in der aktuellen stabilen Version (mindestens 1.89). Sonst nichts: keine Systembibliotheken,
 kein C-Compiler für eigene Teile. Die CI baut mit der jeweils neuesten stabilen Version auf macOS
 (arm64), Linux (x86-64 und arm64) und Windows (x86-64).
 
@@ -18,6 +18,15 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 Die drei Prüfbefehle laufen in der CI bei jedem Pull Request auf allen vier Systemen.
+
+## Daten einrichten
+
+```bash
+genome data status     # was ist da, was fehlt
+genome data get all    # Referenz, Index und Datenbanken laden und bauen
+```
+
+Einzelheiten: [`genome data`](werkzeuge/data.md).
 
 ## Aufruf
 
