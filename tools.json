@@ -1,0 +1,40 @@
+{
+  "schema": "genome.tools.v1",
+  "tools": [
+    {
+      "id": "hla",
+      "repo": "pjlabsdev/hla-wgs",
+      "bin": "hla-wgs",
+      "version": "1.4.0",
+      "commit": "3b1c097b65e2c6fa214e79148b0b820ec2f36e45"
+    },
+    {
+      "id": "kir",
+      "repo": "pjlabsdev/kir-wgs",
+      "bin": "kir-wgs",
+      "version": "1.0.0",
+      "commit": "27eab17a7b23ef6589d937d280583aa392f81bd1"
+    },
+    {
+      "id": "lpa",
+      "repo": "pjlabsdev/lpa-wgs",
+      "bin": "lpa-wgs",
+      "version": "0.1.0",
+      "commit": "1ee49d6a56f0274b03ad7051719ff53cb598ea94"
+    },
+    {
+      "id": "brca12",
+      "repo": "pjlabsdev/brca12-wgs",
+      "bin": "brca12-wgs",
+      "version": "2.0.0",
+      "commit": "a911c0d35ed1f6fe752400c550cfa169e0b1ce6b"
+    },
+    {
+      "id": "apoe",
+      "repo": "pjlabsdev/apoe-wgs",
+      "bin": "apoe-wgs",
+      "version": "1.0.0",
+      "commit": "2e4f8eeadb1219203a31b9ee5615284b1d68fbb1"
+    }
+  ]
+}
