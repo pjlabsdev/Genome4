@@ -23,14 +23,17 @@ Spricht in den Reads etwas gegen den Genotyp, nennt sie den Grund (`DOUBT`):
 
 | `DOUBT` | Bedeutung |
 |---|---|
-| `SHARE` | Weniger Reads tragen die Variante, als zu einer von zwei Kopien passt. |
+| `SHARE` | Der Anteil der Reads mit der Variante passt nicht zu einer von zwei Kopien. |
 | `FEW` | Zu wenige Reads, um ein zweites Allel auszuschließen. |
 | `LENGTH` | Viele Reads zeigen eine andere Länge als der Genotyp. |
 | `NEAR` | Der Fund liegt direkt neben einer unsicheren Insertion oder Deletion. |
 | `OVERLAP` | Der Austausch einer Base liegt unter einer möglichen Deletion. |
 | `COPIES` | Zwei Allele, wo die Probe eine Kopie hat, oder ein Fund, wo sie keine hat. |
+| `GQ` | Die Reads allein geben eine Genotypqualität unter 20. |
+| `DEPTH` | Die Lesetiefe liegt weit über dem Mittel der Probe. |
+| `MISFIT` | Mindestens ein Viertel der Reads zeigt nahebei weitere Abweichungen, die keine Variante erklärt. |
 
-Einen Grund, den die App noch nicht kennt, nennt sie nicht; unsicher bleibt der Fund trotzdem.
+Einen Grund, den die App noch nicht kennt, zeigt sie im Wortlaut der VCF.
 
 Sagt die VCF dazu nichts, gelten feste Grenzen. Unsicher ist dann ein Genotyp bei
 

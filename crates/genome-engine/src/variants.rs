@@ -18,7 +18,7 @@ use std::time::UNIX_EPOCH;
 
 pub const CACHE: &str = "app.variants.json";
 /// Steigt, wenn sich [`Variant`] oder die Auswahl ändert; ältere Ablagen gelten dann nicht mehr.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 const BLOCK: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -113,7 +113,7 @@ pub struct Variant {
 }
 
 /// Was in den Reads gegen den Genotyp spricht (`DOUBT` von call-wgs).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Doubt {
     Share,
     Few,
@@ -121,25 +121,32 @@ pub enum Doubt {
     Near,
     Overlap,
     Copies,
+    Quality,
+    Depth,
+    Misfit,
+    /// Ein Grund, den diese Fassung noch nicht kennt, im Wortlaut.
+    Other(String),
 }
 
 impl Doubt {
-    /// `None` auch bei Gründen, die diese Fassung noch nicht kennt.
-    fn parse(s: &str) -> Option<Doubt> {
-        Some(match s {
+    fn parse(s: &str) -> Doubt {
+        match s {
             "SHARE" => Doubt::Share,
             "FEW" => Doubt::Few,
             "LENGTH" => Doubt::Length,
             "NEAR" => Doubt::Near,
             "OVERLAP" => Doubt::Overlap,
             "COPIES" => Doubt::Copies,
-            _ => return None,
-        })
+            "GQ" => Doubt::Quality,
+            "DEPTH" => Doubt::Depth,
+            "MISFIT" => Doubt::Misfit,
+            other => Doubt::Other(other.into()),
+        }
     }
 }
 
 /// Was call-wgs über einen Fund sagt (`PV`, `PG`, `UNSURE`, `DOUBT` in INFO).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Caller {
     pub unsure: bool,
     /// Wahrscheinlichkeit, dass es die Variante gibt und dass der Genotyp stimmt.
@@ -175,7 +182,7 @@ impl Variant {
             return Support::Weak;
         }
         // Die Variantensuche kennt ihre Fehler besser als feste Grenzen.
-        if let Some(c) = self.caller {
+        if let Some(c) = &self.caller {
             return if c.unsure {
                 Support::Weak
             } else {
@@ -734,7 +741,7 @@ fn info(text: &str) -> Info<'_> {
         clinvar: [""; 4],
         caller: None,
     };
-    let none = Caller {
+    let none = || Caller {
         unsure: false,
         variant: None,
         genotype: None,
@@ -746,12 +753,12 @@ fn info(text: &str) -> Info<'_> {
             "CSQ" => i.csq = v,
             "dbSNP" => i.rsid = v,
             "gnomAD_AF" => i.frequency = v,
-            "UNSURE" => i.caller.get_or_insert(none).unsure = true,
-            "PV" => i.caller.get_or_insert(none).variant = v.parse().ok(),
-            "PG" => i.caller.get_or_insert(none).genotype = v.parse().ok(),
+            "UNSURE" => i.caller.get_or_insert_with(none).unsure = true,
+            "PV" => i.caller.get_or_insert_with(none).variant = v.parse().ok(),
+            "PG" => i.caller.get_or_insert_with(none).genotype = v.parse().ok(),
             "DOUBT" => {
-                let c = i.caller.get_or_insert(none);
-                (c.unsure, c.doubt) = (true, Doubt::parse(v));
+                let c = i.caller.get_or_insert_with(none);
+                (c.unsure, c.doubt) = (true, Some(Doubt::parse(v)));
             }
             "ClinVar_ID" => i.clinvar[0] = v,
             "ClinVar_CLNSIG" => i.clinvar[1] = v,
@@ -856,7 +863,7 @@ fn parse_line(line: &[u8], columns: &Columns, tally: &mut Tally, out: &mut Vec<V
             depth,
             alt_depth: counts.and_then(|x| x.split(',').nth(allele + 1)?.parse().ok()),
             reads: all.or(depth),
-            caller: i.caller,
+            caller: i.caller.clone(),
             quality: value("GQ", &mut format.split(':')).and_then(|x| x.parse().ok()),
             ..Variant::default()
         };
@@ -1202,7 +1209,8 @@ mod tests {
         for (name, doubt) in [
             ("OVERLAP", Some(Doubt::Overlap)),
             ("COPIES", Some(Doubt::Copies)),
-            ("SPAETER", None),
+            ("GQ", Some(Doubt::Quality)),
+            ("SPAETER", Some(Doubt::Other("SPAETER".into()))),
         ] {
             let mark = format!("PV=0.9990;PG=0.9990;UNSURE;DOUBT={name}");
             let v = of(&mark, "0/1:14,16:30:99");
