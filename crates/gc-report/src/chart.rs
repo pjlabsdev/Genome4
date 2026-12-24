@@ -44,6 +44,11 @@ pub fn svg(chart: &Value, x_label: &str, y_label: &str) -> Option<String> {
         return None;
     }
     match chart["type"].as_str()? {
+        // Namen an der senkrechten Achse: liegende Balken, sonst stehende.
+        "bar" if ys.iter().all(Value::is_string) => {
+            let parts: Vec<Value> = xs.iter().map(|x| Value::from(vec![x.clone()])).collect();
+            stacked(&parts, ys, x_label)
+        }
         "bar" => bars(xs, ys, x_label, y_label),
         "stacked_bar" => stacked(xs, ys, x_label),
         "interval" => interval(xs, x_label),
@@ -204,7 +209,9 @@ fn stacked(xs: &[Value], ys: &[Value], x_label: &str) -> Option<String> {
         .map(|r| r.iter().sum::<f64>())
         .fold(0.0, f64::max)
         .max(1.0);
-    let (left, row) = (180.0, 34.0);
+    let longest = ys.iter().map(|y| label(y).chars().count()).max();
+    let left = (longest.unwrap_or(0) as f64 * 7.4 + 16.0).clamp(180.0, 380.0);
+    let row = 34.0;
     let total = row * rows.len() as f64 + 26.0;
     let scale = (W - left - 60.0) / top;
     let mut o = format!(
@@ -298,6 +305,8 @@ mod tests {
         let c = |t: &str, x: Value, y: Value| json!({"type": t, "x": {"values": x}, "y": {"values": y}});
         assert!(svg(&c("bar", json!(["a", "b"]), json!([1, 2])), "x", "y").is_some());
         assert!(svg(&c("bar", json!(["a", "b"]), json!([1])), "x", "y").is_none());
+        let lying = svg(&c("bar", json!([3, 4]), json!(["a", "b"])), "x", "y").unwrap();
+        assert!(lying.contains(">a</text>") && lying.contains(">4</text>"));
         assert!(svg(&c("interval", json!([1, 2, 3]), json!([0])), "x", "y").is_some());
         assert!(svg(&c("interval", json!([1, null, 3]), json!([0])), "x", "y").is_none());
         assert!(svg(&c("stacked_bar", json!([[1, 2]]), json!(["s"])), "x", "y").is_some());

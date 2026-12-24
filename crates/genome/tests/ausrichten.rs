@@ -116,7 +116,10 @@ fn records(sam_text: &[u8]) -> Vec<String> {
 
 /// Liest eine BAM und gibt ihre Sätze als SAM-Zeilen zurück.
 fn bam_records(path: &Path) -> Vec<String> {
-    let (mut reader, header) = gc_io::bam::open(path, 1).unwrap();
+    let mut reader = noodles::bam::io::reader::Builder
+        .build_from_path(path)
+        .unwrap();
+    let header = reader.read_header().unwrap();
     let mut writer = sam::io::Writer::new(Vec::new());
     for record in reader.record_bufs(&header) {
         writer

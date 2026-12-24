@@ -174,6 +174,9 @@ fn table(p: &Part, t: &Value, l: &Lang) -> String {
                     "<td{}><span class=\"nw\">{text}</span></td>",
                     class(i)
                 ));
+            } else if text.split(' ').any(|w| w.chars().count() > 30) {
+                // Lange Bezeichnungen (HGVS mit eingefügter Folge) dürfen mitten im Wort umbrechen.
+                o.push_str(&format!("<td class=\"lg\">{text}</td>"));
             } else {
                 o.push_str(&format!("<td{}>{text}</td>", class(i)));
             }
@@ -200,7 +203,16 @@ fn result(p: &Part, x: &Value, l: &Lang) -> String {
             format!("<h3>{title}</h3>{}", table(p, x, l))
         }
         "chart" => {
-            let c = &x["chart"];
+            // Beschriftungen dürfen Verweise auf Texte sein.
+            let mut c = x["chart"].clone();
+            for axis in ["x", "y"] {
+                for v in c[axis]["values"].as_array_mut().into_iter().flatten() {
+                    if v["key"].is_string() {
+                        *v = Value::from(resolve(m, v));
+                    }
+                }
+            }
+            let c = &c;
             let name = |v: &Value| resolve(m, &v["label"]);
             match chart::svg(c, &name(&c["x"]), &name(&c["y"])) {
                 Some(svg) => {

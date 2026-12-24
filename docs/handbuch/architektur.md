@@ -6,7 +6,7 @@ Stand: gebaut (Grundgerüst), Erweiterung nach Plan Abschnitt 4 und 12.
 
 | Crate | Aufgabe | hängt ab von |
 |---|---|---|
-| `gc-io` | FASTQ, FASTA, BAM, BGZF lesen und schreiben | noodles, flate2 (zlib-rs) |
+| `gc-io` | FASTQ, FASTA, BAM, BGZF lesen und schreiben, CRAM lesen | gc-io (pjlabsdev/gc-io), noodles, flate2 (zlib-rs) |
 | `gc-index` | Referenz als 2-Bit-Folge, Suffix-Array, FM-Index | `gc-log`, flate2 (nur CRC-32) |
 | `gc-bam` | BAM-Datensätze nach Ort sortieren, Duplikate markieren, Index `.bai` bauen, nach Flags zählen, Kopf anpassen | flate2 |
 | `gc-align` | Seeds sammeln und orten, Ketten; später Alignment | `gc-index` |
