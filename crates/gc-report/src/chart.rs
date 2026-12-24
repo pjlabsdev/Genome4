@@ -1,5 +1,5 @@
 //! Diagramme aus Daten eines Berichtsteils als SVG. Arten: `bar`, `stacked_bar`, `interval`,
-//! `line`.
+//! `line`, `scatter`.
 
 use serde_json::Value;
 
@@ -53,6 +53,7 @@ pub fn svg(chart: &Value, x_label: &str, y_label: &str) -> Option<String> {
         "stacked_bar" => stacked(xs, ys, x_label),
         "interval" => interval(xs, x_label),
         "line" => line(xs, ys, x_label, y_label),
+        "scatter" => along_genome(xs, ys, x_label, y_label),
         _ => None,
     }
 }
@@ -192,6 +193,114 @@ fn line(xs: &[Value], ys: &[Value], x_label: &str, y_label: &str) -> Option<Stri
     Some(o)
 }
 
+/// Höchster Wert der senkrechten Achse; einzelne Ausreißer darüber stehen am oberen Rand.
+/// Sonst drückt ein Abschnitt mit 60 Kopien alle anderen auf die Nulllinie.
+const GENOME_TOP: f64 = 6.0;
+
+/// Punkte entlang des Genoms: `xs` = `chr6:12` (Contig und Stelle, die Einheit ist gleich für
+/// alle), `ys` = Zahl oder nichts. Die Contigs stehen nebeneinander, abwechselnd getönt.
+fn along_genome(xs: &[Value], ys: &[Value], x_label: &str, y_label: &str) -> Option<String> {
+    if xs.len() != ys.len() {
+        return None;
+    }
+    struct Contig<'a> {
+        name: &'a str,
+        points: Vec<(f64, f64)>,
+        length: f64,
+    }
+    let mut contigs: Vec<Contig> = Vec::new();
+    for (x, y) in xs.iter().zip(ys) {
+        let (name, at) = x.as_str()?.rsplit_once(':')?;
+        let at: f64 = at
+            .parse()
+            .ok()
+            .filter(|a: &f64| a.is_finite() && *a >= 0.0)?;
+        if contigs.last().is_none_or(|c| c.name != name) {
+            contigs.push(Contig {
+                name,
+                points: Vec::new(),
+                length: 0.0,
+            });
+        }
+        let c = contigs.last_mut()?;
+        c.length = c.length.max(at + 1.0);
+        if let Some(y) = y.as_f64() {
+            c.points.push((at, y));
+        }
+    }
+    let highest = contigs
+        .iter()
+        .flat_map(|c| c.points.iter().map(|p| p.1))
+        .fold(0.0, f64::max);
+    let top = highest.ceil().clamp(4.0, GENOME_TOP);
+    let (left, y0, h) = (56.0, 24.0, 180.0);
+    let total = y0 + h + 46.0;
+    let scale = (W - left - 10.0) / contigs.iter().map(|c| c.length).sum::<f64>();
+    let mut o = format!(
+        "<svg viewBox=\"0 0 {W} {total}\" role=\"img\"><title>{} / {}</title>\
+         <text class=\"axt\" x=\"0\" y=\"12\">{}</text>",
+        esc(y_label),
+        esc(x_label),
+        esc(y_label)
+    );
+    let mut start = left;
+    let mut free = 0.0;
+    for (i, c) in contigs.iter().enumerate() {
+        let w = c.length * scale;
+        if i % 2 == 1 {
+            o.push_str(&format!(
+                "<rect class=\"band\" x=\"{start:.1}\" y=\"{y0}\" width=\"{w:.1}\" height=\"{h}\"/>"
+            ));
+        }
+        let name = c.name.strip_prefix("chr").unwrap_or(c.name);
+        let (mid, half) = (start + w / 2.0, name.chars().count() as f64 * 3.6 + 2.0);
+        // Schmale Contigs am Ende: lieber ein Name weniger als zwei übereinander.
+        if mid - half >= free {
+            free = mid + half;
+            o.push_str(&format!(
+                "<text class=\"ax\" x=\"{mid:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text>",
+                y0 + h + 16.0,
+                esc(name)
+            ));
+        }
+        start += w;
+    }
+    for t in 0..=top as u32 {
+        let y = y0 + h - h * f64::from(t) / top;
+        o.push_str(&format!(
+            "<line class=\"grid\" x1=\"{left}\" x2=\"{W}\" y1=\"{y:.1}\" y2=\"{y:.1}\"/>\
+             <text class=\"ax\" x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\">{t}{}</text>",
+            left - 8.0,
+            y + 4.0,
+            if f64::from(t) == top && highest > top {
+                "+"
+            } else {
+                ""
+            }
+        ));
+    }
+    // Ein Pfad aus Strichen der Länge 0 mit runden Enden statt tausender Kreise.
+    let mut path = String::new();
+    let mut start = left;
+    for c in &contigs {
+        for (x, y) in &c.points {
+            path.push_str(&format!(
+                "M{:.1} {:.1}h0",
+                start + (x + 0.5) * scale,
+                y0 + h - h * y.clamp(0.0, top) / top
+            ));
+        }
+        start += c.length * scale;
+    }
+    o.push_str(&format!(
+        "<path class=\"dots\" d=\"{path}\"/>\
+         <text class=\"axt\" x=\"{W}\" y=\"{:.1}\" text-anchor=\"end\">{}</text></svg>",
+        total - 4.0,
+        esc(x_label)
+    ));
+    Some(o)
+}
+
 /// Eine liegende Zeile je Eintrag in `ys`, die Teile stehen in `xs`.
 fn stacked(xs: &[Value], ys: &[Value], x_label: &str) -> Option<String> {
     if xs.len() != ys.len() {
@@ -320,6 +429,19 @@ mod tests {
         );
         assert!(svg(&c("line", json!([1, 101]), json!([5])), "x", "y").is_none());
         assert!(svg(&c("line", json!([101, 1]), json!([5, 6])), "x", "y").is_none());
+        let genome = svg(
+            &c(
+                "scatter",
+                json!(["chr1:0", "chr1:2", "chr2:0"]),
+                json!([2.0, null, 61.5]),
+            ),
+            "x",
+            "y",
+        )
+        .unwrap();
+        assert_eq!(genome.matches("h0").count(), 2);
+        assert!(genome.contains(">1</text>") && genome.contains(">6+</text>"));
+        assert!(svg(&c("scatter", json!(["1"]), json!([1])), "x", "y").is_none());
         assert!(svg(&c("kreis", json!([1]), json!([1])), "x", "y").is_none());
     }
 }

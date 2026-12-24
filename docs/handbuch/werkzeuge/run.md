@@ -48,6 +48,8 @@ Ordner des Systems für die Daten: macOS `~/Library/Application Support/Genome4`
 | `qc` | `qc-wgs` | BAM oder CRAM |
 | `call` | `call-wgs` | BAM, Referenz, GRCh38 |
 | `anno` | `anno-wgs` | Varianten aus `call`, Datenpaket |
+| `cnv` | `call-wgs` | BAM, Referenz, GRCh38 |
+| `sv` | `call-wgs` | BAM, Referenz, GRCh38 |
 | `report` | Crate `gc-report` | alles davor |
 
 Die Werkzeuge sind eigene Programme mit fester Fassung und festem Commit
@@ -95,7 +97,7 @@ validiert; `genome run` ändert sie nicht.
 
 ## Grenzen
 - Die Schritte laufen nacheinander, jeder mit allen Kernen.
-- `call`, `anno` und `loci` laufen nur auf GRCh38.
+- `call`, `anno`, `cnv`, `sv` und `loci` laufen nur auf GRCh38.
 - CRAM braucht einen vorhandenen Index.
 
 ## Fehler und was zu tun ist

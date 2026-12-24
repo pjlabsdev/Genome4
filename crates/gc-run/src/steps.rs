@@ -129,6 +129,24 @@ pub const ALL: &[Spec] = &[
         data: &[Part::Ref, Part::Anno],
         grch38_only: true,
     },
+    Spec {
+        id: "cnv",
+        name: ("Copy numbers", "Kopienzahlen"),
+        bin: "call-wgs",
+        needs: &[],
+        reads_alignment: true,
+        data: &[Part::Ref],
+        grch38_only: true,
+    },
+    Spec {
+        id: "sv",
+        name: ("Structural variants", "Strukturvarianten"),
+        bin: "call-wgs",
+        needs: &[],
+        reads_alignment: true,
+        data: &[Part::Ref],
+        grch38_only: true,
+    },
 ];
 
 pub fn spec(id: &str) -> Option<&'static Spec> {
@@ -267,8 +285,8 @@ pub fn arguments(id: &str, c: &Context<'_>) -> Vec<OsString> {
             push(&"--out");
             push(&prefix);
         }
-        "call" => {
-            push(&"call");
+        "call" | "cnv" | "sv" => {
+            push(&id);
             push(&"--bam");
             push(&c.alignment);
             push(&"--ref");
@@ -277,6 +295,10 @@ pub fn arguments(id: &str, c: &Context<'_>) -> Vec<OsString> {
             push(&with(&prefix, ".vcf.gz"));
             push(&"--threads");
             push(&threads);
+            if id != "call" {
+                push(&"--sample");
+                push(&c.sample);
+            }
         }
         "anno" => {
             push(&"annotate");
@@ -317,7 +339,7 @@ pub fn required(id: &str) -> Option<&'static str> {
     match id {
         "fq2bam" => Some(".bam"),
         "index" => None,
-        "call" | "anno" => Some(".vcf.gz"),
+        "call" | "anno" | "cnv" | "sv" => Some(".vcf.gz"),
         // Nach fq2bam ist dessen `.bamqc.json` das Ergebnis; qc-wgs schreibt nur den Bericht dazu.
         "qc" => Some(".report.json"),
         _ => Some(".json"),
