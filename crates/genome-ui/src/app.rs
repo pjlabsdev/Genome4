@@ -67,6 +67,8 @@ pub struct App {
     pub(crate) work: Work,
     pub(crate) command: Option<Command>,
     notice: Option<(Tone, String)>,
+    /// Vergrößerung im vorigen Bild.
+    zoom: f32,
 }
 
 impl App {
@@ -92,7 +94,9 @@ impl App {
             data: Default::default(),
             command: None,
             notice: None,
+            zoom: ctx.zoom_factor(),
         };
+        app.scale(ctx);
         app.find_tools();
         app
     }
@@ -118,9 +122,29 @@ impl App {
         }
     }
 
+    fn scale(&self, ctx: &Context) {
+        let size = self.library.settings.size.unwrap_or(100).clamp(50, 300);
+        ctx.set_zoom_factor(f32::from(size) / 100.0);
+    }
+
+    /// Cmd mit Plus, Minus und 0 ändert egui selbst; hier wird daraus die Einstellung.
+    fn keep_scale(&mut self, ctx: &Context) {
+        let zoom = ctx.zoom_factor();
+        if zoom == self.zoom {
+            return;
+        }
+        self.zoom = zoom;
+        let size = Some((zoom * 100.0).round() as u16).filter(|s| *s != 100);
+        if size != self.library.settings.size {
+            self.library.settings.size = size;
+            self.settings_changed(ctx);
+        }
+    }
+
     /// Einstellungen sichern und überall anwenden.
     pub(crate) fn settings_changed(&mut self, ctx: &Context) {
         theme::choose(ctx, self.library.settings.theme);
+        self.scale(ctx);
         if let Err(e) = self.library.save() {
             self.error(e.to_string());
         }
@@ -379,6 +403,11 @@ impl App {
                     });
                 }
             }
+            use egui::gui_zoom::kb_shortcuts::{ZOOM_IN, ZOOM_OUT, ZOOM_RESET};
+            let keys = [ZOOM_IN, ZOOM_OUT, ZOOM_RESET].map(|k| actions::keys_text(ctx, &k));
+            w::row(ui, &tr.t("text-size"), |ui| {
+                ui.label(keys.join("   "));
+            });
             ui.add_space(8.0);
             w::small(ui, &tr.t("map-hint"));
             w::primary(ui, true, &tr.t("window-close")).clicked()
@@ -471,6 +500,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.receive(&ctx);
+        self.keep_scale(&ctx);
         self.drops(ui);
         self.shortcuts(&ctx);
         command::show(self, &ctx);

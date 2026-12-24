@@ -177,6 +177,7 @@ ruo = Nur für Forschungszwecke. Kein Medizinprodukt und kein Ersatz für ärztl
 language = Sprache
 as-system = Wie im System
 appearance = Darstellung
+text-size = Schriftgröße
 brightness = Helligkeit
 folders = Ordner und Programm
 about = Über Genome 4

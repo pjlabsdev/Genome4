@@ -177,6 +177,7 @@ ruo = For research use only. Not a medical device and no substitute for medical 
 language = Language
 as-system = Same as system
 appearance = Appearance
+text-size = Text size
 brightness = Brightness
 folders = Folders and program
 about = About Genome 4

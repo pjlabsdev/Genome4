@@ -1172,6 +1172,118 @@ fn pictures_of_a_real_sample() {
     }
 }
 
+/// Cmd und Plus vergrößert die Schrift und nicht zugleich die Karte; die Größe bleibt gespeichert.
+#[test]
+fn the_text_size_is_kept() {
+    use eframe::egui::{Key, Modifiers};
+    let home = Home::new("schrift");
+    finished(&home);
+    let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
+    wait(&mut h, "ε2/ε3");
+    h.state_mut().search_map("chr19:44908650-44908860");
+    h.run_steps(3);
+    let map = |h: &Harness<'_, App>| {
+        let n = h.get_by_label_contains("Map of chr19");
+        n.accesskit_node().label().unwrap()
+    };
+    h.get_by_label_contains("Map of chr19").click();
+    h.run_steps(3);
+    let before = map(&h);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Plus);
+    h.run_steps(4);
+    assert_eq!(map(&h), before);
+    assert_eq!(h.ctx.zoom_factor(), 1.1);
+    h.key_press(Key::Plus);
+    h.run_steps(4);
+    assert_ne!(map(&h), before);
+    let kept = Library::open(home.0.clone()).unwrap().settings;
+    assert_eq!(kept.size, Some(110));
+    let mut again = open(&home, kept, Lang::En, [1360.0, 860.0]);
+    again.run_steps(3);
+    assert_eq!(again.ctx.zoom_factor(), 1.1);
+    again.key_press_modifiers(Modifiers::COMMAND, Key::Num0);
+    again.run_steps(3);
+    assert_eq!(Library::open(home.0.clone()).unwrap().settings.size, None);
+    for size in [150, 200] {
+        let set = Settings {
+            size: Some(size),
+            ..some_program(&home)
+        };
+        // Dem Fenster von 1360 mal 860 bleibt so viel weniger Platz.
+        let fits = |n: f32| n * 100.0 / f32::from(size);
+        let mut h = open(&home, set, Lang::De, [fits(1360.0), fits(860.0)]);
+        wait(&mut h, "ε2/ε3");
+        picture(&mut h, &format!("schrift-{size}"));
+    }
+}
+
+/// Misst Start, Ansichten, Suche und Zoom an einer echten Probe (`GENOME_APP_PROBE`), ohne die Zeit
+/// der Grafikkarte. Ziele: Start unter 1 s, Suche unter 100 ms, Bild unter 16 ms.
+#[test]
+#[ignore = "braucht den Ordner eines fertigen Laufs und einen ruhigen Rechner"]
+fn how_fast_is_the_window() {
+    use eframe::egui::{Key, Modifiers};
+    fn frames(h: &mut Harness<'_, App>, name: &str, n: usize, limit: u128) {
+        let mut times: Vec<Duration> = (0..n)
+            .map(|_| {
+                let start = Instant::now();
+                h.step();
+                let out = h.output();
+                let shapes = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
+                assert!(!shapes.is_empty());
+                start.elapsed()
+            })
+            .collect();
+        times.sort();
+        let (mid, last) = (times[n / 2], times[n - 1]);
+        println!("{name}: Mitte {mid:.1?}, längstes {last:.1?}");
+        assert!(last.as_millis() < limit, "{name}");
+    }
+    let dir = PathBuf::from(std::env::var_os("GENOME_APP_PROBE").expect("GENOME_APP_PROBE"));
+    let home = Home::new("tempo");
+    let start = Instant::now();
+    let mut h = open(&home, some_program(&home), Lang::De, [1920.0, 1080.0]);
+    h.state_mut().open_folder(dir);
+    frames(&mut h, "Erste Bilder nach dem Öffnen", 3, 1000);
+    wait(&mut h, ": Ganzes Ergebnis");
+    println!("Befunde stehen nach {:.1?}", start.elapsed());
+    let start = Instant::now();
+    press(&mut h, "Ansicht: Varianten");
+    wait(&mut h, "Insgesamt");
+    println!("Varianten stehen nach {:.1?}", start.elapsed());
+    for view in ["Analyse", "Protokoll", "Befunde", "Karte", "Varianten"] {
+        press(&mut h, &format!("Ansicht: {view}"));
+        frames(&mut h, view, 60, 100);
+    }
+    press(&mut h, "Alle mit Wirkung oder in ClinVar");
+    frames(&mut h, "Auswahl aller Varianten", 5, 100);
+    h.get_by_label("Gen, rsID oder Stelle").click();
+    for letter in ["B", "R", "C", "A"] {
+        h.get_by_label("Gen, rsID oder Stelle").type_text(letter);
+        frames(&mut h, "Buchstabe im Feld der Varianten", 3, 100);
+    }
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    h.run_steps(3);
+    let field = "Gen, Stelle, Befund, Probe oder Handlung";
+    for letter in ["B", "R", "C", "A"] {
+        h.get_by_label(field).type_text(letter);
+        frames(&mut h, "Buchstabe in der Suche", 3, 100);
+    }
+    h.key_press(Key::Escape);
+    press(&mut h, "Ansicht: Karte");
+    h.run_steps(3);
+    h.state_mut().search_map("BRCA2");
+    h.run_steps(3);
+    h.get_by_label_contains("Karte von").click();
+    h.run_steps(3);
+    for key in [Key::Plus, Key::Minus] {
+        for _ in 0..12 {
+            h.key_press(key);
+            frames(&mut h, "Zoom", 10, 100);
+        }
+    }
+}
+
 /// Jeder Schlüssel in `t("…")`, `f("…")`, `n("…")` steht in den Texten; jeder Text wird benutzt.
 #[test]
 fn every_text_exists_and_is_used() {
