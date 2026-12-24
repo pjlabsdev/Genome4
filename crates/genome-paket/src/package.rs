@@ -137,6 +137,14 @@ pub fn make(options: &Options) -> Result<PathBuf> {
     if let Some(app) = &l.bundle {
         let plist = include_str!("../vorlagen/Info.plist").replace("{VERSION}", &genome.version);
         fs::write(app.join("Contents").join("Info.plist"), plist)?;
+        let symbol = options.root.join("crates").join("genome-ui").join("symbol");
+        fs::write(
+            app.join("Contents").join("Resources").join("Genome.icns"),
+            icns(&[
+                (b"ic08", fs::read(symbol.join("genome-256.png"))?),
+                (b"ic10", fs::read(symbol.join("genome-1024.png"))?),
+            ]),
+        )?;
         // Zuletzt die Hülle: ihre Signatur schließt Programme, Liste und Info.plist ein.
         sign(app, &identity)?;
         notarize(app, &work)?;
@@ -151,6 +159,21 @@ pub fn make(options: &Options) -> Result<PathBuf> {
     archive::pack(&root, &archive)?;
     fs::remove_dir_all(&work).ok();
     Ok(archive)
+}
+
+/// Symboldatei für macOS: Kopf und je Größe Kennung, Länge (mit Kopf) und das PNG selbst.
+/// `ic08` steht für 256, `ic10` für 1024 Punkte Kantenlänge.
+fn icns(images: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for (kind, png) in images {
+        body.extend_from_slice(*kind);
+        body.extend_from_slice(&(png.len() as u32 + 8).to_be_bytes());
+        body.extend_from_slice(png);
+    }
+    let mut out = b"icns".to_vec();
+    out.extend_from_slice(&(body.len() as u32 + 8).to_be_bytes());
+    out.extend(body);
+    out
 }
 
 /// Ohne Kennung ad hoc: Apple-Prozessoren starten nichts Unsigniertes. Mit einer Developer ID
@@ -234,4 +257,15 @@ pub fn readme(lang: &str, version: &str, app: bool, gui: bool) -> String {
         }
     }
     out.replace("{VERSION}", version)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn icns_laengen_zaehlen_den_kopf_mit() {
+        let f = super::icns(&[(b"ic08", vec![1; 5]), (b"ic10", vec![2; 7])]);
+        assert_eq!(f.len(), 8 + 13 + 15);
+        assert_eq!(f[4..8], 36u32.to_be_bytes());
+        assert_eq!(f[8..16], *b"ic08\0\0\0\x0d");
+    }
 }
