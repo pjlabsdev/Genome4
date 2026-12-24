@@ -55,6 +55,12 @@ fn finished(home: &Home) -> PathBuf {
         .unwrap();
     }
     write(&d, "HG002.genome.html", "<!doctype html>");
+    write(
+        &d,
+        "apoe/HG002.json",
+        r#"{"sites":[{"id":"rs429358","pos_grch38":44908684,"genotype":"T/T","pl":[0,123,1701],"gq":99,
+        "depth":48,"ref_count":48,"alt_count":0,"mean_qual":36.7}]}"#,
+    );
     let step = |id: &str, en: &str, de: &str, tool: &str, min: u32| {
         format!(
             r#"{{"id":"{id}","name":{{"en":"{en}","de":"{de}"}},"tool":"{tool}","version":"1.0.0",
@@ -233,6 +239,23 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         );
         h.run_steps(3);
         h.get_by_label_contains(say("Map of chr6:29,9", "Karte von chr6:29,9"));
+        press(&mut h, say("View: Findings", "Ansicht: Befunde"));
+        h.run_steps(3);
+        // Messwerte, Herkunft und Validierung; von dort zu den Reads der Stelle.
+        h.get_by_label_contains("rs429358").click();
+        h.run_steps(3);
+        h.get_by_label("0, 123, 1701");
+        h.get_by_label(say("Origin", "Herkunft"));
+        picture(&mut h, &format!("beweis-{code}"));
+        press(
+            &mut h,
+            say(
+                "Show the reads at chr19:44,908,684",
+                "Reads bei chr19:44,908,684 zeigen",
+            ),
+        );
+        h.run_steps(3);
+        h.get_by_label_contains(say("Map of chr19:44,908,6", "Karte von chr19:44,908,6"));
         press(&mut h, say("View: Findings", "Ansicht: Befunde"));
         h.run_steps(3);
         press(
@@ -1067,6 +1090,13 @@ fn pictures_of_a_real_sample() {
             picture(&mut h, &format!("probe-{name}-{code}"));
             press(&mut h, if en { "All findings" } else { "Alle Befunde" });
             h.run_steps(3);
+        }
+        // Rechts daneben, worauf ein Befund beruht.
+        for (finding, name) in [("HLA-A:", "hla"), ("BRCA1:", "brca"), ("KIV-2", "lpa")] {
+            let first = h.query_all_by_label_contains(finding).next();
+            first.expect(finding).click();
+            h.run_steps(3);
+            picture(&mut h, &format!("probe-beweis-{name}-{code}"));
         }
         for (view, name) in [
             ("View: Analysis", "analyse"),

@@ -241,7 +241,16 @@ impl Engine<'_> {
         self.save();
     }
 
-    fn fail(&mut self, i: usize, error: RunError) {
+    fn fail(&mut self, i: usize, mut error: RunError) {
+        let mut reason = error.message.clone();
+        // Wer nur den Fehlschlag sieht, soll das vorige Ergebnis nicht für verloren halten.
+        if let Some(folder) = self.history.folder_of(&self.run.steps[i].id) {
+            let folder = relative(&self.dir, &folder);
+            for t in [&mut error.action, &mut reason] {
+                t.en += &format!(". The previous result is kept in {folder}");
+                t.de += &format!(". Das vorige Ergebnis liegt in {folder}");
+            }
+        }
         let s = &mut self.run.steps[i];
         gc_log::failure(gc_log::Failure {
             code: "SCHRITT.FEHLGESCHLAGEN",
@@ -252,7 +261,7 @@ impl Engine<'_> {
         });
         s.state = State::Failed;
         s.progress = None;
-        s.reason = Some(error.message.clone());
+        s.reason = Some(reason);
         s.error = Some(error);
         s.finished = Some(gc_log::now_rfc3339());
         self.save();

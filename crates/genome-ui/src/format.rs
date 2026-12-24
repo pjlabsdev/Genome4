@@ -66,6 +66,18 @@ impl Tr {
     }
 }
 
+/// `2026-12-24T11:24:56Z` als `24.12.2026, 11:24 UTC`.
+pub fn moment(tr: Tr, time: &str) -> String {
+    let part = |from, to| time.get(from..to).unwrap_or("?");
+    let args = [
+        ("year", part(0, 4)),
+        ("month", part(5, 7)),
+        ("day", part(8, 10)),
+        ("time", part(11, 16)),
+    ];
+    tr.f("moment", &args)
+}
+
 /// Pfad für die Anzeige, lange in der Mitte gekürzt: Anfang und Dateiname bleiben lesbar.
 pub fn short_path(path: &Path, max: usize) -> String {
     let s = path.display().to_string();

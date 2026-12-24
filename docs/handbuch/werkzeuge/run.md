@@ -90,7 +90,7 @@ Bevor ein Schritt neu rechnet, zieht sein voriger Bericht nach `history/<Beginn 
 Ordner ist aufgebaut wie der des Laufs; sein `run.json` nennt nur die ersetzten Schritte. Ein
 abgebrochener und der fortgesetzte Lauf teilen sich einen Ordner, damit darin das letzte vollständige
 Ergebnis steht. Bei `anno` bleibt auch die VCF, aber nur die jüngste. BAM, andere VCF und HTML werden
-nicht aufgehoben. Der Ordner darf gelöscht werden; dann fehlt der App der Vergleich mit früher.
+nicht aufgehoben. Scheitert der neue Versuch, nennt der Fehler den Ort des vorigen Ergebnisses. Der Ordner darf gelöscht werden; dann fehlt der App der Vergleich mit früher.
 
 Abbrechen: Strg-C, `SIGTERM` oder eine Datei `run.cancel` im Ordner des Laufs. Das laufende Werkzeug
 wird beendet, fertige Schritte bleiben. Solange gerechnet wird, geht der Rechner nicht in den

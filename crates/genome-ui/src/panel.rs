@@ -3,7 +3,7 @@
 
 use crate::actions::Cmd;
 use crate::app::{App, status_text};
-use crate::format::Tr;
+use crate::format::{Tr, moment};
 use crate::icons::{self, Icon};
 use crate::map;
 use crate::report::certainty_name;
@@ -15,10 +15,13 @@ use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, ScrollArea,
     Sense, Stroke, StrokeKind, Ui, accesskit::Role, vec2,
 };
+use genome_engine::evidence::{self, Evidence, Measured};
 use genome_engine::genes::{Genome, Region, thousands};
 use genome_engine::library::Sample;
+use genome_engine::report::{Finding, Part};
 use genome_engine::run::State;
 use genome_engine::variants::Variant;
+use std::sync::Arc;
 
 pub(crate) const WIDTH: f32 = 274.0;
 
@@ -26,6 +29,7 @@ enum Click {
     Run(Cmd),
     Map(Region),
     Tool(String),
+    Open(String),
 }
 
 pub(crate) fn show(app: &mut App, root: &mut Ui) {
@@ -124,6 +128,7 @@ pub(crate) fn show(app: &mut App, root: &mut Ui) {
                 o.show_tool(Some(t));
             }
         }
+        Some(Click::Open(url)) => app.open_external(url),
         None => {}
     }
 }
@@ -363,6 +368,8 @@ fn finding(ui: &mut Ui, tr: Tr, s: &Sample, o: &Opened, click: &mut Option<Click
         &name,
         &format!("{} {}", part.tool, part.version),
     );
+    let finished = step.and_then(|x| x.finished.as_deref());
+    let evidence = evidence_of(ui, part, f, finished);
     section(ui, &tr.t("cmd-finding"), |ui| {
         ui.add(egui::Label::new(part.text(&f.text, tr.0)).wrap());
         ui.add_space(4.0);
@@ -376,11 +383,25 @@ fn finding(ui: &mut Ui, tr: Tr, s: &Sample, o: &Opened, click: &mut Option<Click
         for a in &f.alternatives {
             w::small(ui, &part.text(a, tr.0));
         }
-        if let Some((file, path)) = &f.source {
-            w::small(ui, &tr.f("source", &[("file", file), ("path", path)]));
-        }
         ui.add_space(4.0);
-        if let Some(g) = map::gene_of(&part.tool, f)
+        let gene = map::gene_of(&part.tool, f);
+        // Nennt das Werkzeug die Stelle, führt der Weg gleich zu ihren Reads.
+        let site = evidence.as_ref().as_ref().and_then(|e| e.pos_grch38);
+        if let (Some(g), Some(pos)) = (gene, site) {
+            let place = format!(
+                "{}:{}",
+                Genome::grch38().contigs[g.contig].name,
+                thousands(u64::from(pos))
+            );
+            if w::secondary(ui, &tr.f("evidence-reads", &[("place", &place)])).clicked() {
+                *click = Some(Click::Map(Region {
+                    contig: g.contig,
+                    start: pos.saturating_sub(NEAR).max(1),
+                    end: pos + NEAR,
+                }));
+            }
+        }
+        if let Some(g) = gene
             && w::secondary(ui, &tr.f("on-map", &[("gene", &g.name)])).clicked()
         {
             *click = Some(Click::Map(g.region()));
@@ -388,6 +409,97 @@ fn finding(ui: &mut Ui, tr: Tr, s: &Sample, o: &Opened, click: &mut Option<Click
         if o.tool.is_none() && w::secondary(ui, &tr.t("full-result")).clicked() {
             *click = Some(Click::Tool(l.step.clone()));
         }
+    });
+    measured(ui, tr, part, f, evidence.as_ref().as_ref());
+    origin(ui, tr, part, finished, click);
+}
+
+/// Bases links und rechts einer Stelle, bei denen einzelne Reads und Basen lesbar sind.
+const NEAR: u32 = 40;
+
+/// Messwerte zum Befund. Gelesen wird einmal je Ergebnis, nicht bei jedem Bild.
+fn evidence_of(ui: &Ui, part: &Part, f: &Finding, finished: Option<&str>) -> Arc<Option<Evidence>> {
+    let id = egui::Id::unique(("messwerte", &part.path, &f.source, finished));
+    if let Some(known) = ui.data(|d| d.get_temp(id)) {
+        return known;
+    }
+    let source = f.source.as_ref();
+    let read = source.and_then(|(file, path)| evidence::load(part.path.parent()?, file, path));
+    let read = Arc::new(read);
+    ui.data_mut(|d| d.insert_temp(id, read.clone()));
+    read
+}
+
+/// Warum die Aussage so lautet: die Zahlen des Werkzeugs, unverändert.
+fn measured(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, evidence: Option<&Evidence>) {
+    let Some((file, path)) = &f.source else {
+        return;
+    };
+    // Höchstens drei Nachkommastellen, ohne Nullen am Ende.
+    let digits = |n: f64| {
+        let exact = |d: &usize| {
+            let f = 10f64.powi(*d as i32);
+            ((n * f).round() / f - n).abs() < 5e-4
+        };
+        (0..3).find(exact).unwrap_or(3)
+    };
+    section(ui, &tr.t("evidence-values"), |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.spacing_mut().interact_size.y = 18.0;
+        for (name, v) in evidence.iter().flat_map(|e| &e.values) {
+            let text = match v {
+                Measured::Text(t) => t.clone(),
+                Measured::Number(n) => tr.number(*n, digits(*n)),
+                Measured::Flag(true) => tr.t("evidence-yes"),
+                Measured::Flag(false) => tr.t("evidence-no"),
+                Measured::Entries(n) => tr.n("evidence-entries", *n),
+            };
+            let name = if name.is_empty() { path } else { name };
+            pair(ui, name, &text);
+        }
+        ui.add_space(2.0);
+        let args = [("tool", &*part.tool), ("file", file), ("path", path)];
+        w::small(ui, &tr.f("evidence-source", &args));
+    });
+}
+
+/// Womit die Aussage entstand und wie gut das Werkzeug geprüft ist.
+fn origin(ui: &mut Ui, tr: Tr, part: &Part, finished: Option<&str>, click: &mut Option<Click>) {
+    section(ui, &tr.t("evidence-origin"), |ui| {
+        let build = Some(&part.commit).filter(|c| !matches!(c.as_str(), "" | "unknown"));
+        let build = build.map_or(String::new(), |c| format!(" ({c})"));
+        let program = format!("{} {}{build}", part.tool, part.version);
+        value(ui, &tr.t("evidence-program"), &program);
+        if let Some(t) = finished {
+            value(ui, &tr.t("evidence-finished"), &moment(tr, t));
+        }
+        for (name, version) in &part.data {
+            let version = if version == "unknown" { "" } else { version };
+            value(ui, name, version);
+        }
+    });
+    section(ui, &tr.t("validation"), |ui| {
+        for m in &part.validation {
+            ui.add(egui::Label::new(part.text(m, tr.0)).wrap());
+            ui.add_space(4.0);
+        }
+        if part.validation.is_empty() {
+            w::muted(ui, &tr.t("evidence-no-validation"));
+        }
+        if let Some(p) = &part.paper
+            && w::text_button(ui, &tr.t("evidence-paper")).clicked()
+        {
+            *click = Some(Click::Open(p.clone()));
+        }
+    });
+}
+
+/// Kurzer Name links, Wert rechts daneben.
+fn pair(ui: &mut Ui, name: &str, text: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        w::small(ui, name);
+        ui.label(text);
     });
 }
 
