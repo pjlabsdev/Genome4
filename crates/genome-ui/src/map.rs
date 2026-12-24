@@ -357,6 +357,8 @@ struct Spot {
     region: Region,
     step: String,
     names: Vec<String>,
+    /// Gene, zu denen die Befunde gehören, jedes einmal.
+    genes: Vec<String>,
     /// Die schwächste Angabe: ein Punkt verspricht nie mehr als sein unsicherster Befund.
     certainty: Certainty,
 }
@@ -388,6 +390,9 @@ fn spots(parts: &[Loaded], tr: Tr) -> Vec<Spot> {
                     s.region.start = s.region.start.min(r.start);
                     s.region.end = s.region.end.max(r.end);
                     s.names.push(text);
+                    if !s.genes.contains(&gene.name) {
+                        s.genes.push(gene.name.clone());
+                    }
                     if rank(f.certainty) < rank(s.certainty) {
                         s.certainty = f.certainty;
                     }
@@ -396,6 +401,7 @@ fn spots(parts: &[Loaded], tr: Tr) -> Vec<Spot> {
                     region: r,
                     step: l.step.clone(),
                     names: vec![text],
+                    genes: vec![gene.name.clone()],
                     certainty: f.certainty,
                 }),
             }
@@ -514,7 +520,7 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
     let p = palette(ui);
     let found = spots(&o.parts, tr);
     let rows = g.contigs.len() as f32;
-    let height = ((ui.available_height() - 24.0) / rows).clamp(20.0, 30.0);
+    let height = ((ui.available_height() - 24.0) / rows).clamp(30.0, 34.0);
     let longest = g.contigs.iter().map(|c| c.length).max().unwrap_or(1) as f32;
     let mut go = None;
     let mut tool = None;
@@ -531,8 +537,10 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                 });
                 let q = ui.painter_at(rect.expand2(vec2(2.0, 0.0)));
                 let strong = r.hovered() || r.has_focus();
+                // Der Streifen liegt tiefer als die Mitte: Darüber stehen die Namen der Punkte.
+                let middle = rect.top() + height * 0.65;
                 q.text(
-                    pos2(rect.left(), rect.center().y),
+                    pos2(rect.left(), middle),
                     Align2::LEFT_CENTER,
                     &c.name[3..],
                     mono(13.0),
@@ -540,8 +548,7 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                 );
                 let area = Rect::from_min_max(pos2(rect.left() + 40.0, rect.top()), rect.max);
                 let w = (c.length as f32 / longest * area.width()).max(4.0);
-                let strip =
-                    Rect::from_min_size(pos2(area.left(), rect.center().y - 5.0), vec2(w, 10.0));
+                let strip = Rect::from_min_size(pos2(area.left(), middle - 5.0), vec2(w, 10.0));
                 ideogram(ui, &q, strip, i, color(p.surface));
                 if let Some(m) = r
                     .hover_pos()
@@ -570,9 +577,25 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                     let mid = (s.region.start / 2 + s.region.end / 2) as f32;
                     strip.left() + mid / c.length as f32 * strip.width()
                 };
-                for (k, s) in here.iter().enumerate() {
+                let texts: Vec<_> = here
+                    .iter()
+                    .map(|s| q.layout_no_wrap(gene_label(s), sans(11.5), color(p.text)))
+                    .collect();
+                let dots: Vec<Dot> = here
+                    .iter()
+                    .zip(&texts)
+                    .map(|(s, t)| Dot {
+                        x: place(s),
+                        width: t.size().x,
+                        single: s.genes.len() == 1,
+                    })
+                    .collect();
+                let room = (rect.left() + 25.0, rect.right());
+                let names = name_places(&dots, room);
+                for ((s, text), left) in here.iter().zip(texts).zip(names) {
                     let at = pos2(place(s), strip.center().y);
-                    let hit = Rect::from_center_size(at, vec2(20.0, height));
+                    let hit =
+                        Rect::from_center_size(pos2(at.x, rect.center().y), vec2(20.0, height));
                     let id = r.id.with(&s.step).with(s.region.start);
                     let dot = ui.interact(hit, id, Sense::click());
                     let name = s.names.join("\n");
@@ -584,22 +607,9 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                     if dot.has_focus() || dot.hovered() {
                         q.circle_stroke(at, 9.0, Stroke::new(1.0, color(p.text)));
                     }
-                    let label = match gene_label(s) {
-                        Some(l) => l,
-                        None => s.step.to_uppercase(),
-                    };
-                    // Steht rechts gleich der nächste Punkt, kommt der Name nach links.
-                    let crowded = here.get(k + 1).is_some_and(|n| place(n) < at.x + 75.0);
-                    let (dx, side) = if crowded {
-                        (-13.0, Align2::RIGHT_TOP)
-                    } else {
-                        (13.0, Align2::LEFT_TOP)
-                    };
-                    let spot = pos2(at.x + dx, rect.top());
-                    let text = q.layout_no_wrap(label, sans(11.5), color(p.text));
-                    let back = side.anchor_size(spot, text.size());
-                    q.rect_filled(back.expand2(vec2(2.0, 0.0)), 2, color(p.surface));
-                    q.galley(back.min, text, color(p.text));
+                    if let Some(left) = left {
+                        q.galley(pos2(left, rect.top()), text, color(p.text));
+                    }
                     let mut lines: Vec<&str> = s.names.iter().take(8).map(String::as_str).collect();
                     let more = tr.n("more-findings", s.names.len().saturating_sub(8));
                     if s.names.len() > 8 {
@@ -627,12 +637,87 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
     }
 }
 
-/// Ein einzelnes Gen heißt beim Namen, mehrere heißen wie ihr Werkzeug.
-fn gene_label(s: &Spot) -> Option<String> {
-    let g = Genome::grch38();
-    g.genes_in(s.region)
-        .find(|x| x.start == s.region.start && x.end == s.region.end)
-        .map(|x| x.name.clone())
+/// Ein Gen heißt beim Namen. Mehrere heißen wie ihr Werkzeug, wenn sie dessen Namen tragen
+/// (HLA, KIR), sonst nach dem ersten: „CYP2C19 +1“.
+fn gene_label(s: &Spot) -> String {
+    let family = s.step.to_uppercase();
+    match &s.genes[..] {
+        [one] => one.clone(),
+        many if many.iter().all(|g| g.starts_with(&family)) => family,
+        [first, others @ ..] => format!("{first} +{}", others.len()),
+        [] => family,
+    }
+}
+
+/// Punkt auf einem Chromosom mit der Breite seines Namens.
+struct Dot {
+    x: f32,
+    width: f32,
+    /// Trägt den Namen eines einzelnen Gens.
+    single: bool,
+}
+
+/// Grenze der Suche in [`name_places`].
+const STEPS: u32 = 5000;
+
+/// Linke Kante des Namens zu jedem Punkt (von links nach rechts sortiert), `None` ohne Platz.
+///
+/// Ein Name steht rechts über seinem Punkt, sonst links, sonst mittig. Keiner deckt einen anderen
+/// zu, ragt aus `room` oder steht seitlich über einem fremden Punkt. Fehlen muss dabei so wenig
+/// wie möglich, am ehesten eine Gruppe. Bei sehr vielen Punkten gilt die beste Lösung, die in
+/// [`STEPS`] Schritten zu finden ist, damit das Bild nicht stockt.
+fn name_places(dots: &[Dot], room: (f32, f32)) -> Vec<Option<f32>> {
+    fn search(
+        dots: &[Dot],
+        room: (f32, f32),
+        cost: u32,
+        now: &mut Vec<Option<f32>>,
+        best: &mut (u32, Vec<Option<f32>>),
+        steps: &mut u32,
+    ) {
+        if cost >= best.0 || *steps == 0 {
+            return;
+        }
+        *steps -= 1;
+        let Some(d) = dots.get(now.len()) else {
+            *best = (cost, now.clone());
+            return;
+        };
+        let sides = [
+            (d.x + 13.0, 0),
+            (d.x - 13.0 - d.width, 1),
+            (d.x - d.width / 2.0, 2),
+        ];
+        for (left, price) in sides {
+            let right = left + d.width;
+            let own = left <= d.x && d.x <= right;
+            let foreign = |o: &Dot| o.x != d.x && left <= o.x && o.x <= right;
+            let covered = now
+                .iter()
+                .zip(dots)
+                .any(|(l, o)| l.is_some_and(|l| left < l + o.width + 5.0 && l < right + 5.0));
+            let outside = left < room.0 || right > room.1;
+            if !outside && !covered && (own || !dots.iter().any(foreign)) {
+                now.push(Some(left));
+                search(dots, room, cost + price, now, best, steps);
+                now.pop();
+            }
+        }
+        now.push(None);
+        search(
+            dots,
+            room,
+            cost + if d.single { 100 } else { 60 },
+            now,
+            best,
+            steps,
+        );
+        now.pop();
+    }
+    let mut best = (u32::MAX, Vec::new());
+    let mut steps = STEPS;
+    search(dots, room, 0, &mut Vec::new(), &mut best, &mut steps);
+    best.1
 }
 
 /// Umrechnung zwischen Stelle und Bildpunkt.
@@ -1456,5 +1541,65 @@ mod tests {
             ..v
         };
         assert_eq!(left.clamp(1_000_000).start, 1.0);
+    }
+
+    #[test]
+    fn several_genes_are_named_after_the_first_or_their_family() {
+        let label = |step: &str, genes: &[&str]| {
+            gene_label(&Spot {
+                region: Region {
+                    contig: 0,
+                    start: 1,
+                    end: 2,
+                },
+                step: step.into(),
+                names: Vec::new(),
+                genes: genes.iter().map(|g| g.to_string()).collect(),
+                certainty: Certainty::Certain,
+            })
+        };
+        assert_eq!(label("loci", &["CYP2C19"]), "CYP2C19");
+        assert_eq!(label("loci", &["CYP2C19", "CYP2C9"]), "CYP2C19 +1");
+        assert_eq!(label("hla", &["HLA-A", "HLA-B"]), "HLA");
+    }
+
+    #[test]
+    fn names_on_a_chromosome_stay_apart_and_with_their_dot() {
+        let dots = |list: &[(f32, f32, bool)]| -> Vec<Dot> {
+            list.iter()
+                .map(|&(x, width, single)| Dot { x, width, single })
+                .collect()
+        };
+        // Chromosom 19 von HG002: CYP4F2, CYP2B6 +2, APOE, KIR im großen und im kleinen Fenster.
+        let wide = dots(&[
+            (134.0, 36.0, true),
+            (228.0, 52.0, false),
+            (249.0, 28.0, true),
+            (288.0, 17.0, false),
+        ]);
+        let at = name_places(&wide, (40.0, 1050.0));
+        assert!(at.iter().all(Option::is_some), "{at:?}");
+        assert!(at[1].unwrap() + 52.0 < 249.0, "nicht über APOE: {at:?}");
+        let small = dots(&[
+            (104.0, 36.0, true),
+            (157.0, 52.0, false),
+            (166.0, 28.0, true),
+            (186.0, 17.0, false),
+        ]);
+        let at = name_places(&small, (40.0, 600.0));
+        assert!(
+            at[0].is_some() && at[2].is_some() && at[3].is_some(),
+            "{at:?}"
+        );
+        // Am rechten Rand kommt der Name nach links.
+        let at = name_places(&dots(&[(565.0, 38.0, true)]), (40.0, 600.0));
+        assert_eq!(at, [Some(565.0 - 13.0 - 38.0)]);
+        // Bei vielen Punkten dicht an dicht endet die Suche mit einer brauchbaren Lösung.
+        let many: Vec<_> = (0..40)
+            .map(|i| (50.0 + i as f32 * 10.0, 40.0, true))
+            .collect();
+        let at = name_places(&dots(&many), (40.0, 600.0));
+        assert_eq!(at.len(), 40);
+        assert!(at.iter().flatten().count() >= 5, "{at:?}");
     }
 }

@@ -18,7 +18,7 @@ use std::time::UNIX_EPOCH;
 
 pub const CACHE: &str = "app.variants.json";
 /// Steigt, wenn sich [`Variant`] oder die Auswahl ändert; ältere Ablagen gelten dann nicht mehr.
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 const BLOCK: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -112,13 +112,40 @@ pub struct Variant {
     pub caller: Option<Caller>,
 }
 
-/// Was call-wgs über einen Fund sagt (`PV`, `PG`, `UNSURE` in INFO).
+/// Was in den Reads gegen den Genotyp spricht (`DOUBT` von call-wgs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Doubt {
+    Share,
+    Few,
+    Length,
+    Near,
+    Overlap,
+    Copies,
+}
+
+impl Doubt {
+    /// `None` auch bei Gründen, die diese Fassung noch nicht kennt.
+    fn parse(s: &str) -> Option<Doubt> {
+        Some(match s {
+            "SHARE" => Doubt::Share,
+            "FEW" => Doubt::Few,
+            "LENGTH" => Doubt::Length,
+            "NEAR" => Doubt::Near,
+            "OVERLAP" => Doubt::Overlap,
+            "COPIES" => Doubt::Copies,
+            _ => return None,
+        })
+    }
+}
+
+/// Was call-wgs über einen Fund sagt (`PV`, `PG`, `UNSURE`, `DOUBT` in INFO).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Caller {
     pub unsure: bool,
     /// Wahrscheinlichkeit, dass es die Variante gibt und dass der Genotyp stimmt.
     pub variant: Option<f32>,
     pub genotype: Option<f32>,
+    pub doubt: Option<Doubt>,
 }
 
 /// Wie gut die Reads den Genotyp belegen.
@@ -711,6 +738,7 @@ fn info(text: &str) -> Info<'_> {
         unsure: false,
         variant: None,
         genotype: None,
+        doubt: None,
     };
     for field in text.split(';') {
         let (k, v) = field.split_once('=').unwrap_or((field, ""));
@@ -721,6 +749,10 @@ fn info(text: &str) -> Info<'_> {
             "UNSURE" => i.caller.get_or_insert(none).unsure = true,
             "PV" => i.caller.get_or_insert(none).variant = v.parse().ok(),
             "PG" => i.caller.get_or_insert(none).genotype = v.parse().ok(),
+            "DOUBT" => {
+                let c = i.caller.get_or_insert(none);
+                (c.unsure, c.doubt) = (true, Doubt::parse(v));
+            }
             "ClinVar_ID" => i.clinvar[0] = v,
             "ClinVar_CLNSIG" => i.clinvar[1] = v,
             "ClinVar_CLNREVSTAT" => i.clinvar[2] = v,
@@ -1166,6 +1198,17 @@ mod tests {
         assert_eq!(v.support(), Support::Weak);
         let c = v.caller.unwrap();
         assert_eq!((c.variant, c.genotype), (Some(0.98), Some(0.9971)));
+        assert_eq!(c.doubt, None);
+        for (name, doubt) in [
+            ("OVERLAP", Some(Doubt::Overlap)),
+            ("COPIES", Some(Doubt::Copies)),
+            ("SPAETER", None),
+        ] {
+            let mark = format!("PV=0.9990;PG=0.9990;UNSURE;DOUBT={name}");
+            let v = of(&mark, "0/1:14,16:30:99");
+            assert_eq!(v.support(), Support::Weak, "{name}");
+            assert_eq!(v.caller.unwrap().doubt, doubt, "{name}");
+        }
         // Sicher trotz neun Reads: feste Grenzen gelten nur ohne Urteil.
         let v = of("PV=0.9990;PG=0.9990", "0/1:5,4:9:18");
         assert_eq!(v.support(), Support::Good);

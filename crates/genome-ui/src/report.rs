@@ -364,14 +364,20 @@ fn finding(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, click: &mut Option<Cli
             ui.add(egui::Label::new(part.text(&f.text, tr.0)).wrap());
             let mut note = certainty_name(tr, f.certainty);
             if let Some(t) = &f.certainty_text {
-                note = format!("{note}. {}", part.text(t, tr.0));
+                note = format!("{note} · {}", part.text(t, tr.0));
             }
             w::small(ui, &note);
             for a in &f.alternatives {
                 w::small(ui, &part.text(a, tr.0));
             }
             if let Some((file, path)) = &f.source {
-                w::small(ui, &tr.f("source", &[("file", file), ("path", path)]));
+                // Gilt der Befund für die ganze Datei, nennt das Werkzeug keine Stelle darin.
+                let key = if path.is_empty() {
+                    "source-file"
+                } else {
+                    "source"
+                };
+                w::small(ui, &tr.f(key, &[("file", file), ("path", path)]));
             }
             if let Some(g) = map::gene_of(&part.tool, f) {
                 let r = w::text_button(ui, &tr.f("on-map", &[("gene", &g.name)]));

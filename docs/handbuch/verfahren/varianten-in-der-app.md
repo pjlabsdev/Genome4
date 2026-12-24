@@ -19,6 +19,18 @@ Variantensuche nicht bestanden, stehen dort eigens gezählt.
 Ein gestrichelter Ring vor dem Genotyp heißt: unsicher. Es gilt das Urteil der Variantensuche.
 call-wgs schreibt zu jedem Fund, wie wahrscheinlich es die Variante gibt (`PV`) und der Genotyp stimmt
 (`PG`), und setzt darunter das Kennzeichen `UNSURE`. Die Seitenleiste zeigt beide Zahlen.
+Spricht in den Reads etwas gegen den Genotyp, nennt sie den Grund (`DOUBT`):
+
+| `DOUBT` | Bedeutung |
+|---|---|
+| `SHARE` | Weniger Reads tragen die Variante, als zu einer von zwei Kopien passt. |
+| `FEW` | Zu wenige Reads, um ein zweites Allel auszuschließen. |
+| `LENGTH` | Viele Reads zeigen eine andere Länge als der Genotyp. |
+| `NEAR` | Der Fund liegt direkt neben einer unsicheren Insertion oder Deletion. |
+| `OVERLAP` | Der Austausch einer Base liegt unter einer möglichen Deletion. |
+| `COPIES` | Zwei Allele, wo die Probe eine Kopie hat, oder ein Fund, wo sie keine hat. |
+
+Einen Grund, den die App noch nicht kennt, nennt sie nicht; unsicher bleibt der Fund trotzdem.
 
 Sagt die VCF dazu nichts, gelten feste Grenzen. Unsicher ist dann ein Genotyp bei
 

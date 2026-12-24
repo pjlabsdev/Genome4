@@ -487,7 +487,8 @@ impl Part {
 
     /// Setzt einen Text in der gewählten Sprache.
     pub fn text(&self, msg: &Msg, lang: Lang) -> String {
-        self.render(&msg.0, lang)
+        // „31 %“ bricht nicht zwischen Zahl und Zeichen um.
+        self.render(&msg.0, lang).replace(" %", "\u{a0}%")
     }
 
     fn render(&self, v: &Value, lang: Lang) -> String {

@@ -132,7 +132,9 @@ einen Namen für Bildschirmleser (Test `everything_clickable_has_a_name_and_take
 | Zeiger auf einem Read | Lage, Strang, Mapping-Qualität, Duplikat, Phase; nah genug auch die Basenzahlen der Stelle |
 
 Ein Ring auf der Karte steht für alle Befunde eines Werkzeugs an diesem Ort und zeigt die
-schwächste Sicherheit darunter. Farbige Säulen in der Abdeckung stehen dort, wo mindestens 15 % der
+schwächste Sicherheit darunter. Daneben steht das Gen, bei mehreren das erste und die Zahl der übrigen
+(`CYP2C19 +1`), bei HLA und KIR die Gruppe. Ist kein Platz für den Namen, nennt ihn der Zeiger auf dem
+Ring. Farbige Säulen in der Abdeckung stehen dort, wo mindestens 15 % der
 Reads von der Referenz abweichen und mindestens 4 Reads liegen. Das ist eine Darstellung der rohen
 Reads, kein Varianten-Befund.
 

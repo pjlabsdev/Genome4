@@ -20,7 +20,7 @@ use genome_engine::genes::{Genome, Region, thousands};
 use genome_engine::library::Sample;
 use genome_engine::report::{Certainty, Finding, Part};
 use genome_engine::run::State;
-use genome_engine::variants::{Support, Variant};
+use genome_engine::variants::{Doubt, Support, Variant};
 use std::sync::Arc;
 
 pub(crate) const WIDTH: f32 = 274.0;
@@ -330,7 +330,17 @@ fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Cli
         let (level, note) = match v.support() {
             Support::Good => (Certainty::Certain, String::new()),
             Support::Weak if v.caller.is_some_and(|c| c.unsure) => {
-                (Certainty::None, tr.t("variant-unsure"))
+                let why = v.caller.and_then(|c| c.doubt).map(|d| match d {
+                    Doubt::Share => tr.t("doubt-share"),
+                    Doubt::Few => tr.t("doubt-few"),
+                    Doubt::Length => tr.t("doubt-length"),
+                    Doubt::Near => tr.t("doubt-near"),
+                    Doubt::Overlap => tr.t("doubt-overlap"),
+                    Doubt::Copies => tr.t("doubt-copies"),
+                });
+                let marked = tr.t("variant-unsure");
+                let note = why.map_or(marked.clone(), |w| format!("{w} {marked}"));
+                (Certainty::None, note)
             }
             Support::Weak => (Certainty::None, variants::rule(tr)),
             Support::Unstated => (Certainty::Unstated, String::new()),
