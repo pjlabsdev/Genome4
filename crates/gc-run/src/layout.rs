@@ -165,10 +165,36 @@ fn finished_files(dir: &Path) -> Vec<PathBuf> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
         .map(|e| e.path())
+        // `Path::metadata` folgt Verweisen, `DirEntry::metadata` nicht: Verlinkte Daten galten als
+        // fehlend, obwohl `genome data verify` sie als bereit meldete.
+        .filter(|p| p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
         .filter(|p| p.extension().is_none_or(|x| x != "part"))
         .collect();
     files.sort();
     files
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linked_data_is_present() {
+        let root = std::env::temp_dir().join(format!("genome_links_{}", std::process::id()));
+        let (real, data) = (root.join("echt"), root.join("daten/loci"));
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(real.join("loci-data.tsv"), "x").unwrap();
+        let d = DataDir {
+            root: root.join("daten"),
+        };
+        assert!(!Part::Loci.present(&d));
+        std::os::unix::fs::symlink(real.join("loci-data.tsv"), data.join("loci-data.tsv")).unwrap();
+        assert!(Part::Loci.present(&d));
+        // ein Verweis ins Leere zählt nicht als vorhanden
+        std::fs::remove_file(real.join("loci-data.tsv")).unwrap();
+        assert!(!Part::Loci.present(&d));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
