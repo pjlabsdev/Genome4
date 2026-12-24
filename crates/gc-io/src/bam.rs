@@ -1,95 +1,211 @@
-//! BAM lesen und schreiben mit paralleler BGZF-(De-)Kompression über alle Kerne.
+//! BAM (und CRAM) lesen, BAM schreiben, mit paralleler BGZF-(De-)Kompression über alle Kerne.
+//!
+//! Die Arbeit macht das eigene Crate gc-io (pjlabsdev/gc-io, hier als `gcio` eingebunden):
+//! eigener Deflate-Entpacker, BGZF-Blöcke wie htslib, CRAM 3.0/3.1 ohne htslib. Gelesen wird
+//! BAM oder CRAM (erkannt am Dateianfang); die Datensätze kommen in beiden Fällen als BAM-Bytes.
+//! noodles bleibt nur für den Kopf (`sam::Header`), den die Aufrufer weiterreichen.
 
 use std::fs::File;
-use std::io::{self, BufReader, BufWriter};
-use std::num::NonZero;
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
-use noodles::bam;
-use noodles::bgzf;
 use noodles::sam;
 
-pub type MtReader = bam::io::Reader<bgzf::io::MultithreadedReader<BufReader<File>>>;
-pub type MtWriter = bam::io::Writer<bgzf::io::MultithreadedWriter<BufWriter<File>>>;
+/// Nutzdaten je BGZF-Block beim Schreiben. 65.495 Byte wie noodles-bgzf 0.52 (mit dem bisher
+/// geschrieben wurde), damit neue BAMs byte-gleich zu den alten bleiben. htslib nimmt 65.280.
+const BLOCK: usize = 65_495;
+/// Stufe der Deflate-Kompression, wenn nichts anderes verlangt ist (wie samtools und noodles).
+pub const DEFAULT_LEVEL: u8 = 6;
 
-fn workers(threads: usize) -> NonZero<usize> {
-    NonZero::new(threads)
-        .unwrap_or_else(|| std::thread::available_parallelism().unwrap_or(NonZero::<usize>::MIN))
+enum Quelle {
+    Bam(gcio::bgzf::MtReader),
+    /// Die CRAM und ob eine FASTA mitkam.
+    Cram(Box<gcio::cram::MtReader>, bool),
+}
+
+/// Lesende Seite: BAM oder CRAM.
+pub struct MtReader {
+    q: Quelle,
+    rec: Vec<u8>,
+}
+
+/// Schreibende Seite: BAM mit BGZF auf mehreren Fäden.
+pub struct MtWriter {
+    w: gcio::bgzf::MtWriter<BufWriter<File>>,
+}
+
+impl MtWriter {
+    /// Schreibt Bytes unverändert in den BGZF-Strom.
+    pub fn get_mut(&mut self) -> &mut impl Write {
+        &mut self.w
+    }
+}
+
+fn kerne(threads: usize) -> usize {
+    if threads == 0 {
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+    } else {
+        threads
+    }
+}
+
+fn kaputt(e: impl std::fmt::Display) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, e.to_string())
+}
+
+fn parse_header(raw: &[u8], refs: &[(String, u32)]) -> io::Result<sam::Header> {
+    use noodles::sam::header::record::value::{Map, map::ReferenceSequence};
+    use std::num::NonZero;
+    // Der Text darf mit NUL aufgefüllt sein; für das Parsen zählt nur der Teil davor.
+    let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+    let text = std::str::from_utf8(&raw[..end]).map_err(kaputt)?;
+    let mut header: sam::Header = text.parse().map_err(kaputt)?;
+    if header.reference_sequences().is_empty() {
+        for (name, len) in refs {
+            let len = NonZero::new(*len as usize)
+                .ok_or_else(|| kaputt(format!("Contig {name} hat Länge 0")))?;
+            header.reference_sequences_mut().insert(
+                name.as_bytes().to_vec().into(),
+                Map::<ReferenceSequence>::new(len),
+            );
+        }
+    } else if header.reference_sequences().len() != refs.len()
+        || header
+            .reference_sequences()
+            .keys()
+            .zip(refs)
+            .any(|(a, (b, _))| a.as_slice() != b.as_bytes())
+    {
+        return Err(kaputt(
+            "Referenzliste im Kopftext passt nicht zur binären Referenzliste",
+        ));
+    }
+    Ok(header)
 }
 
 /// Öffnet eine BAM zum Lesen; `threads == 0` heißt alle Kerne.
-pub fn open(path: impl AsRef<Path>, threads: usize) -> io::Result<(MtReader, sam::Header)> {
-    let file = BufReader::with_capacity(1 << 20, File::open(path)?);
-    let mut reader = bam::io::Reader::from(bgzf::io::MultithreadedReader::with_worker_count(
-        workers(threads),
-        file,
-    ));
-    let header = reader.read_header()?;
-    Ok((reader, header))
+/// Fehlt einer CRAM die FASTA, sagt der Fehler, wie es weitergeht.
+fn ohne_referenz(e: io::Error, reference: Option<&Path>) -> io::Error {
+    if reference.is_none() && e.to_string().contains("GCIO-F001") {
+        io::Error::new(
+            e.kind(),
+            format!("CRAM braucht die Referenz-FASTA, gegen die sie geschrieben wurde ({e})"),
+        )
+    } else {
+        e
+    }
 }
 
-/// Legt eine BAM zum Schreiben an und schreibt den Kopf.
+pub fn open(path: impl AsRef<Path>, threads: usize) -> io::Result<(MtReader, sam::Header)> {
+    let (r, h, _) = open_raw(path, threads)?;
+    Ok((r, h))
+}
+
+/// Öffnet eine BAM oder CRAM und liefert zusätzlich den Kopftext Byte für Byte wie in der
+/// Datei. Nötig, wenn eine Datei unverändert weitergegeben wird: die Reihenfolge der
+/// Kopfzeilen (z. B. die `@PG`-Kette) bleibt nur über den Rohtext erhalten. CRAM wird ohne
+/// Referenz gelesen (eingebettete oder referenzlose CRAMs); fehlt die Referenz, meldet gc-io
+/// einen Fehlercode.
+pub fn open_raw(
+    path: impl AsRef<Path>,
+    threads: usize,
+) -> io::Result<(MtReader, sam::Header, Vec<u8>)> {
+    open_raw_ref(path, None, threads)
+}
+
+/// Wie [`open_raw`], mit der FASTA (samt `.fai`), gegen die eine CRAM geschrieben wurde. Bei
+/// einer BAM wird `reference` nicht gebraucht. Eine CRAM mit Referenzbasen lässt sich ohne
+/// FASTA nicht lesen; der Fehler sagt das dann klar.
+pub fn open_raw_ref(
+    path: impl AsRef<Path>,
+    reference: Option<&Path>,
+    threads: usize,
+) -> io::Result<(MtReader, sam::Header, Vec<u8>)> {
+    let p = path.as_ref();
+    let mut magic = [0u8; 4];
+    let n = File::open(p)?.read(&mut magic)?;
+    if n == 4 && &magic == b"CRAM" {
+        let r = gcio::cram::MtReader::open(p, reference, kerne(threads), None)
+            .map_err(|e| ohne_referenz(e, reference))?;
+        let h = r.header().clone();
+        let header = parse_header(&h.text, &h.refs)?;
+        return Ok((
+            MtReader {
+                q: Quelle::Cram(Box::new(r), reference.is_some()),
+                rec: Vec::new(),
+            },
+            header,
+            h.text,
+        ));
+    }
+    let file = BufReader::with_capacity(1 << 20, File::open(p)?);
+    let mut r = gcio::bgzf::MtReader::new(file, kerne(threads));
+    r.read_exact(&mut magic)?;
+    if &magic != b"BAM\x01" {
+        return Err(kaputt("keine BAM (BAM-Kennung fehlt)"));
+    }
+    let lt = read_u32(&mut r)? as usize;
+    let mut raw = vec![0u8; lt];
+    r.read_exact(&mut raw)?;
+    let n_ref = read_u32(&mut r)? as usize;
+    let mut refs = Vec::with_capacity(n_ref.min(1 << 20));
+    for _ in 0..n_ref {
+        let l = read_u32(&mut r)? as usize;
+        let mut name = vec![0u8; l];
+        r.read_exact(&mut name)?;
+        if name.last() == Some(&0) {
+            name.pop();
+        }
+        let len = read_u32(&mut r)?;
+        refs.push((String::from_utf8(name).map_err(kaputt)?, len));
+    }
+    let header = parse_header(&raw, &refs)?;
+    Ok((
+        MtReader {
+            q: Quelle::Bam(r),
+            rec: Vec::new(),
+        },
+        header,
+        raw,
+    ))
+}
+
+fn read_u32(r: &mut impl Read) -> io::Result<u32> {
+    let mut b = [0u8; 4];
+    r.read_exact(&mut b)?;
+    Ok(u32::from_le_bytes(b))
+}
+
+fn new_writer(path: impl AsRef<Path>, threads: usize, level: u8) -> io::Result<MtWriter> {
+    if level > 9 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Kompressionsstufe muss 0 bis 9 sein",
+        ));
+    }
+    let file = BufWriter::with_capacity(1 << 20, File::create(path)?);
+    Ok(MtWriter {
+        w: gcio::bgzf::MtWriter::with_block_size(file, kerne(threads), u32::from(level), BLOCK),
+    })
+}
+
+/// Legt eine BAM zum Schreiben an und schreibt den Kopf (Text aus `header`).
 pub fn create(
     path: impl AsRef<Path>,
     header: &sam::Header,
     threads: usize,
 ) -> io::Result<MtWriter> {
-    let file = BufWriter::with_capacity(1 << 20, File::create(path)?);
-    let mut writer = bam::io::Writer::from(bgzf::io::MultithreadedWriter::with_worker_count(
-        workers(threads),
-        file,
-    ));
-    writer.write_header(header)?;
-    Ok(writer)
+    let mut text = sam::io::Writer::new(Vec::new());
+    text.write_header(header)?;
+    create_raw(path, header, text.get_ref(), threads)
 }
 
 /// Schließt eine BAM sauber ab (letzte Blöcke und BGZF-Endmarke).
-pub fn finish(mut writer: MtWriter) -> io::Result<()> {
-    use std::io::Write;
-    let mut inner = writer.get_mut().finish()?;
+pub fn finish(writer: MtWriter) -> io::Result<()> {
+    let mut inner = writer.w.finish()?;
     inner.flush()
-}
-
-/// Öffnet eine BAM und liefert zusätzlich den Kopftext Byte für Byte wie in der Datei.
-/// Nötig, wenn eine BAM unverändert weitergegeben wird: die Reihenfolge der Kopfzeilen
-/// (z. B. die `@PG`-Kette) bleibt nur über den Rohtext erhalten.
-pub fn open_raw(
-    path: impl AsRef<Path>,
-    threads: usize,
-) -> io::Result<(MtReader, sam::Header, Vec<u8>)> {
-    use std::io::Read;
-    let file = BufReader::with_capacity(1 << 20, File::open(path)?);
-    let mut reader = bam::io::Reader::from(bgzf::io::MultithreadedReader::with_worker_count(
-        workers(threads),
-        file,
-    ));
-    let mut hr = reader.header_reader();
-    hr.read_magic_number()?;
-    let mut raw = Vec::new();
-    {
-        let mut text = hr.raw_sam_header_reader()?;
-        text.read_to_end(&mut raw)?;
-        text.discard_to_end()?;
-    }
-    let references = hr.read_reference_sequences()?;
-    // Der Text darf mit NUL aufgefüllt sein; für das Parsen zählt nur der Teil davor.
-    let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
-    let text = std::str::from_utf8(&raw[..end])
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    let mut header: sam::Header = text
-        .parse()
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    if header.reference_sequences().is_empty() {
-        *header.reference_sequences_mut() = references;
-    } else if header.reference_sequences().len() != references.len()
-        || header.reference_sequences().keys().ne(references.keys())
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Referenzliste im Kopftext passt nicht zur binären Referenzliste",
-        ));
-    }
-    Ok((reader, header, raw))
 }
 
 /// Legt eine BAM an und schreibt den Kopftext unverändert (`raw_text`), dazu die
@@ -103,9 +219,6 @@ pub fn create_raw(
     create_raw_level(path, header, raw_text, threads, DEFAULT_LEVEL)
 }
 
-/// Stufe der Deflate-Kompression, wenn nichts anderes verlangt ist (wie samtools und noodles).
-pub const DEFAULT_LEVEL: u8 = 6;
-
 /// Wie [`create_raw`], mit Kompressionsstufe 0 (keine) bis 9 (kleinste Datei). Die Stufe ändert
 /// nur die Bytes der Datei, nicht die Sätze.
 pub fn create_raw_level(
@@ -115,22 +228,9 @@ pub fn create_raw_level(
     threads: usize,
     level: u8,
 ) -> io::Result<MtWriter> {
-    use std::io::Write;
     let too_long = |_| io::Error::new(io::ErrorKind::InvalidInput, "BAM-Kopf zu groß");
-    let level = bgzf::io::writer::CompressionLevel::new(level).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Kompressionsstufe muss 0 bis 9 sein",
-        )
-    })?;
-    let file = BufWriter::with_capacity(1 << 20, File::create(path)?);
-    let mut writer = bam::io::Writer::from(
-        bgzf::io::multithreaded_writer::Builder::default()
-            .set_worker_count(workers(threads))
-            .set_compression_level(level)
-            .build_from_writer(file),
-    );
-    let w = writer.get_mut();
+    let mut writer = new_writer(path, threads, level)?;
+    let w = &mut writer.w;
     w.write_all(b"BAM\x01")?;
     w.write_all(
         &u32::try_from(raw_text.len())
@@ -188,54 +288,74 @@ pub fn create_from_text_level(
 
 /// Schreibt fertig kodierte BAM-Sätze (jeder mit seinem Längenfeld vorn) unverändert.
 pub fn write_encoded(writer: &mut MtWriter, records: &[u8]) -> io::Result<()> {
-    use std::io::Write;
-    writer.get_mut().write_all(records)
+    writer.w.write_all(records)
 }
 
 /// Liest den nächsten Datensatz roh (mit seinem Längenfeld) und hängt ihn an `out` an.
 /// `false` am Ende der Datei. Der Kopf muss schon gelesen sein.
 pub fn read_encoded(reader: &mut MtReader, out: &mut Vec<u8>) -> io::Result<bool> {
-    use std::io::Read;
-    let inner = reader.get_mut();
-    let mut len = [0u8; 4];
-    let mut got = 0;
-    while got < 4 {
-        let n = inner.read(&mut len[got..])?;
-        if n == 0 {
-            break;
-        }
-        got += n;
-    }
-    if got == 0 {
-        return Ok(false);
-    }
     let cut = || io::Error::new(io::ErrorKind::UnexpectedEof, "BAM-Datensatz abgeschnitten");
-    if got < 4 {
-        return Err(cut());
+    match &mut reader.q {
+        Quelle::Bam(inner) => {
+            let mut len = [0u8; 4];
+            let mut got = 0;
+            while got < 4 {
+                let n = inner.read(&mut len[got..])?;
+                if n == 0 {
+                    break;
+                }
+                got += n;
+            }
+            if got == 0 {
+                return Ok(false);
+            }
+            if got < 4 {
+                return Err(cut());
+            }
+            let n = u32::from_le_bytes(len) as usize;
+            let start = out.len();
+            out.extend_from_slice(&len);
+            out.resize(start + 4 + n, 0);
+            inner.read_exact(&mut out[start + 4..]).map_err(|_| cut())?;
+            Ok(true)
+        }
+        Quelle::Cram(c, mit_ref) => {
+            reader.rec.clear();
+            let ja = c
+                .read_record(&mut reader.rec)
+                .map_err(|e| ohne_referenz(e, mit_ref.then_some(Path::new(""))))?;
+            if !ja {
+                return Ok(false);
+            }
+            out.extend_from_slice(&(reader.rec.len() as u32).to_le_bytes());
+            out.extend_from_slice(&reader.rec);
+            Ok(true)
+        }
     }
-    let n = u32::from_le_bytes(len) as usize;
-    let start = out.len();
-    out.extend_from_slice(&len);
-    out.resize(start + 4 + n, 0);
-    inner.read_exact(&mut out[start + 4..]).map_err(|_| cut())?;
-    Ok(true)
 }
 
 /// Virtuelle Position der Lesestelle: Dateistelle des BGZF-Blocks mal 65.536 plus Stelle im
-/// entpackten Block. So verweist ein Index auf Datensätze.
+/// entpackten Block. So verweist ein Index auf Datensätze. Bei CRAM 0 (kein BGZF).
 pub fn virtual_position(reader: &MtReader) -> u64 {
-    u64::from(reader.get_ref().virtual_position())
+    match &reader.q {
+        Quelle::Bam(r) => r.virtual_position(),
+        Quelle::Cram(..) => 0,
+    }
 }
 
-/// Liest eine BAM und schreibt Kopf und alle Datensätze unverändert neu.
+/// Liest eine BAM (oder CRAM) und schreibt Kopf und alle Datensätze unverändert als BAM.
 /// Grundlage des Rundreise-Tests gegen samtools (M1).
 pub fn roundtrip(src: impl AsRef<Path>, dst: impl AsRef<Path>, threads: usize) -> io::Result<u64> {
     let (mut reader, header, raw) = open_raw(src, threads)?;
     let mut writer = create_raw(dst, &header, &raw, threads)?;
-    let mut record = bam::Record::default();
+    let mut rec = Vec::new();
     let mut n = 0u64;
-    while reader.read_record(&mut record)? != 0 {
-        writer.write_record(&header, &record)?;
+    loop {
+        rec.clear();
+        if !read_encoded(&mut reader, &mut rec)? {
+            break;
+        }
+        write_encoded(&mut writer, &rec)?;
         n += 1;
     }
     finish(writer)?;
@@ -245,8 +365,39 @@ pub fn roundtrip(src: impl AsRef<Path>, dst: impl AsRef<Path>, threads: usize) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use noodles::sam::alignment::RecordBuf;
     use noodles::sam::alignment::io::Write as _;
+
+    /// Ein unkartierter BAM-Datensatz mit Namen, Sequenz und Qualität (mit Längenfeld).
+    fn record(name: &str, seq: &[u8]) -> Vec<u8> {
+        let mut r = Vec::new();
+        r.extend_from_slice(&(-1i32).to_le_bytes());
+        r.extend_from_slice(&(-1i32).to_le_bytes());
+        r.push((name.len() + 1) as u8);
+        r.push(0);
+        r.extend_from_slice(&4680u16.to_le_bytes());
+        r.extend_from_slice(&0u16.to_le_bytes());
+        r.extend_from_slice(&4u16.to_le_bytes());
+        r.extend_from_slice(&(seq.len() as u32).to_le_bytes());
+        r.extend_from_slice(&(-1i32).to_le_bytes());
+        r.extend_from_slice(&(-1i32).to_le_bytes());
+        r.extend_from_slice(&0i32.to_le_bytes());
+        r.extend_from_slice(name.as_bytes());
+        r.push(0);
+        let code = |b: u8| match b {
+            b'A' => 1,
+            b'C' => 2,
+            b'G' => 4,
+            b'T' => 8,
+            _ => 15,
+        };
+        for c in seq.chunks(2) {
+            r.push(code(c[0]) << 4 | c.get(1).map_or(0, |&b| code(b)));
+        }
+        r.extend(std::iter::repeat_n(30u8, seq.len()));
+        let mut out = (r.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(&r);
+        out
+    }
 
     #[test]
     fn roundtrip_keeps_records() {
@@ -255,31 +406,39 @@ mod tests {
         let (a, b) = (dir.join("a.bam"), dir.join("b.bam"));
 
         let header = sam::Header::default();
+        let mut all = Vec::new();
         {
             let mut w = create(&a, &header, 2).unwrap();
             for i in 0..5000 {
-                let rec = RecordBuf::builder()
-                    .set_name(format!("r{i}"))
-                    .set_sequence(b"ACGTACGT".to_vec().into())
-                    .set_quality_scores(vec![30u8; 8].into())
-                    .build();
-                w.write_alignment_record(&header, &rec).unwrap();
+                let r = record(&format!("r{i}"), b"ACGTACGT");
+                write_encoded(&mut w, &r).unwrap();
+                all.extend_from_slice(&r);
             }
             finish(w).unwrap();
         }
         assert_eq!(roundtrip(&a, &b, 3).unwrap(), 5000);
 
         let read_all = |p: &Path| {
-            let (mut r, h) = open(p, 1).unwrap();
-            r.record_bufs(&h).map(|x| x.unwrap()).collect::<Vec<_>>()
+            let (mut r, _) = open(p, 1).unwrap();
+            let mut v = Vec::new();
+            while read_encoded(&mut r, &mut v).unwrap() {}
+            v
         };
-        assert_eq!(read_all(&a), read_all(&b));
+        assert_eq!(read_all(&a), all);
+        assert_eq!(read_all(&b), all);
+        // gleiche Blöcke, gleiche Datei
+        assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
+        // noodles liest dieselben Sätze (Formatprüfung von außen)
+        let mut nr = noodles::bam::io::reader::Builder
+            .build_from_path(&a)
+            .unwrap();
+        let h = nr.read_header().unwrap();
+        assert_eq!(nr.record_bufs(&h).count(), 5000);
         std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]
     fn roundtrip_keeps_header_line_order() {
-        use std::io::Write;
         let dir = std::env::temp_dir().join(format!("gcio-bamhdr-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (a, b) = (dir.join("a.bam"), dir.join("b.bam"));
@@ -299,25 +458,128 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
+    /// Neue BAMs sind byte-gleich zu dem, was noodles-bgzf 0.52 bisher schrieb, auf jeder Stufe.
+    #[test]
+    fn same_bytes_as_noodles_writer() {
+        for level in 0..=9u8 {
+            same_bytes_as_noodles(level);
+        }
+    }
+
+    fn same_bytes_as_noodles(level: u8) {
+        use std::num::NonZero;
+        let dir = std::env::temp_dir().join(format!("gcio-bamnood{level}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.bam"), dir.join("b.bam"));
+        let text = "@HD\tVN:1.6\n@SQ\tSN:chr1\tLN:1000\n";
+        let header: sam::Header = text.parse().unwrap();
+        let mut recs = Vec::new();
+        for i in 0..40000 {
+            recs.extend_from_slice(&record(&format!("lesung{i}"), b"ACGTTGCAACGGTT"));
+        }
+        let mut w = create_from_text_level(&a, text, 3, level).unwrap();
+        write_encoded(&mut w, &recs).unwrap();
+        finish(w).unwrap();
+        {
+            let f = BufWriter::new(File::create(&b).unwrap());
+            let mut w = noodles::bgzf::io::multithreaded_writer::Builder::default()
+                .set_worker_count(NonZero::new(3).unwrap())
+                .set_compression_level(
+                    noodles::bgzf::io::writer::CompressionLevel::new(level).unwrap(),
+                )
+                .build_from_writer(f);
+            w.write_all(b"BAM\x01").unwrap();
+            w.write_all(&(text.len() as u32).to_le_bytes()).unwrap();
+            w.write_all(text.as_bytes()).unwrap();
+            w.write_all(&1u32.to_le_bytes()).unwrap();
+            w.write_all(&5u32.to_le_bytes()).unwrap();
+            w.write_all(b"chr1\0").unwrap();
+            w.write_all(&1000u32.to_le_bytes()).unwrap();
+            let _ = header;
+            w.write_all(&recs).unwrap();
+            w.finish().unwrap().flush().unwrap();
+        }
+        assert!(
+            std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap(),
+            "Stufe {level}"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn level_out_of_range_is_an_error() {
+        let p = std::env::temp_dir().join(format!("gcio-bamstufe-{}.bam", std::process::id()));
+        assert!(create_from_text_level(&p, "@HD\tVN:1.6\n", 1, 10).is_err());
+        std::fs::remove_file(p).ok();
+    }
+
+    /// Eine CRAM 3.1 wird als Eingabe gelesen wie eine BAM: dieselben Sätze wie bei samtools.
+    #[test]
+    fn cram_input_gives_the_same_records_as_samtools() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        let (mut r, header, text) = open_raw(data.join("klein.cram"), 2).unwrap();
+        assert_eq!(virtual_position(&r), 0);
+        let dir = std::env::temp_dir().join(format!("gcio-cramein-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("k.bam");
+        let mut w = create_raw(&out, &header, &text, 2).unwrap();
+        let mut rec = Vec::new();
+        let mut n = 0;
+        while read_encoded(&mut r, &mut rec).unwrap() {
+            n += 1;
+        }
+        write_encoded(&mut w, &rec).unwrap();
+        finish(w).unwrap();
+        let mut nr = noodles::bam::io::reader::Builder
+            .build_from_path(&out)
+            .unwrap();
+        let h = nr.read_header().unwrap();
+        let mut sw = sam::io::Writer::new(Vec::new());
+        for b in nr.record_bufs(&h) {
+            sw.write_alignment_record(&h, &b.unwrap()).unwrap();
+        }
+        let got = String::from_utf8(sw.get_ref().clone()).unwrap();
+        let want = std::fs::read_to_string(data.join("klein.sam")).unwrap();
+        assert_eq!(n, want.lines().count());
+        let cols = |s: &str| -> Vec<String> {
+            s.lines()
+                .map(|l| l.split('\t').take(11).collect::<Vec<_>>().join("\t"))
+                .collect()
+        };
+        assert_eq!(cols(&got), cols(&want));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Ohne FASTA sagt der Fehler bei einer CRAM mit Referenzbasen, was fehlt.
+    #[test]
+    fn cram_without_reference_error_names_the_reference() {
+        let e = ohne_referenz(
+            io::Error::other("GCIO-F001: reference chr20 not in the FASTA"),
+            None,
+        );
+        assert!(
+            e.to_string().starts_with("CRAM braucht die Referenz-FASTA"),
+            "{e}"
+        );
+        let e = ohne_referenz(io::Error::other("GCIO-F001: x"), Some(Path::new("a.fa")));
+        assert!(e.to_string().starts_with("GCIO-F001"), "{e}");
+    }
+
     #[test]
     fn level_changes_bytes_not_records() {
         let dir = std::env::temp_dir().join(format!("gcio-bamstufe-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let text = "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:1000\n";
-        let header: sam::Header = text.parse().unwrap();
+        let mut recs = Vec::new();
+        for i in 0..20_000u32 {
+            recs.extend(record(&format!("r{i}"), b"ACGTACGTTTGACCA"));
+        }
         let write = |p: &Path, level: Option<u8>| {
             let mut w = match level {
                 None => create_from_text(p, text, 2).unwrap(),
                 Some(l) => create_from_text_level(p, text, 2, l).unwrap(),
             };
-            for i in 0..20_000u32 {
-                let rec = RecordBuf::builder()
-                    .set_name(format!("r{i}"))
-                    .set_sequence(b"ACGTACGTTTGACCA".to_vec().into())
-                    .set_quality_scores(vec![(i % 40) as u8; 15].into())
-                    .build();
-                w.write_alignment_record(&header, &rec).unwrap();
-            }
+            write_encoded(&mut w, &recs).unwrap();
             finish(w).unwrap();
         };
         let (d, l6, l1) = (dir.join("d.bam"), dir.join("6.bam"), dir.join("1.bam"));
@@ -328,11 +590,13 @@ mod tests {
         assert_eq!(std::fs::read(&d).unwrap(), std::fs::read(&l6).unwrap());
         assert_ne!(std::fs::read(&d).unwrap(), std::fs::read(&l1).unwrap());
         let read_all = |p: &Path| {
-            let (mut r, h) = open(p, 1).unwrap();
+            let mut r = noodles::bam::io::reader::Builder
+                .build_from_path(p)
+                .unwrap();
+            let h = r.read_header().unwrap();
             r.record_bufs(&h).map(|x| x.unwrap()).collect::<Vec<_>>()
         };
         assert_eq!(read_all(&d), read_all(&l1));
-        assert!(create_from_text_level(dir.join("x.bam"), text, 1, 10).is_err());
         std::fs::remove_dir_all(dir).ok();
     }
 }

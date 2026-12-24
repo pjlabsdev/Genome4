@@ -1,3 +1,4 @@
 * text=auto eol=lf
 *.bam binary
 *.gz binary
+*.cram binary
