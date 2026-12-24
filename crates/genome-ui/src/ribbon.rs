@@ -295,7 +295,7 @@ fn groups(app: &App, ui: &mut Ui, bare: bool, click: &mut Option<Click>) {
 
 fn views(b: &mut Buttons, ui: &mut Ui, tr: Tr) {
     group(ui, &tr.t("group-views"), |ui| {
-        for t in [Tab::Findings, Tab::Map, Tab::Analysis, Tab::Log] {
+        for t in Tab::ALL {
             b.big(ui, Cmd::View(t), t.label());
         }
     });

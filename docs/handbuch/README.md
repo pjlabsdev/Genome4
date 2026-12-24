@@ -71,6 +71,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [BAM-Index](verfahren/bam-index.md)
 - [Überblick über eine BAM: Zahlen und Abdeckung in einem Durchlauf](verfahren/bam-ueberblick.md)
 - [Daten der Genom-Karte](verfahren/karte.md)
+- [Varianten in der App](verfahren/varianten-in-der-app.md)
 - [Panel-Alignment: Reads gegen viele ähnliche Sequenzen einer Genfamilie](verfahren/panel-alignment.md)
 
 ### Formate

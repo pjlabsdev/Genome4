@@ -10,6 +10,7 @@
 //! - [`report`]: Berichtsbausteine der Werkzeuge (`genome.report.v1`).
 //! - [`genes`]: Chromosomen, Banden und Gene von GRCh38, Suche.
 //! - [`reads`]: Abdeckung und Lesungen einer BAM für die Karte.
+//! - [`variants`]: Varianten mit Wirkung aus der annotierten VCF.
 //! - [`text`]: Texte der App in Englisch und Deutsch (Fluent).
 //!
 //! Die Crate rechnet keine Befunde. Jede Zahl, die sie weitergibt, steht in einer Datei des Laufs.
@@ -25,6 +26,7 @@ pub mod report;
 pub mod run;
 pub mod text;
 pub mod tools;
+pub mod variants;
 
 use std::io;
 use std::path::Path;

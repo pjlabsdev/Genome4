@@ -628,6 +628,123 @@ fn the_map_from_chromosomes_to_single_reads() {
     }
 }
 
+/// Varianten: auswählen, suchen, Einzelheiten, Sprung in die Karte. `GENOME_APP_VCF` nimmt für
+/// die Bilder eine echte annotierte Datei.
+#[test]
+fn variants_from_the_list_to_the_map() {
+    let home = Home::new("varianten");
+    let dir = finished(&home);
+    let real = std::env::var_os("GENOME_APP_VCF").map(PathBuf::from);
+    let file = real.clone().unwrap_or("anno.vcf".into());
+    std::fs::copy(data().join("varianten.vcf"), dir.join("anno.vcf")).unwrap();
+    let run = std::fs::read_to_string(dir.join("run.json")).unwrap();
+    let step = format!(
+        r#""steps":[{{"id":"anno","name":{{"en":"Annotation","de":"Annotation"}},"tool":"anno-wgs","state":"done","files":{{"vcf":{:?}}}}},"#,
+        file.display().to_string()
+    );
+    write(&dir, "run.json", &run.replacen("\"steps\":[", &step, 1));
+    for (lang, theme, code) in [
+        (Lang::En, Theme::Light, "en"),
+        (Lang::De, Theme::Dark, "de"),
+    ] {
+        let en = lang == Lang::En;
+        let word = |a: &'static str, b: &'static str| if en { a } else { b };
+        let set = Settings {
+            theme,
+            ..some_program(&home)
+        };
+        let mut h = open(&home, set, lang, [1360.0, 860.0]);
+        wait(&mut h, "ε2/ε3");
+        press(&mut h, word("View: Variants", "Ansicht: Varianten"));
+        wait(&mut h, word("variants in all", "Insgesamt hat die Probe"));
+        picture(&mut h, &format!("varianten-{code}"));
+        if real.is_some() {
+            continue;
+        }
+        // Voreinstellung: selten und Proteinänderung. rs7412 ist häufig und erscheint erst mit allen.
+        assert!(h.query_by_label_contains("p.Arg176Cys").is_none());
+        h.get_by_label_contains("p.Cys282Tyr").click();
+        h.run_steps(3);
+        h.get_by_label("NM_000410.4 (MANE Select)");
+        h.get_by_label(word(
+            "21 of 40 with this variant",
+            "21 von 40 mit dieser Variante",
+        ));
+        picture(&mut h, &format!("varianten-gewaehlt-{code}"));
+        press(
+            &mut h,
+            word(
+                "Show chr6:26,092,913 on the map",
+                "chr6:26,092,913 auf der Karte zeigen",
+            ),
+        );
+        h.run_steps(3);
+        h.get_by_label_contains(word("Map of chr6:26,092,", "Karte von chr6:26,092,"));
+        // Suche über alles führt zu den Varianten eines Gens, auch zu häufigen.
+        h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::K);
+        h.run_steps(2);
+        h.get_by_label(word(
+            "Gene, position, finding, sample or action",
+            "Gen, Stelle, Befund, Probe oder Handlung",
+        ))
+        .type_text("APOE");
+        h.run_steps(2);
+        h.get_by_label_contains(word("Variants of APOE", "Varianten zu APOE"))
+            .click();
+        h.run_steps(3);
+        h.get_by_label_contains("p.Arg176Cys");
+        assert!(h.query_by_label_contains("p.Cys282Tyr").is_none());
+    }
+}
+
+/// Bilder aller Ansichten einer echten fertigen Probe, zum Ansehen: `GENOME_APP_PROBE` nennt ihren
+/// Ordner, `GENOME_APP_BILDER` das Ziel.
+#[test]
+#[ignore = "braucht den Ordner eines fertigen Laufs"]
+fn pictures_of_a_real_sample() {
+    let dir = PathBuf::from(std::env::var_os("GENOME_APP_PROBE").expect("GENOME_APP_PROBE"));
+    let home = Home::new("probe");
+    for (lang, code, full) in [
+        (Lang::En, "en", ": Full result"),
+        (Lang::De, "de", ": Ganzes Ergebnis"),
+    ] {
+        let en = lang == Lang::En;
+        let mut h = open(&home, some_program(&home), lang, [1360.0, 1900.0]);
+        h.state_mut().open_folder(dir.clone());
+        h.run_steps(3);
+        wait(&mut h, full);
+        picture(&mut h, &format!("probe-befunde-{code}"));
+        let tools: Vec<String> = h
+            .query_all_by_label_contains(full)
+            .filter_map(|n| n.accesskit_node().label())
+            .collect();
+        for (i, t) in tools.iter().enumerate() {
+            press(&mut h, t);
+            h.run_steps(3);
+            picture(&mut h, &format!("probe-{i}-{code}"));
+            press(&mut h, if en { "All findings" } else { "Alle Befunde" });
+            h.run_steps(3);
+        }
+        for (view, name) in [
+            ("View: Analysis", "analyse"),
+            ("View: Variants", "varianten"),
+            ("View: Map", "karte"),
+        ] {
+            let de = match name {
+                "analyse" => "Ansicht: Analyse",
+                "varianten" => "Ansicht: Varianten",
+                _ => "Ansicht: Karte",
+            };
+            press(&mut h, if en { view } else { de });
+            h.run_steps(3);
+            if name == "varianten" {
+                wait(&mut h, if en { "in all" } else { "Insgesamt" });
+            }
+            picture(&mut h, &format!("probe-{name}-{code}"));
+        }
+    }
+}
+
 /// Jeder Schlüssel in `t("…")`, `f("…")`, `n("…")` steht in den Texten; jeder Text wird benutzt.
 #[test]
 fn every_text_exists_and_is_used() {

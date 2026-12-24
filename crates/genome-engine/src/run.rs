@@ -183,6 +183,25 @@ impl Run {
         self.state == State::Done && !self.steps.iter().any(|s| s.state == State::Failed)
     }
 
+    /// Zeit in Sekunden, in der mindestens ein Schritt lief. Nach einem Fortsetzen beginnt der
+    /// Lauf neu zu zählen, die Zeiten der früheren Schritte bleiben.
+    pub fn worked(&self) -> i64 {
+        let time = |t: &Option<String>| t.as_deref().and_then(seconds);
+        let mut spans: Vec<(i64, i64)> = self
+            .steps
+            .iter()
+            .filter_map(|s| Some((time(&s.started)?, time(&s.finished)?)))
+            .collect();
+        spans.sort_unstable();
+        let mut until = i64::MIN;
+        let mut sum = 0;
+        for (a, b) in spans {
+            sum += (b - a.max(until)).max(0);
+            until = until.max(b);
+        }
+        sum
+    }
+
     /// Ausgelassene Schritte: ihnen fehlt ein Programm, Daten oder ein Ergebnis davor. Ein neuer
     /// Aufruf holt sie nach, sobald das da ist.
     pub fn skipped(&self) -> usize {
@@ -244,6 +263,27 @@ pub fn seconds(time: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn time_worked_over_a_pause_and_steps_side_by_side() {
+        let at = |s: &str| Some(format!("2026-12-24T{s}Z"));
+        let step = |a, b| Step {
+            started: at(a),
+            finished: at(b),
+            ..Step::default()
+        };
+        let run = Run {
+            steps: vec![
+                step("12:00:00", "12:01:00"),
+                step("09:00:00", "09:10:00"),
+                step("09:05:00", "09:08:00"),
+                step("09:09:00", "09:11:00"),
+                Step::default(),
+            ],
+            ..Run::default()
+        };
+        assert_eq!(run.worked(), 12 * 60);
+    }
 
     #[test]
     fn reads_a_run_with_unknown_fields_and_states() {

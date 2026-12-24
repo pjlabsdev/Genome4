@@ -1,0 +1,13 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr6,length=170805979>
+##contig=<ID=chr19,length=58617616>
+##INFO=<ID=CSQ,Number=.,Type=String,Description="Consequence annotations. Format: Allele|Consequence|IMPACT|SYMBOL|Feature|BIOTYPE|HGVSc|HGVSp|ALLELE_NUM|CANONICAL|MANE_SELECT|MANE_PLUS_CLINICAL">
+##INFO=<ID=gnomAD_AF,Number=A,Type=Float,Description="Frequency">
+##INFO=<ID=ClinVar_CLNSIG,Number=A,Type=String,Description="Significance">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	TEST
+chr6	26092913	rs1800562	G	A	50	PASS	CSQ=A|missense_variant|MODERATE|HFE|NM_000410.4|protein_coding|NM_000410.4:c.845G>A|NP_000401.1:p.Cys282Tyr|1|YES|ENST00000357618.10|;gnomAD_AF=0.0099;ClinVar_ID=9;ClinVar_CLNSIG=Pathogenic;ClinVar_CLNREVSTAT=criteria_provided%2C_multiple_submitters%2C_no_conflicts;ClinVar_CLNDN=Hemochromatosis_type_1	GT:AD:DP	0/1:19,21:40
+chr6	26091179	rs1799945	C	G	50	PASS	CSQ=G|missense_variant|MODERATE|HFE|NM_000410.4|protein_coding|NM_000410.4:c.187C>G|NP_000401.1:p.His63Asp|1|YES|ENST00000357618.10|;gnomAD_AF=0.108	GT:AD:DP	1/1:0,33:33
+chr19	44908822	rs7412	C	T	50	PASS	CSQ=T|missense_variant|MODERATE|APOE|NM_000041.4|protein_coding|NM_000041.4:c.526C>T|NP_000032.1:p.Arg176Cys|1|YES|ENST00000252486.9|;gnomAD_AF=0.078	GT:AD:DP	0/1:15,16:31
+chr19	44909000	.	G	A	50	PASS	CSQ=A|synonymous_variant|LOW|APOE|NM_000041.4|protein_coding|NM_000041.4:c.704G>A||1|YES|ENST00000252486.9|	GT:AD:DP	0/1:15,16:31
+chr19	44900000	.	G	A	50	PASS	CSQ=A|intergenic_variant|MODIFIER||||||1|||	GT:AD:DP	0/1:15,16:31

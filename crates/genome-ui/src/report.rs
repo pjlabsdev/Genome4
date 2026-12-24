@@ -451,7 +451,17 @@ fn quality(ui: &mut Ui, tr: Tr, part: &Part) {
                 ui.label(part.text(&q.label, tr.0));
                 w_code(ui, &part.text(&q.value, tr.0));
                 let need = q.requirement.as_ref().map(|r| part.text(r, tr.0));
-                w_code(ui, &need.unwrap_or_default());
+                let need = need.unwrap_or_default();
+                if need.chars().count() <= 40 {
+                    w_code(ui, &need);
+                } else {
+                    // Umbrechen, damit das Ergebnis daneben im Bild bleibt.
+                    ui.vertical(|ui| {
+                        ui.set_max_width(330.0);
+                        let need = RichText::new(need).font(mono(13.0));
+                        ui.add(egui::Label::new(need).wrap());
+                    });
+                }
                 match q.ok {
                     Some(true) => ui.colored_label(color(p.ok), tr.t("met")),
                     Some(false) => ui.colored_label(color(p.error), tr.t("not-met")),
@@ -529,6 +539,126 @@ fn step(max: f64) -> f64 {
         .unwrap_or(base * 10.0)
 }
 
+/// Ab so vielen Zahlen auf der Achse stehen Balken nebeneinander statt untereinander.
+const MANY: usize = 12;
+
+/// Verlauf oder Säulen über einer Zahlenachse; am Zeiger steht der nächste Wert.
+fn plot(
+    ui: &mut Ui,
+    tr: Tr,
+    kind: ChartKind,
+    axis: &str,
+    value_label: &str,
+    rows: &[Series],
+    max: f64,
+) {
+    let p = palette(ui);
+    let points: Vec<(f64, Option<f64>)> = rows
+        .iter()
+        .filter_map(|r| Some((r.at?, r.values.first().copied())))
+        .collect();
+    let first = points.iter().map(|a| a.0).fold(f64::INFINITY, f64::min);
+    let last = points.iter().map(|a| a.0).fold(f64::NEG_INFINITY, f64::max);
+    // Eine Säule ist so breit wie der kleinste Abstand; der Rand lässt ihr Platz.
+    let gap = points
+        .windows(2)
+        .map(|a| (a[1].0 - a[0].0).abs())
+        .filter(|d| *d > 0.0)
+        .fold(f64::INFINITY, f64::min);
+    let gap = if gap.is_finite() { gap } else { 1.0 };
+    let pad = if kind == ChartKind::Line {
+        0.0
+    } else {
+        gap / 2.0
+    };
+    let (low, high) = (first - pad, (last + pad).max(first - pad + 1e-9));
+    let tick = step(max);
+    let top = (max / tick - 1e-9).ceil() * tick;
+    let digits = |t: f64| usize::try_from((-t.log10().floor()).max(0.0) as i64).unwrap_or(0);
+    let mark = |t: f64| tr.number(t, digits(tick));
+    let left = ui
+        .painter()
+        .layout_no_wrap(mark(top), mono(12.0), color(p.muted))
+        .size()
+        .x;
+    let size = vec2(ui.available_width().min(860.0), 240.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let spoken = format!("{axis}, {value_label}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, &spoken));
+    let q = ui.painter_at(rect);
+    let area = Rect::from_min_max(
+        pos2(rect.left() + left + 10.0, rect.top() + 24.0),
+        pos2(rect.right() - 16.0, rect.bottom() - 42.0),
+    );
+    let x = |v: f64| area.left() + ((v - low) / (high - low)) as f32 * area.width();
+    let y = |v: f64| area.bottom() - (v / top) as f32 * area.height();
+    let small = |at, align, text: &str| {
+        q.text(at, align, text, sans(12.5), color(p.muted));
+    };
+    small(rect.left_top(), Align2::LEFT_TOP, value_label);
+    small(
+        pos2(area.center().x, rect.bottom() - 2.0),
+        Align2::CENTER_BOTTOM,
+        axis,
+    );
+    for i in 0..=(top / tick).round() as usize {
+        let t = i as f64 * tick;
+        let line = if i == 0 { p.muted } else { p.line };
+        q.hline(area.x_range(), y(t), Stroke::new(1.0, color(line)));
+        let at = pos2(area.left() - 6.0, y(t));
+        q.text(
+            at,
+            Align2::RIGHT_CENTER,
+            mark(t),
+            mono(12.0),
+            color(p.muted),
+        );
+    }
+    let across = step(high - low);
+    let mut t = (low / across).ceil() * across;
+    while t <= high {
+        q.vline(
+            x(t),
+            area.bottom()..=area.bottom() + 4.0,
+            Stroke::new(1.0, color(p.muted)),
+        );
+        // `+ 0.0`: aus -0 wird 0.
+        let text = tr.number(t + 0.0, digits(across));
+        let at = pos2(x(t), area.bottom() + 6.0);
+        q.text(at, Align2::CENTER_TOP, text, mono(12.0), color(p.muted));
+        t += across;
+    }
+    let ink = color(p.series[0]);
+    if kind == ChartKind::Line {
+        // Wo ein Wert fehlt, bricht die Linie ab.
+        for run in points.split(|a| a.1.is_none()) {
+            let line = run.iter().filter_map(|(a, v)| Some(pos2(x(*a), y((*v)?))));
+            q.add(egui::Shape::line(line.collect(), Stroke::new(1.5, ink)));
+        }
+    } else {
+        for (a, v) in &points {
+            let v = v.unwrap_or(0.0);
+            let bar = Rect::from_min_max(
+                pos2(x(a - gap * 0.42), y(v)),
+                pos2(x(a + gap * 0.42), area.bottom()),
+            );
+            q.rect_filled(bar, CornerRadius::ZERO, ink);
+        }
+    }
+    let Some(at) = response.hover_pos().filter(|h| area.contains(*h)) else {
+        return;
+    };
+    let near = points
+        .iter()
+        .min_by(|a, b| (x(a.0) - at.x).abs().total_cmp(&(x(b.0) - at.x).abs()));
+    if let Some((a, Some(v))) = near {
+        q.vline(x(*a), area.y_range(), Stroke::new(1.0, color(p.muted)));
+        let exact = |v: f64| tr.number(v, if v.fract() == 0.0 { 0 } else { 3 });
+        let text = format!("{axis}: {}\n{value_label}: {}", exact(*a), exact(*v));
+        response.on_hover_text_at_pointer(text);
+    }
+}
+
 fn chart(
     ui: &mut Ui,
     tr: Tr,
@@ -546,6 +676,10 @@ fn chart(
     let max = rows.iter().map(total).fold(0.0, f64::max);
     if rows.is_empty() || !max.is_finite() || max <= 0.0 {
         w::muted(ui, &tr.t("table-empty"));
+        return;
+    }
+    if kind == ChartKind::Line || rows.len() > MANY && rows.iter().all(|r| r.at.is_some()) {
+        plot(ui, tr, kind, row_label, value_label, rows, max);
         return;
     }
     let tick = step(max);
@@ -627,7 +761,7 @@ fn chart(
         };
         let mut value = r.values.first().copied().unwrap_or(0.0);
         match kind {
-            ChartKind::Bar => bar(0.0, value, p.series[0]),
+            ChartKind::Bar | ChartKind::Line => bar(0.0, value, p.series[0]),
             ChartKind::StackedBar => {
                 let mut at = 0.0;
                 for (k, v) in r.values.iter().enumerate() {

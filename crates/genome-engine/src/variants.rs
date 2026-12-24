@@ -1,0 +1,831 @@
+//! Varianten mit Wirkung aus der annotierten VCF (anno-wgs, auch VEP: `INFO/CSQ`).
+//!
+//! Ein ganzes Genom hat knapp 5 Millionen Varianten. Als Liste nützen nur die, zu denen es etwas
+//! zu sagen gibt: Wirkung auf ein Transkript (hoch, mittel, gering) oder ein Eintrag in ClinVar.
+//! Alle anderen werden gezählt; ihre Umgebung zeigt die Karte. Das Lesen läuft auf allen Kernen
+//! und wird neben den Berichten abgelegt ([`CACHE`]), damit es nur einmal nötig ist.
+
+use crate::genes::{Genome, Region};
+use serde::{Deserialize, Serialize};
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::sync_channel;
+use std::sync::{Arc, Mutex};
+use std::time::UNIX_EPOCH;
+
+pub const CACHE: &str = "app.variants.json";
+/// Steigt, wenn sich [`Variant`] oder die Auswahl ändert; ältere Ablagen gelten dann nicht mehr.
+const FORMAT: u32 = 1;
+const BLOCK: usize = 4 << 20;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Impact {
+    #[default]
+    Modifier,
+    Low,
+    Moderate,
+    High,
+}
+
+impl Impact {
+    fn parse(s: &str) -> Impact {
+        match s {
+            "HIGH" => Impact::High,
+            "MODERATE" => Impact::Moderate,
+            "LOW" => Impact::Low,
+            _ => Impact::Modifier,
+        }
+    }
+}
+
+/// Einstufung in ClinVar, zusammengefasst. Der Wortlaut steht in [`ClinVar::text`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Class {
+    Pathogenic,
+    Conflicting,
+    Uncertain,
+    Benign,
+    /// Arzneimittelwirkung, Risikofaktor, Schutz und anderes.
+    Other,
+}
+
+impl Class {
+    fn parse(s: &str) -> Class {
+        let s = s.to_ascii_lowercase();
+        if s.contains("conflicting") {
+            Class::Conflicting
+        } else if s.contains("pathogenic") {
+            Class::Pathogenic
+        } else if s.contains("uncertain") {
+            Class::Uncertain
+        } else if s.contains("benign") {
+            Class::Benign
+        } else {
+            Class::Other
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClinVar {
+    pub id: String,
+    pub class: Class,
+    pub text: String,
+    pub review: String,
+    pub disease: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Variant {
+    /// Nummer des Chromosoms in [`Genome::contigs`].
+    pub contig: usize,
+    pub pos: u32,
+    pub reference: String,
+    pub alt: String,
+    pub rsid: String,
+    pub gene: String,
+    /// Schwerste Folge am gezeigten Transkript, Begriff der Sequence Ontology.
+    pub consequence: String,
+    pub impact: Impact,
+    pub transcript: String,
+    /// Das gezeigte Transkript ist MANE Select.
+    pub mane: bool,
+    pub coding: String,
+    pub protein: String,
+    /// Schwerere Folge an einem anderen Transkript: Folge, Transkript.
+    pub elsewhere: Option<(String, String)>,
+    /// Häufigkeit in gnomAD; `None`: dort nicht verzeichnet.
+    pub frequency: Option<f32>,
+    pub clinvar: Option<ClinVar>,
+    pub genotype: String,
+    pub homozygous: bool,
+    pub depth: Option<u32>,
+    pub alt_depth: Option<u32>,
+}
+
+impl Variant {
+    pub fn region(&self) -> Region {
+        let len = self.reference.len() as u32;
+        Region {
+            contig: self.contig,
+            start: self.pos,
+            end: self.pos + len.max(1) - 1,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Variants {
+    /// Alle Varianten der Probe, auch die nicht aufgeführten.
+    pub total: u64,
+    pub list: Vec<Variant>,
+    /// Die Datei enthält gnomAD- und ClinVar-Angaben.
+    pub has_frequency: bool,
+    pub has_clinvar: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum VariantsError {
+    #[error("{0}")]
+    Io(#[from] io::Error),
+    #[error("{0}: no annotation (INFO/CSQ)")]
+    NoAnnotation(PathBuf),
+    #[error("{0}: not GRCh38")]
+    OtherAssembly(PathBuf),
+}
+
+#[derive(Serialize, Deserialize)]
+struct Cached {
+    format: u32,
+    size: u64,
+    modified: u64,
+    variants: Variants,
+}
+
+fn stamp(path: &Path) -> io::Result<(u64, u64)> {
+    let m = std::fs::metadata(path).map_err(|e| crate::at(path, e))?;
+    let t = m.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default();
+    Ok((m.len(), t.as_millis() as u64))
+}
+
+/// Liest die Ablage oder, wenn sie fehlt oder nicht mehr passt, die VCF.
+pub fn load(path: &Path, dir: &Path, progress: &Progress) -> Result<Variants, VariantsError> {
+    let (size, modified) = stamp(path)?;
+    let cache = dir.join(CACHE);
+    let known = std::fs::read(&cache)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Cached>(&b).ok())
+        .filter(|c| (c.format, c.size, c.modified) == (FORMAT, size, modified));
+    if let Some(c) = known {
+        return Ok(c.variants);
+    }
+    let variants = scan(path, progress)?;
+    let c = Cached {
+        format: FORMAT,
+        size,
+        modified,
+        variants,
+    };
+    // Ein schreibgeschützter Ordner kostet nur Zeit beim nächsten Öffnen.
+    if let Ok(b) = serde_json::to_vec(&c) {
+        let _ = crate::write_atomic(&cache, &b);
+    }
+    Ok(c.variants)
+}
+
+/// Verbindung zum lesenden Faden.
+#[derive(Debug, Default)]
+pub struct Progress {
+    /// Gelesene Bytes der Datei.
+    pub read: AtomicU64,
+    /// Bricht das Lesen ab, wenn das Ergebnis niemand mehr braucht.
+    pub stop: AtomicBool,
+}
+
+struct Counting<'a, R> {
+    inner: R,
+    count: &'a Progress,
+}
+
+impl<R: Read> Read for Counting<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.count.stop.load(Ordering::Relaxed) {
+            return Err(io::Error::other("stopped"));
+        }
+        let n = self.inner.read(buf)?;
+        self.count.read.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
+    }
+}
+
+/// Spalten von `CSQ` und was im Kopf steht.
+#[derive(Clone, Debug, Default)]
+struct Layout {
+    csq: Vec<String>,
+    frequency: bool,
+    clinvar: bool,
+    other_assembly: bool,
+}
+
+impl Layout {
+    fn line(&mut self, line: &str) {
+        if line.starts_with("##INFO=<ID=CSQ,") {
+            if let Some((_, f)) = line.split_once("Format: ") {
+                let f = f.trim_end_matches(['>', '"', '\r']);
+                self.csq = f.split('|').map(|x| x.trim().to_string()).collect();
+            }
+        } else if line.starts_with("##INFO=<ID=gnomAD_AF,") {
+            self.frequency = true;
+        } else if line.starts_with("##INFO=<ID=ClinVar_CLNSIG,") {
+            self.clinvar = true;
+        } else if let Some(c) = line.strip_prefix("##contig=<ID=") {
+            let g = Genome::grch38();
+            let name = c.split([',', '>']).next().unwrap_or("");
+            let length = c
+                .split_once("length=")
+                .and_then(|(_, l)| l.split([',', '>']).next()?.parse::<u32>().ok());
+            if let (Some(i), Some(l)) = (g.contig(name), length)
+                && i < 24
+                && g.contigs[i].length != l
+            {
+                self.other_assembly = true;
+            }
+        }
+    }
+
+    fn column(&self, name: &str) -> usize {
+        self.csq
+            .iter()
+            .position(|c| c == name)
+            .unwrap_or(usize::MAX)
+    }
+}
+
+struct Columns {
+    allele: usize,
+    consequence: usize,
+    impact: usize,
+    symbol: usize,
+    feature: usize,
+    biotype: usize,
+    coding: usize,
+    protein: usize,
+    canonical: usize,
+    mane: usize,
+    clinical: usize,
+}
+
+pub fn scan(path: &Path, progress: &Progress) -> Result<Variants, VariantsError> {
+    let file = File::open(path).map_err(|e| crate::at(path, e))?;
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // Auspacken und Auswerten teilen sich die Kerne; keiner der beiden Teile darf warten müssen.
+    let workers =
+        std::num::NonZero::new(cores.div_ceil(2)).unwrap_or(std::num::NonZero::<usize>::MIN);
+    let counted = Counting {
+        inner: file,
+        count: progress,
+    };
+    let plain = path.extension().is_none_or(|e| e != "gz" && e != "bgz");
+    std::thread::scope(|scope| {
+        let mut input: Box<dyn Read> = if plain {
+            Box::new(counted)
+        } else {
+            Box::new(Bgzf::new(scope, counted, workers))
+        };
+        read(path, &mut *input, workers.get())
+    })
+}
+
+/// Entpackt BGZF auf mehreren Kernen und liefert die Blöcke in ihrer Reihenfolge.
+struct Bgzf {
+    ready: std::sync::mpsc::Receiver<std::sync::mpsc::Receiver<io::Result<Vec<u8>>>>,
+    block: Vec<u8>,
+    at: usize,
+}
+
+impl Bgzf {
+    fn new<'s, 'e, R: Read + Send + 's>(
+        scope: &'s std::thread::Scope<'s, 'e>,
+        mut input: R,
+        workers: std::num::NonZero<usize>,
+    ) -> Bgzf {
+        type Job = (Vec<u8>, std::sync::mpsc::SyncSender<io::Result<Vec<u8>>>);
+        let (jobs, todo) = sync_channel::<Job>(workers.get() * 2);
+        let todo = Arc::new(Mutex::new(todo));
+        let (order, ready) = sync_channel(workers.get() * 4);
+        for _ in 0..workers.get() {
+            let todo = todo.clone();
+            scope.spawn(move || {
+                loop {
+                    let job = todo.lock().map(|t| t.recv());
+                    let Ok(Ok((packed, back))) = job else { return };
+                    let _ = back.send(unpack(&packed));
+                }
+            });
+        }
+        scope.spawn(move || {
+            loop {
+                let members = match members(&mut input) {
+                    Ok(m) if m.is_empty() => return,
+                    m => m,
+                };
+                let (back, result) = sync_channel(1);
+                if order.send(result).is_err() {
+                    return;
+                }
+                match members {
+                    Ok(m) => {
+                        if jobs.send((m, back)).is_err() {
+                            return;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = back.send(Err(e));
+                        return;
+                    }
+                }
+            }
+        });
+        Bgzf {
+            ready,
+            block: Vec::new(),
+            at: 0,
+        }
+    }
+}
+
+/// Bis zu 64 ganze BGZF-Blöcke am Stück; leer am Ende der Datei.
+fn members(input: &mut impl Read) -> io::Result<Vec<u8>> {
+    let bad = |t: &str| io::Error::new(io::ErrorKind::InvalidData, t.to_string());
+    let mut out = Vec::with_capacity(1 << 20);
+    for _ in 0..64 {
+        let start = out.len();
+        // Fester Kopf: 12 Byte, dann XLEN Byte Zusatzfelder mit der Blockgröße in `BC`.
+        input.by_ref().take(12).read_to_end(&mut out)?;
+        if out.len() == start {
+            break;
+        }
+        let head = &out[start..];
+        if head.len() < 12 || head[..2] != [0x1f, 0x8b] || head[3] & 4 == 0 {
+            return Err(bad("not a BGZF file"));
+        }
+        let extra = usize::from(u16::from_le_bytes([head[10], head[11]]));
+        input.by_ref().take(extra as u64).read_to_end(&mut out)?;
+        let mut fields = out.get(start + 12..start + 12 + extra).unwrap_or(&[]);
+        let mut size = None;
+        while let [a, b, l0, l1, rest @ ..] = fields {
+            let l = usize::from(u16::from_le_bytes([*l0, *l1]));
+            if (*a, *b, l) == (b'B', b'C', 2) && rest.len() >= 2 {
+                size = Some(usize::from(u16::from_le_bytes([rest[0], rest[1]])) + 1);
+            }
+            fields = rest.get(l..).unwrap_or(&[]);
+        }
+        let left = size
+            .and_then(|s| s.checked_sub(12 + extra))
+            .ok_or_else(|| bad("not a BGZF file"))?;
+        if input.by_ref().take(left as u64).read_to_end(&mut out)? < left {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+    }
+    Ok(out)
+}
+
+fn unpack(packed: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(packed.len() * 6);
+    flate2::bufread::MultiGzDecoder::new(packed).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+impl Read for Bgzf {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        while self.at == self.block.len() {
+            let Ok(next) = self.ready.recv() else {
+                return Ok(0);
+            };
+            self.block = next
+                .recv()
+                .map_err(|_| io::Error::other("a worker stopped"))??;
+            self.at = 0;
+        }
+        let n = buf.len().min(self.block.len() - self.at);
+        buf[..n].copy_from_slice(&self.block[self.at..self.at + n]);
+        self.at += n;
+        Ok(n)
+    }
+}
+
+fn read(path: &Path, input: &mut dyn Read, workers: usize) -> Result<Variants, VariantsError> {
+    let mut rest: Vec<u8> = Vec::new();
+    let mut layout = Layout::default();
+    let mut more = true;
+    // Kopf: bis zur ersten Zeile ohne `#`.
+    let body = loop {
+        more &= fill(input, &mut rest)?;
+        let mut at = 0;
+        let mut found = None;
+        while let Some(n) = memchr(&rest[at..]) {
+            if rest[at] != b'#' {
+                found = Some(at);
+                break;
+            }
+            layout.line(&String::from_utf8_lossy(&rest[at..at + n]));
+            at += n + 1;
+        }
+        rest.drain(..found.unwrap_or(at));
+        if found.is_some() || !more {
+            break found.is_some();
+        }
+    };
+    if layout.other_assembly {
+        return Err(VariantsError::OtherAssembly(path.into()));
+    }
+    if layout.csq.is_empty() {
+        return Err(VariantsError::NoAnnotation(path.into()));
+    }
+    let mut out = Variants {
+        has_frequency: layout.frequency,
+        has_clinvar: layout.clinvar,
+        ..Variants::default()
+    };
+    if !body {
+        return Ok(out);
+    }
+    let columns = Columns {
+        allele: layout.column("ALLELE_NUM"),
+        consequence: layout.column("Consequence"),
+        impact: layout.column("IMPACT"),
+        symbol: layout.column("SYMBOL"),
+        feature: layout.column("Feature"),
+        biotype: layout.column("BIOTYPE"),
+        coding: layout.column("HGVSc"),
+        protein: layout.column("HGVSp"),
+        canonical: layout.column("CANONICAL"),
+        mane: layout.column("MANE_SELECT"),
+        clinical: layout.column("MANE_PLUS_CLINICAL"),
+    };
+    let done: Mutex<Vec<(usize, u64, Vec<Variant>)>> = Mutex::default();
+    let (jobs, todo) = sync_channel::<(usize, Vec<u8>)>(workers * 2);
+    let todo = Mutex::new(todo);
+    std::thread::scope(|s| -> io::Result<()> {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let job = todo.lock().map(|t| t.recv());
+                    let Ok(Ok((n, text))) = job else { return };
+                    let (mut total, mut list) = (0, Vec::new());
+                    for line in text.split(|&b| b == b'\n') {
+                        parse_line(line, &columns, &mut total, &mut list);
+                    }
+                    if let Ok(mut d) = done.lock() {
+                        d.push((n, total, list));
+                    }
+                }
+            });
+        }
+        let jobs = jobs;
+        let mut n = 0;
+        loop {
+            if more {
+                more = fill(input, &mut rest)?;
+            }
+            // Nur ganze Zeilen weitergeben; am Ende auch eine ohne Zeilenende.
+            let end = if more {
+                match rest.iter().rposition(|&b| b == b'\n') {
+                    Some(e) => e + 1,
+                    None => continue,
+                }
+            } else {
+                rest.len()
+            };
+            let tail = rest.split_off(end);
+            let _ = jobs.send((n, std::mem::replace(&mut rest, tail)));
+            n += 1;
+            if !more {
+                return Ok(());
+            }
+        }
+    })?;
+    let mut blocks = done.into_inner().unwrap_or_default();
+    blocks.sort_by_key(|b| b.0);
+    for (_, total, list) in blocks {
+        out.total += total;
+        out.list.extend(list);
+    }
+    Ok(out)
+}
+
+/// Hängt bis zu [`BLOCK`] Bytes an; `false` am Ende der Datei.
+fn fill(input: &mut dyn Read, buf: &mut Vec<u8>) -> io::Result<bool> {
+    let n = input.take(BLOCK as u64).read_to_end(buf)?;
+    Ok(n == BLOCK)
+}
+
+fn memchr(b: &[u8]) -> Option<usize> {
+    b.iter().position(|&c| c == b'\n')
+}
+
+struct Info<'a> {
+    csq: &'a str,
+    rsid: &'a str,
+    frequency: &'a str,
+    clinvar: [&'a str; 4],
+}
+
+fn info(text: &str) -> Info<'_> {
+    let mut i = Info {
+        csq: "",
+        rsid: "",
+        frequency: "",
+        clinvar: [""; 4],
+    };
+    for field in text.split(';') {
+        let Some((k, v)) = field.split_once('=') else {
+            continue;
+        };
+        match k {
+            "CSQ" => i.csq = v,
+            "dbSNP" => i.rsid = v,
+            "gnomAD_AF" => i.frequency = v,
+            "ClinVar_ID" => i.clinvar[0] = v,
+            "ClinVar_CLNSIG" => i.clinvar[1] = v,
+            "ClinVar_CLNREVSTAT" => i.clinvar[2] = v,
+            "ClinVar_CLNDN" => i.clinvar[3] = v,
+            _ => {}
+        }
+    }
+    i
+}
+
+/// Wert eines Allels in einem Feld mit `Number=A`.
+fn nth(v: &str, allele: usize) -> Option<&str> {
+    v.split(',')
+        .nth(allele)
+        .filter(|x| !x.is_empty() && *x != ".")
+}
+
+fn decode(s: &str) -> String {
+    s.replace("%3D", "=").replace("%2C", ",").replace('_', " ")
+}
+
+fn parse_line(line: &[u8], columns: &Columns, total: &mut u64, out: &mut Vec<Variant>) {
+    let Ok(line) = std::str::from_utf8(line) else {
+        return;
+    };
+    let line = line.trim_end_matches('\r');
+    if line.is_empty() {
+        return;
+    }
+    let mut t = line.split('\t');
+    let mut next = || t.next().unwrap_or("");
+    let (chrom, pos, id, reference, alts) = (next(), next(), next(), next(), next());
+    let (_qual, filter, info_text, format, sample) = (next(), next(), next(), next(), next());
+    if !matches!(filter, "PASS" | "." | "") {
+        return;
+    }
+    let mut keys = format.split(':');
+    let value = |name: &str, keys: &mut std::str::Split<'_, char>| {
+        let i = keys.position(|k| k == name)?;
+        sample.split(':').nth(i).filter(|v| *v != ".")
+    };
+    let genotype = value("GT", &mut keys).unwrap_or("");
+    let called: Vec<Option<usize>> = genotype.split(['/', '|']).map(|a| a.parse().ok()).collect();
+    // Ohne Spalte einer Probe zählt jedes Allel.
+    let present = |allele: usize| sample.is_empty() || called.contains(&Some(allele + 1));
+    let mine: Vec<usize> = alts
+        .split(',')
+        .enumerate()
+        .filter(|(i, a)| present(*i) && *a != "." && *a != "*")
+        .map(|(i, _)| i)
+        .collect();
+    if mine.is_empty() {
+        return;
+    }
+    *total += mine.len() as u64;
+    let i = info(info_text);
+    let telling = ["|HIGH|", "|MODERATE|", "|LOW|"];
+    if i.clinvar[1].is_empty() && !telling.iter().any(|x| i.csq.contains(x)) {
+        return;
+    }
+    let (Some(contig), Ok(pos)) = (Genome::grch38().contig(chrom), pos.parse()) else {
+        return;
+    };
+    let single = !alts.contains(',');
+    for allele in mine {
+        let clinvar = nth(i.clinvar[1], allele).map(|sig| {
+            let get = |k: usize| nth(i.clinvar[k], allele).map(decode).unwrap_or_default();
+            ClinVar {
+                id: get(0),
+                class: Class::parse(sig),
+                text: decode(sig),
+                review: get(2),
+                disease: get(3).replace('|', ", "),
+            }
+        });
+        let mut v = Variant {
+            contig,
+            pos,
+            reference: reference.into(),
+            alt: alts.split(',').nth(allele).unwrap_or("").into(),
+            rsid: nth(i.rsid, allele)
+                .or(Some(id).filter(|x| x.starts_with("rs")))
+                .unwrap_or("")
+                .replace('&', ", "),
+            clinvar,
+            frequency: nth(i.frequency, allele).and_then(|x| x.parse().ok()),
+            genotype: genotype.into(),
+            homozygous: called.len() > 1 && called.iter().all(|c| *c == Some(allele + 1)),
+            depth: value("DP", &mut format.split(':')).and_then(|x| x.parse().ok()),
+            alt_depth: value("AD", &mut format.split(':'))
+                .and_then(|x| x.split(',').nth(allele + 1)?.parse().ok()),
+            ..Variant::default()
+        };
+        effect(&mut v, i.csq, columns, (!single).then_some(allele + 1));
+        if v.clinvar.is_some() || v.impact > Impact::Modifier || v.elsewhere.is_some() {
+            out.push(v);
+        }
+    }
+}
+
+/// Wählt das Transkript für die Anzeige: MANE vor kanonisch vor den übrigen, darin die schwerste
+/// Folge. Trifft ein anderes Transkript schwerer, steht das in `elsewhere`.
+fn effect(v: &mut Variant, csq: &str, c: &Columns, allele: Option<usize>) {
+    struct Best<'a> {
+        rank: (u8, Impact, usize),
+        fields: Vec<&'a str>,
+    }
+    let mut best: Option<Best> = None;
+    let mut worst: Option<(Impact, usize, &str, &str)> = None;
+    for entry in csq.split(',').filter(|e| !e.is_empty()) {
+        let f: Vec<&str> = entry.split('|').collect();
+        let get = |i: usize| f.get(i).copied().unwrap_or("");
+        if allele.is_some_and(|a| get(c.allele).parse() != Ok(a)) {
+            continue;
+        }
+        let impact = Impact::parse(get(c.impact));
+        let (term, severity) = severest(get(c.consequence));
+        let feature = get(c.feature);
+        // Transkripte ohne vollständigen Leserahmen (nonsense-mediated decay) sind kein Maßstab.
+        let kind = match get(c.biotype) {
+            _ if !get(c.mane).is_empty() || !get(c.clinical).is_empty() => 3,
+            "protein_coding" if get(c.canonical) == "YES" => 2,
+            "protein_coding" => 1,
+            _ => 0,
+        };
+        if impact > Impact::Modifier
+            && kind > 0
+            && worst.is_none_or(|w| (impact, severity) > (w.0, w.1))
+        {
+            worst = Some((impact, severity, term, feature));
+        }
+        // Eine Folge ohne Wirkung am MANE-Transkript des einen Gens verdeckt nicht die Wirkung am
+        // MANE-Transkript des Nachbargens.
+        let rank = (kind, impact, severity);
+        if best.as_ref().is_none_or(|b| rank > b.rank) {
+            best = Some(Best { rank, fields: f });
+        }
+    }
+    let Some(b) = best else { return };
+    let get = |i: usize| b.fields.get(i).copied().unwrap_or("");
+    v.gene = get(c.symbol).into();
+    v.consequence = severest(get(c.consequence)).0.into();
+    v.impact = b.rank.1;
+    v.transcript = get(c.feature).into();
+    v.mane = !get(c.mane).is_empty();
+    let short = |s: &str| s.rsplit_once(':').map_or(s, |x| x.1).replace("%3D", "=");
+    v.coding = short(get(c.coding));
+    v.protein = short(get(c.protein));
+    v.elsewhere = worst
+        .filter(|w| w.0 > v.impact)
+        .map(|w| (w.2.into(), w.3.into()));
+}
+
+/// Folgen nach Schwere, Reihenfolge von Ensembl; vorn die leichteste.
+pub const CONSEQUENCES: [&str; 41] = [
+    "sequence_variant",
+    "intergenic_variant",
+    "regulatory_region_variant",
+    "regulatory_region_amplification",
+    "regulatory_region_ablation",
+    "TF_binding_site_variant",
+    "TFBS_amplification",
+    "TFBS_ablation",
+    "downstream_gene_variant",
+    "upstream_gene_variant",
+    "coding_transcript_variant",
+    "non_coding_transcript_variant",
+    "NMD_transcript_variant",
+    "intron_variant",
+    "non_coding_transcript_exon_variant",
+    "3_prime_UTR_variant",
+    "5_prime_UTR_variant",
+    "mature_miRNA_variant",
+    "coding_sequence_variant",
+    "synonymous_variant",
+    "stop_retained_variant",
+    "start_retained_variant",
+    "incomplete_terminal_codon_variant",
+    "splice_polypyrimidine_tract_variant",
+    "splice_donor_region_variant",
+    "splice_region_variant",
+    "splice_donor_5th_base_variant",
+    "protein_altering_variant",
+    "missense_variant",
+    "inframe_deletion",
+    "inframe_insertion",
+    "feature_truncation",
+    "feature_elongation",
+    "transcript_amplification",
+    "start_lost",
+    "stop_lost",
+    "frameshift_variant",
+    "stop_gained",
+    "splice_donor_variant",
+    "splice_acceptor_variant",
+    "transcript_ablation",
+];
+
+fn severest(terms: &str) -> (&str, usize) {
+    terms
+        .split('&')
+        .map(|t| {
+            let s = CONSEQUENCES.iter().position(|c| *c == t).unwrap_or(0);
+            (t, s)
+        })
+        .max_by_key(|x| x.1)
+        .unwrap_or(("", 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    const HEAD: &str = "##fileformat=VCFv4.2\n##contig=<ID=chr19,length=58617616>\n\
+        ##INFO=<ID=gnomAD_AF,Number=A,Type=Float,Description=\"x\">\n\
+        ##INFO=<ID=ClinVar_CLNSIG,Number=A,Type=String,Description=\"x\">\n\
+        ##INFO=<ID=CSQ,Number=.,Type=String,Description=\"Consequence annotations. Format: Allele|Consequence|IMPACT|SYMBOL|Feature|BIOTYPE|HGVSc|HGVSp|ALLELE_NUM|CANONICAL|MANE_SELECT|MANE_PLUS_CLINICAL\">\n\
+        #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tHG002\n";
+
+    fn scan_text(name: &str, text: &str) -> Result<Variants, VariantsError> {
+        let path = std::env::temp_dir().join(format!("var-{name}-{}.vcf", std::process::id()));
+        std::fs::write(&path, text).unwrap();
+        let r = scan(&path, &Progress::default());
+        std::fs::remove_file(&path).unwrap();
+        r
+    }
+
+    #[test]
+    fn transcript_allele_and_clinvar() {
+        let body = "chr19\t44908822\t.\tC\tT\t50\tPASS\tCSQ=T|missense_variant&splice_region_variant|MODERATE|APOE|ENST1|protein_coding|ENST1:c.526C>T|ENSP1:p.Arg176Cys|1|YES|NM_1|,T|stop_gained|HIGH|APOE|ENST2|protein_coding|||1|||,T|upstream_gene_variant|MODIFIER|APOC1|ENST3|protein_coding|||1|YES|NM_2|;gnomAD_AF=0.07;ClinVar_ID=17848;ClinVar_CLNSIG=Conflicting_classifications_of_pathogenicity;ClinVar_CLNDN=A_b|C%2C_d\tGT:AD:DP\t0/1:14,16:30\n\
+            chr19\t100\t.\tA\tG,T\t50\tPASS\tCSQ=G|synonymous_variant|LOW|X|E1|protein_coding||E1:p.Ala1%3D|1|YES||,T|missense_variant|MODERATE|X|E1|protein_coding|||2|YES||\tGT\t2|2\n\
+            chr19\t200\t.\tA\tG\t50\tPASS\tCSQ=G|intron_variant|MODIFIER|X|E1|protein_coding|||1|YES||\tGT\t0/1\n\
+            chr19\t300\t.\tA\tG\t50\tLowQual\tCSQ=G|missense_variant|MODERATE|X|E1|protein_coding|||1|YES||\tGT\t0/1\n\
+            chr19\t400\t.\tA\tG\t50\tPASS\tCSQ=G|missense_variant|MODERATE|X|E1|protein_coding|||1|YES||\tGT\t0/0\n";
+        let v = scan_text("a", &(HEAD.to_string() + body)).unwrap();
+        assert!(v.has_clinvar && v.has_frequency);
+        assert_eq!((v.total, v.list.len()), (3, 2));
+        let a = &v.list[0];
+        assert_eq!(
+            (a.gene.as_str(), a.protein.as_str()),
+            ("APOE", "p.Arg176Cys")
+        );
+        assert_eq!(a.consequence, "missense_variant");
+        assert_eq!(a.elsewhere, Some(("stop_gained".into(), "ENST2".into())));
+        assert!(a.mane && !a.homozygous);
+        assert_eq!((a.depth, a.alt_depth), (Some(30), Some(16)));
+        let c = a.clinvar.as_ref().unwrap();
+        assert_eq!(
+            (c.class, c.disease.as_str()),
+            (Class::Conflicting, "A b, C, d")
+        );
+        let b = &v.list[1];
+        assert_eq!((b.alt.as_str(), b.impact), ("T", Impact::Moderate));
+        assert!(b.homozygous && b.clinvar.is_none());
+    }
+
+    #[test]
+    fn bgzf_in_order_and_the_same_as_plain() {
+        let line = |i: u32| {
+            format!(
+                "chr19\t{i}\t.\tA\tG\t50\tPASS\tCSQ=G|missense_variant|MODERATE|X|E1|protein_coding|||1|YES||\tGT\t0/1\n"
+            )
+        };
+        let text: String = HEAD.to_string() + &(1..40_000).map(line).collect::<String>();
+        let dir = std::env::temp_dir().join(format!("var-bgzf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("x.vcf.gz");
+        let mut w = noodles::bgzf::io::Writer::new(File::create(&path).unwrap());
+        w.write_all(text.as_bytes()).unwrap();
+        w.finish().unwrap();
+        let read = Progress::default();
+        let v = load(&path, &dir, &read).unwrap();
+        assert_eq!(
+            read.read.load(Ordering::Relaxed),
+            path.metadata().unwrap().len()
+        );
+        assert_eq!(v, scan_text("b", &text).unwrap());
+        assert_eq!(v.list.len(), 39_999);
+        assert!(v.list.windows(2).all(|w| w[0].pos < w[1].pos));
+        // zweites Mal aus der Ablage, ohne die VCF zu lesen
+        let again = Progress::default();
+        assert_eq!(load(&path, &dir, &again).unwrap(), v);
+        assert_eq!(again.read.load(Ordering::Relaxed), 0);
+        // abgeschnittene Datei: Fehler, kein halbes Ergebnis
+        let b = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &b[..b.len() / 2]).unwrap();
+        assert!(load(&path, &dir, &Progress::default()).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn unsuitable_files() {
+        let plain = "##fileformat=VCFv4.2\n#CHROM\tPOS\nchr1\t1\t.\tA\tG\t.\t.\t.\n";
+        let e = scan_text("c", plain).unwrap_err();
+        assert!(matches!(e, VariantsError::NoAnnotation(_)));
+        let old = HEAD.replace("58617616", "59128983");
+        let e = scan_text("d", &old).unwrap_err();
+        assert!(matches!(e, VariantsError::OtherAssembly(_)));
+    }
+}

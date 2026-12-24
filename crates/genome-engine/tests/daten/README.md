@@ -1,6 +1,6 @@
 # Testdaten der Crate genome-engine
 
-Alle Dateien stammen von der öffentlichen GIAB-Probe HG002 (NIST, 60x, GRCh38, novoalign).
+Alle Berichte und Reads stammen von der öffentlichen GIAB-Probe HG002 (NIST, 60x, GRCh38, novoalign).
 
 | Datei | Herkunft |
 |---|---|
@@ -10,3 +10,4 @@ Alle Dateien stammen von der öffentlichen GIAB-Probe HG002 (NIST, 60x, GRCh38, 
 | `hla.report.json` | `hla-wgs report` (1.4.0) aus einem älteren HLA-Ergebnis derselben Probe |
 
 Sie prüfen das Lesen der Formate, nicht die Genauigkeit der Werkzeuge.
+| `varianten.vcf` | von Hand geschrieben: bekannte Varianten (rs1800562, rs1799945, rs7412) und zwei erfundene, erfundene Genotypen; Felder wie von anno-wgs |
