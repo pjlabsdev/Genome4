@@ -319,7 +319,7 @@ fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Cli
             let label = tr.t("variant-quality");
             value(ui, &label, &tr.number(f64::from(q), 0));
         }
-        if let Some(c) = v.caller {
+        if let Some(c) = &v.caller {
             let percent = |p: f32| format!("{} %", tr.number(f64::from(p) * 100.0, 2));
             for (key, p) in [("variant-real", c.variant), ("variant-right", c.genotype)] {
                 if let Some(p) = p {
@@ -329,14 +329,19 @@ fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Cli
         }
         let (level, note) = match v.support() {
             Support::Good => (Certainty::Certain, String::new()),
-            Support::Weak if v.caller.is_some_and(|c| c.unsure) => {
-                let why = v.caller.and_then(|c| c.doubt).map(|d| match d {
+            Support::Weak if v.caller.as_ref().is_some_and(|c| c.unsure) => {
+                let why = v.caller.as_ref().and_then(|c| c.doubt.as_ref());
+                let why = why.map(|d| match d {
                     Doubt::Share => tr.t("doubt-share"),
                     Doubt::Few => tr.t("doubt-few"),
                     Doubt::Length => tr.t("doubt-length"),
                     Doubt::Near => tr.t("doubt-near"),
                     Doubt::Overlap => tr.t("doubt-overlap"),
                     Doubt::Copies => tr.t("doubt-copies"),
+                    Doubt::Quality => tr.t("doubt-quality"),
+                    Doubt::Depth => tr.t("doubt-depth"),
+                    Doubt::Misfit => tr.t("doubt-misfit"),
+                    Doubt::Other(name) => tr.f("doubt-other", &[("name", name)]),
                 });
                 let marked = tr.t("variant-unsure");
                 let note = why.map_or(marked.clone(), |w| format!("{w} {marked}"));
