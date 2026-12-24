@@ -110,7 +110,7 @@ impl Part {
             Part::Index => Some(pins::INDEX_BYTES),
             // gebaute Datenbank mit den Dateien daneben
             Part::Hla => Some(30_000_000),
-            Part::Kir => Some(3_200_000),
+            Part::Kir => Some(5_300_000),
             Part::Anno | Part::Loci => None,
         }
     }

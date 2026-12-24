@@ -50,7 +50,7 @@ genome data get all
 | `ref` | `ref/GRCh38.fa`, `ref/GRCh38.fa.fai` | 3,2 GB | call, anno, loci |
 | `index` | `ref/GRCh38.gcfm` ([Format](../formate/gcfm.md)) | 7,8 GB | fq2bam |
 | `hla` | `hla/`: Datenbank von hla-wgs, Wiederholungsmaske, WMDA-Tabellen | 30 MB | hla |
-| `kir` | `kir/`: Datenbank von kir-wgs | 3,2 MB | kir |
+| `kir` | `kir/`: Datenbank von kir-wgs | 5,2 MB | kir |
 | `anno` | `anno/`: Datenpaket von anno-wgs | 5,7 GB (nennt anno-wgs) | anno |
 | `loci` | `loci/`: Daten von loci-wgs | 25 MB (nennt loci-wgs) | loci |
 
@@ -65,7 +65,7 @@ Feste Stände, im Programm eingetragen (`crates/gc-data/src/pins.rs`), jeweils m
 | `ref` | GCA_000001405.15, GRCh38 no_alt plus hs38d1 (2580 Contigs) | NCBI, ersatzweise 1000 Genomes Project | frei |
 | `hla` | IPD-IMGT/HLA 3.66.0 | GitHub ANHIG/IMGTHLA, fester Commit | CC BY-ND |
 | `hla` | Häufigkeiten | hla-wgs, Stand wie in `tools.json` | MIT |
-| `kir` | IPD-KIR 2.15.0 | GitHub ANHIG/IPDKIR, fester Commit | CC BY-ND |
+| `kir` | IPD-KIR 2.16.0 | GitHub ANHIG/IPDKIR, fester Commit | CC BY-ND |
 
 IPD-IMGT/HLA und IPD-KIR werden wegen ihrer Lizenz nie mitgeliefert, sondern beim Nutzer geladen und
 gebaut. Eine neue Fassung kommt nur mit einer neuen Version von Genome.
