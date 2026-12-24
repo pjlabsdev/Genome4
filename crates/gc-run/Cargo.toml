@@ -1,0 +1,16 @@
+[package]
+name = "gc-run"
+description = "Genome 4.0: der Ablauf von FASTQ oder BAM bis zum Gesamtbericht"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gc-io.workspace = true
+gc-log.workspace = true
+gc-report.workspace = true
+gc-sys.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
