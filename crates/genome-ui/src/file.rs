@@ -7,7 +7,7 @@ use crate::format::{Tr, short_path};
 use crate::icons::{self, Icon};
 use crate::sample::{input_rows, step_name};
 use crate::theme::{bold, color, palette, sans};
-use crate::widgets as w;
+use crate::widgets::{self as w, Tone};
 use crate::{data, new_sample, settings};
 use eframe::egui::{
     self, Align, Align2, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Response, RichText,
@@ -240,8 +240,31 @@ fn open(app: &mut App, ui: &mut Ui, tr: Tr, run: &mut Option<Cmd>) {
     samples(app, ui, tr);
 }
 
+/// Ordner, die gerade nicht da sind. Ohne den Hinweis sähe es aus, als wären die Proben weg.
+fn missing(app: &mut App, ui: &mut Ui, tr: Tr) {
+    let mut forget = None;
+    for d in &app.missing {
+        w::banner(ui, Tone::Warn, |ui| {
+            let path = d.display().to_string();
+            ui.label(tr.f("folder-missing", &[("path", &path)]));
+            if app.library.settings.extra.contains(d)
+                && w::text_button(ui, &tr.t("folder-forget")).clicked()
+            {
+                forget = Some(d.clone());
+            }
+        });
+        ui.add_space(4.0);
+    }
+    if let Some(d) = forget {
+        app.library.forget(&d);
+        app.missing.retain(|x| *x != d);
+        app.settings_changed(ui.ctx());
+    }
+}
+
 fn samples(app: &mut App, ui: &mut Ui, tr: Tr) {
-    if app.loaded && app.samples.is_empty() {
+    missing(app, ui, tr);
+    if app.loaded && app.samples.is_empty() && app.missing.is_empty() {
         w::muted(ui, &tr.t("no-samples"));
     }
     let mut chosen = None;

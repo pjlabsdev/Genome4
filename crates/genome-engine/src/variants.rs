@@ -18,7 +18,7 @@ use std::time::UNIX_EPOCH;
 
 pub const CACHE: &str = "app.variants.json";
 /// Steigt, wenn sich [`Variant`] oder die Auswahl ändert; ältere Ablagen gelten dann nicht mehr.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const BLOCK: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -104,12 +104,49 @@ pub struct Variant {
     pub homozygous: bool,
     pub depth: Option<u32>,
     pub alt_depth: Option<u32>,
+    /// Reads mit einem der Allele (Summe von `AD`), sonst `depth`.
+    pub reads: Option<u32>,
+    /// Genotypqualität (`GQ`, Phred).
+    pub quality: Option<f32>,
 }
+
+/// Wie gut die Reads den Genotyp belegen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Support {
+    Good,
+    /// Tiefe, Qualität oder Anteil liegen unter der Grenze.
+    Weak,
+    /// Die VCF nennt Tiefe oder Qualität nicht.
+    Unstated,
+}
+
+/// Grenzen für [`Support::Good`], dieselben wie in anno-wgs (`funde.rs`).
+pub const MIN_DEPTH: u32 = 10;
+pub const MIN_QUALITY: f32 = 20.0;
+pub const MIN_SHARE: f64 = 0.2;
 
 impl Variant {
     /// Hat eine Wirkung, die sie auch ohne ClinVar in die Liste bringt.
     pub fn has_effect(&self) -> bool {
         self.impact > Impact::Modifier || self.elsewhere.is_some()
+    }
+
+    pub fn support(&self) -> Support {
+        let share = match (self.alt_depth, self.reads) {
+            (Some(a), Some(d)) if d > 0 => f64::from(a) / f64::from(d),
+            _ => 1.0,
+        };
+        let weak = self.depth.is_some_and(|d| d < MIN_DEPTH)
+            || self.quality.is_some_and(|q| q < MIN_QUALITY)
+            || share < MIN_SHARE;
+        // Ein teils offener Genotyp (`./1`) nennt nicht beide Kopien.
+        if weak || self.genotype.contains('.') {
+            Support::Weak
+        } else if self.depth.is_none() || self.quality.is_none() || self.genotype.is_empty() {
+            Support::Unstated
+        } else {
+            Support::Good
+        }
     }
 
     pub fn region(&self) -> Region {
@@ -126,6 +163,8 @@ impl Variant {
 pub struct Variants {
     /// Alle Varianten der Probe, auch die nicht aufgeführten.
     pub total: u64,
+    /// Allele der Probe, die den Filter der Variantensuche nicht bestanden; nicht in `total`.
+    pub filtered: u64,
     pub list: Vec<Variant>,
     /// Die Datei enthält gnomAD- und ClinVar-Angaben.
     pub has_frequency: bool,
@@ -568,7 +607,7 @@ fn read(path: &Path, input: &mut dyn Read, workers: usize) -> Result<Variants, V
         mane: layout.column("MANE_SELECT"),
         clinical: layout.column("MANE_PLUS_CLINICAL"),
     };
-    let done: Mutex<Vec<(usize, u64, Vec<Variant>)>> = Mutex::default();
+    let done: Mutex<Vec<(usize, Tally, Vec<Variant>)>> = Mutex::default();
     let (jobs, todo) = sync_channel::<(usize, Vec<u8>)>(workers * 2);
     let todo = Mutex::new(todo);
     std::thread::scope(|s| -> io::Result<()> {
@@ -577,12 +616,12 @@ fn read(path: &Path, input: &mut dyn Read, workers: usize) -> Result<Variants, V
                 loop {
                     let job = todo.lock().map(|t| t.recv());
                     let Ok(Ok((n, text))) = job else { return };
-                    let (mut total, mut list) = (0, Vec::new());
+                    let (mut tally, mut list) = (Tally::default(), Vec::new());
                     for line in text.split(|&b| b == b'\n') {
-                        parse_line(line, &columns, &mut total, &mut list);
+                        parse_line(line, &columns, &mut tally, &mut list);
                     }
                     if let Ok(mut d) = done.lock() {
-                        d.push((n, total, list));
+                        d.push((n, tally, list));
                     }
                 }
             });
@@ -612,8 +651,9 @@ fn read(path: &Path, input: &mut dyn Read, workers: usize) -> Result<Variants, V
     })?;
     let mut blocks = done.into_inner().unwrap_or_default();
     blocks.sort_by_key(|b| b.0);
-    for (_, total, list) in blocks {
-        out.total += total;
+    for (_, tally, list) in blocks {
+        out.total += tally.total;
+        out.filtered += tally.filtered;
         out.list.extend(list);
     }
     Ok(out)
@@ -672,7 +712,14 @@ fn decode(s: &str) -> String {
     s.replace("%3D", "=").replace("%2C", ",").replace('_', " ")
 }
 
-fn parse_line(line: &[u8], columns: &Columns, total: &mut u64, out: &mut Vec<Variant>) {
+/// Gezählte Allele: mit bestandenem Filter und ohne.
+#[derive(Clone, Copy, Debug, Default)]
+struct Tally {
+    total: u64,
+    filtered: u64,
+}
+
+fn parse_line(line: &[u8], columns: &Columns, tally: &mut Tally, out: &mut Vec<Variant>) {
     let Ok(line) = std::str::from_utf8(line) else {
         return;
     };
@@ -684,9 +731,6 @@ fn parse_line(line: &[u8], columns: &Columns, total: &mut u64, out: &mut Vec<Var
     let mut next = || t.next().unwrap_or("");
     let (chrom, pos, id, reference, alts) = (next(), next(), next(), next(), next());
     let (_qual, filter, info_text, format, sample) = (next(), next(), next(), next(), next());
-    if !matches!(filter, "PASS" | "." | "") {
-        return;
-    }
     let mut keys = format.split(':');
     let value = |name: &str, keys: &mut std::str::Split<'_, char>| {
         let i = keys.position(|k| k == name)?;
@@ -705,7 +749,12 @@ fn parse_line(line: &[u8], columns: &Columns, total: &mut u64, out: &mut Vec<Var
     if mine.is_empty() {
         return;
     }
-    *total += mine.len() as u64;
+    let count = mine.len() as u64;
+    if !matches!(filter, "PASS" | "." | "") {
+        tally.filtered += count;
+        return;
+    }
+    tally.total += count;
     let i = info(info_text);
     let telling = ["|HIGH|", "|MODERATE|", "|LOW|"];
     if i.clinvar[1].is_empty() && !telling.iter().any(|x| i.csq.contains(x)) {
@@ -715,6 +764,9 @@ fn parse_line(line: &[u8], columns: &Columns, total: &mut u64, out: &mut Vec<Var
         return;
     };
     let single = !alts.contains(',');
+    let depth = value("DP", &mut format.split(':')).and_then(|x| x.parse().ok());
+    let counts = value("AD", &mut format.split(':'));
+    let all = counts.and_then(|x| x.split(',').map(|n| n.parse::<u32>().ok()).sum());
     for allele in mine {
         let clinvar = nth(i.clinvar[1], allele).map(|sig| {
             let get = |k: usize| nth(i.clinvar[k], allele).map(decode).unwrap_or_default();
@@ -739,9 +791,10 @@ fn parse_line(line: &[u8], columns: &Columns, total: &mut u64, out: &mut Vec<Var
             frequency: nth(i.frequency, allele).and_then(|x| x.parse().ok()),
             genotype: genotype.into(),
             homozygous: called.len() > 1 && called.iter().all(|c| *c == Some(allele + 1)),
-            depth: value("DP", &mut format.split(':')).and_then(|x| x.parse().ok()),
-            alt_depth: value("AD", &mut format.split(':'))
-                .and_then(|x| x.split(',').nth(allele + 1)?.parse().ok()),
+            depth,
+            alt_depth: counts.and_then(|x| x.split(',').nth(allele + 1)?.parse().ok()),
+            reads: all.or(depth),
+            quality: value("GQ", &mut format.split(':')).and_then(|x| x.parse().ok()),
             ..Variant::default()
         };
         effect(&mut v, i.csq, columns, (!single).then_some(allele + 1));
@@ -888,7 +941,7 @@ mod tests {
             chr19\t400\t.\tA\tG\t50\tPASS\tCSQ=G|missense_variant|MODERATE|X|E1|protein_coding|||1|YES||\tGT\t0/0\n";
         let v = scan_text("a", &(HEAD.to_string() + body)).unwrap();
         assert!(v.has_clinvar && v.has_frequency);
-        assert_eq!((v.total, v.list.len()), (3, 2));
+        assert_eq!((v.total, v.filtered, v.list.len()), (3, 1, 2));
         let a = &v.list[0];
         assert_eq!(
             (a.gene.as_str(), a.protein.as_str()),
@@ -1042,5 +1095,28 @@ mod tests {
         let old = HEAD.replace("58617616", "59128983");
         let e = scan_text("d", &old).unwrap_err();
         assert!(matches!(e, VariantsError::OtherAssembly(_)));
+    }
+
+    #[test]
+    fn a_genotype_with_few_or_poor_reads_is_weak() {
+        let of = |format: &str, sample: &str| {
+            let line = format!(
+                "chr19\t100\t.\tA\tG\t50\tPASS\tCSQ=G|missense_variant|MODERATE|X|E1|protein_coding|||1|YES||\t{format}\t{sample}\n"
+            );
+            let v = scan_text("beleg", &(HEAD.to_string() + &line)).unwrap();
+            v.list[0].support()
+        };
+        for (sample, want) in [
+            ("0/1:14,16:30:99", Support::Good),
+            ("0/1:5,5:10:20", Support::Good),
+            ("0/1:5,4:9:99", Support::Weak),
+            ("0/1:14,16:30:19", Support::Weak),
+            ("0/1:41,10:51:99", Support::Weak),
+            ("./1:0,30:30:99", Support::Weak),
+            ("0/1:14,16:30:.", Support::Unstated),
+        ] {
+            assert_eq!(of("GT:AD:DP:GQ", sample), want, "{sample}");
+        }
+        assert_eq!(of("GT", "0/1"), Support::Unstated);
     }
 }

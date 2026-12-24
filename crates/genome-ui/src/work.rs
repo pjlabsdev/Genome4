@@ -22,7 +22,8 @@ pub enum Pick {
 }
 
 pub enum Msg {
-    Samples(Vec<Sample>),
+    /// Proben und Ordner aus den Einstellungen, die gerade fehlen.
+    Samples(Vec<Sample>, Vec<PathBuf>),
     Tools(Result<Vec<Tool>, String>),
     Picked(Pick, Vec<PathBuf>),
     Data(Result<Status, String>),
@@ -179,14 +180,18 @@ fn watch_samples(
     tx: Sender<Msg>,
     ctx: Context,
 ) {
-    let mut library = Library { home, settings };
-    let mut last: Option<Vec<Sample>> = None;
+    let mut library = Library {
+        home,
+        settings,
+        problem: None,
+    };
+    let mut last: Option<(Vec<Sample>, Vec<PathBuf>)> = None;
     loop {
-        let now = library.samples();
-        let pause = if now.iter().any(|s| s.alive) { 1 } else { 3 };
+        let now = (library.samples(), library.missing());
+        let pause = if now.0.iter().any(|s| s.alive) { 1 } else { 3 };
         if last.as_ref() != Some(&now) {
             last = Some(now.clone());
-            if tx.send(Msg::Samples(now)).is_err() {
+            if tx.send(Msg::Samples(now.0, now.1)).is_err() {
                 return;
             }
             ctx.request_repaint();

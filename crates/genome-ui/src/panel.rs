@@ -18,9 +18,9 @@ use eframe::egui::{
 use genome_engine::evidence::{self, Evidence, Measured};
 use genome_engine::genes::{Genome, Region, thousands};
 use genome_engine::library::Sample;
-use genome_engine::report::{Finding, Part};
+use genome_engine::report::{Certainty, Finding, Part};
 use genome_engine::run::State;
-use genome_engine::variants::Variant;
+use genome_engine::variants::{Support, Variant};
 use std::sync::Arc;
 
 pub(crate) const WIDTH: f32 = 274.0;
@@ -322,6 +322,27 @@ fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Cli
         if let (Some(a), Some(d)) = (v.alt_depth, v.depth) {
             let args = [("alt", &*a.to_string()), ("all", &*d.to_string())];
             value(ui, &tr.t("variant-reads"), &tr.f("variant-reads-of", &args));
+        }
+        if let Some(q) = v.quality {
+            let label = tr.t("variant-quality");
+            value(ui, &label, &tr.number(f64::from(q), 0));
+        }
+        let (level, note) = match v.support() {
+            Support::Good => (Certainty::Certain, String::new()),
+            Support::Weak => (Certainty::None, variants::rule(tr)),
+            Support::Unstated => (Certainty::Unstated, String::new()),
+        };
+        w::small(ui, &tr.t("variant-support"));
+        ui.horizontal(|ui| {
+            w::certainty(ui, level, &certainty_name(tr, level));
+            ui.label(tr.t(match level {
+                Certainty::Certain => "variant-supported",
+                Certainty::None => "uncertain",
+                _ => "unstated",
+            }));
+        });
+        if !note.is_empty() {
+            w::small(ui, &note);
         }
     });
     section(ui, &tr.t("variant-known"), |ui| {

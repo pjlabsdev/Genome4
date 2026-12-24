@@ -216,7 +216,8 @@ impl App {
         match c {
             Cmd::Start => {
                 let s = sample()?;
-                ok(!s.alive, "gate-running")?;
+                ok(!s.alive && !self.children.contains(&s.dir), "gate-running")?;
+                ok(!self.other_runs(&s.dir), "gate-other-runs")?;
                 ok(s.file.is_some(), "start-no-input")?;
                 let all = |r: &Run| r.complete() && r.skipped() == 0;
                 ok(!s.run.as_ref().is_some_and(all), "gate-complete")?;

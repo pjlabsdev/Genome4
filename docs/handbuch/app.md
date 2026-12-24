@@ -38,14 +38,30 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 | Ansicht | Inhalt |
 |---|---|
 | Neue Probe | Dateien auswählen oder ins Fenster ziehen (FASTQ-Paar, BAM, CRAM); die zweite FASTQ-Datei wird gefunden. Name, Analysen, eigene Referenz, freier Speicherplatz. Analysen, denen Daten fehlen, stehen mit dem Grund da |
-| Befunde | Tafel mit den Kernaussagen, je Werkzeug eine farbige Gruppe. Ein Klick auf eine Karte zeigt rechts Sicherheit, Alternativen, Quelle und Gen. Ein Klick auf den Gruppennamen öffnet das ganze Ergebnis: Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur. Nennt eine Tabellenzeile eine Stelle im Genom, führt sie per Klick zur Karte. Kopienzahlen stehen als Punkte über dem Genom, Werte über 6 am oberen Rand. Im Register Befunde lassen sich Sicherheitsstufen ausblenden; die Zahl der ausgeblendeten steht oben |
+| Befunde | Tafel mit den Kernaussagen, je Werkzeug eine farbige Gruppe. Ein Klick auf eine Karte zeigt rechts Sicherheit, Alternativen, Quelle und Gen. Ein Klick auf den Gruppennamen öffnet das ganze Ergebnis: Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur. Nennt eine Tabellenzeile eine Stelle im Genom, führt sie per Klick zur Karte. Kopienzahlen stehen als Punkte über dem Genom, Werte über 6 am oberen Rand. Im Register Befunde lassen sich Sicherheitsstufen ausblenden; die Zahl der ausgeblendeten steht oben. Schritte ohne Ergebnis (gescheitert, angehalten, ausgelassen) stehen über der Tafel: was dort fehlt, ist nicht untersucht |
 | Varianten | alle Varianten mit Wirkung auf ein Gen oder Eintrag in ClinVar als Tabelle. Auswahl nach ClinVar, Wirkung und Häufigkeit, Suche nach Gen, rsID oder Stelle. Ein Klick zeigt rechts Folge, Genotyp, Reads und bekannte Angaben, ein Doppelklick die Stelle auf der Karte; Pfeiltasten wandern durch die Liste. Regeln: [Varianten in der App](verfahren/varianten-in-der-app.md) |
 | Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, die Varianten der Probe als Punkte ([Regeln](verfahren/varianten-in-der-app.md)), Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
-| Vergleich | eine zweite Probe neben der offenen. Befunde: jede Aussage beider Proben, Unterschiede mit Farbstreifen, dazu eigens genannt, wo nur Zahlen wie die Zahl der Reads abweichen. Varianten: nur in einer Probe, in beiden oder mit anderer Kopienzahl. Familie: von welchem Elternteil jede Variante des Kindes kommt ([Regeln](verfahren/varianten-in-der-app.md)). Öffnen auch mit Cmd+K und dem Namen der Probe. Statt einer zweiten Probe geht auch ein früheres Ergebnis derselben Probe (siehe unten), auch wenn es sonst keine Probe gibt |
+| Vergleich | eine zweite Probe neben der offenen. Befunde: jede Aussage beider Proben, Unterschiede mit Farbstreifen (auch eine andere Sicherheit ist ein Unterschied), dazu eigens genannt, wo nur Zahlen wie die Zahl der Reads abweichen. Varianten: nur in einer Probe, in beiden oder mit anderer Kopienzahl. Familie: von welchem Elternteil jede Variante des Kindes kommt ([Regeln](verfahren/varianten-in-der-app.md)). Öffnen auch mit Cmd+K und dem Namen der Probe. Statt einer zweiten Probe geht auch ein früheres Ergebnis derselben Probe (siehe unten), auch wenn es sonst keine Probe gibt |
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
 | Referenzdaten | zeigt je Teil (Referenz, Index, HLA, KIR, Annotation, Zielregionen), ob er da ist, und lädt Fehlendes mit einem Knopf. Ein Balken für alles; das Laden läuft als eigener Prozess weiter, auch wenn die App geschlossen wird, und setzt nach einem Abbruch fort. Dahinter steht [`genome data`](werkzeuge/data.md) |
 | Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Schriftgröße, Ordner, Programm, Prozessorkerne |
+
+## Wenn etwas schiefgeht
+
+| Fall | Was die App tut |
+|---|---|
+| Datei eines Ergebnisses fehlt, ist abgeschnitten oder verändert | nennt sie beim Werkzeug, alles andere bleibt lesbar |
+| Lauf abgestürzt, Strom weg | „Unterbrochen“; Fortsetzen behält fertige Schritte |
+| `genome` endet, bevor `run.json` entsteht | zeigt seine letzten Zeilen unter Analyse |
+| eine andere Probe rechnet gerade | Starten ist gesperrt, weil `genome run` den Arbeitsspeicher für einen Lauf plant |
+| Ordner auf einer abgezogenen Platte | steht als fehlend über den Proben; ein einzeln geöffneter lässt sich aus der Liste nehmen |
+| Einstellungen nicht lesbar | es gelten die Vorgaben, die alte Datei bleibt als `settings.broken.json` |
+| die App kann nicht starten | Fenster des Systems mit dem Grund |
+
+Der Test `kaputt` verfälscht Dateien einer Probe zufällig (löschen, abschneiden, Bytes und Werte ändern)
+und bedient die App danach wahllos. 24 Fälle laufen immer mit. Am 24.12.2026 liefen dazu 200 Fälle mit
+den Dateien eines echten Ergebnisses (HG002, alle Schritte, Dateien bis 3 MB): kein Absturz.
 
 ## Woher ein Befund kommt
 Ein Klick auf einen Befund zeigt rechts, worauf er beruht:

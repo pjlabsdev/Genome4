@@ -11,7 +11,21 @@ Ein Genom hat 4 bis 5 Millionen Varianten. Aufgeführt wird ein Allel, wenn
 - der Filter `PASS` oder leer ist und das Allel im Genotyp der Probe vorkommt, und
 - es an einem Transkript wirkt (`IMPACT` hoch, mittel oder gering) oder in ClinVar steht.
 
-Die übrigen werden gezählt; die Gesamtzahl steht über der Liste.
+Die übrigen werden gezählt; die Gesamtzahl steht über der Liste. Allele, die den Filter der
+Variantensuche nicht bestanden, stehen dort eigens gezählt.
+
+## Unsichere Genotypen
+
+Ein gestrichelter Ring vor dem Genotyp heißt: schwach belegt. Das gilt bei
+
+- weniger als 10 Reads (`DP`),
+- einer Genotypqualität (`GQ`) unter 20,
+- der Variante in weniger als 20 % der Reads (`AD`), oder
+- einem teils offenen Genotyp wie `./1`.
+
+Die ersten drei Grenzen sind dieselben wie im Bericht von anno-wgs. Auf der Karte ist so eine Variante ein Ring
+statt eines Punkts. Nennt die VCF Tiefe oder Qualität nicht, steht in der Seitenleiste „Keine Angabe
+zur Sicherheit“.
 
 ## Welches Transkript gezeigt wird
 

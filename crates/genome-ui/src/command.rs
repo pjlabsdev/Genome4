@@ -6,12 +6,14 @@ use crate::app::App;
 use crate::format::Tr;
 use crate::icons::{self, Icon};
 use crate::map::{self, gene_of};
+use crate::report::certainty_name;
 use crate::sample::{Opened, Tab, step_name};
 use crate::theme::{color, palette, sans};
 use crate::variants;
 use eframe::egui::{self, Align2, Context, CornerRadius, Key, Modifiers, Sense, Ui, vec2};
 use genome_engine::genes::{Genome, Hit, Region};
 use genome_engine::library::Sample;
+use genome_engine::report::Certainty;
 use std::path::PathBuf;
 
 /// Mehr Treffer liest niemand; wer sie braucht, tippt weiter.
@@ -28,7 +30,13 @@ enum Target {
     Run(Cmd),
     Sample(PathBuf),
     Map(Region),
-    Finding(String, usize, Option<Region>),
+    /// Schritt, Nummer im Bericht und Ort des Gens.
+    Finding {
+        step: String,
+        at: usize,
+        gene: Option<Region>,
+        certainty: Certainty,
+    },
     Compare(PathBuf),
     /// Varianten zu einem Gen, einer Stelle oder rsID.
     Variants(String),
@@ -52,12 +60,16 @@ fn items(app: &App, ctx: &Context, tr: Tr, text: &str) -> Vec<Item> {
             Target::Run(c) => c.icon(),
             Target::Sample(_) => Icon::New,
             Target::Map(_) => Icon::Focus,
-            Target::Finding(..) => Icon::Findings,
+            Target::Finding { .. } => Icon::Findings,
             Target::Variants(_) => Icon::Variants,
             Target::Compare(_) => Icon::Compare,
         };
         let key = match &target {
             Target::Run(c) => c.shortcut().map(|k| actions::keys_text(ctx, &k)),
+            Target::Finding { certainty, .. } if *certainty != Certainty::Certain => {
+                let kind = tr.t(kind);
+                Some(format!("{kind} · {}", certainty_name(tr, *certainty)))
+            }
             _ => None,
         };
         out.push(Item {
@@ -140,7 +152,12 @@ fn findings(o: &Opened, s: &Sample, tr: Tr, q: &str, add: &mut impl FnMut(String
                 add(
                     text,
                     "cmd-finding",
-                    Target::Finding(l.step.clone(), i, gene),
+                    Target::Finding {
+                        step: l.step.clone(),
+                        at: i,
+                        gene,
+                        certainty: f.certainty,
+                    },
                 );
             }
         }
@@ -260,10 +277,10 @@ fn go(app: &mut App, ctx: &Context, t: Target) {
                 variants::find(o, &what);
             }
         }
-        Target::Finding(step, i, gene) => {
+        Target::Finding { step, at, gene, .. } => {
             app.file = None;
             let Some(o) = &mut app.opened else { return };
-            o.picked = Some((step.clone(), i));
+            o.picked = Some((step.clone(), at));
             o.tool = Some(step);
             o.tab = Some(Tab::Findings);
             // Die Karte steht beim Umschalten schon an der passenden Stelle.

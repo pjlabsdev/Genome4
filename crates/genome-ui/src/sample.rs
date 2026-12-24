@@ -11,7 +11,6 @@ use crate::variants::{self, VariantsState};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Ui};
 use genome_engine::journal::{self, Journal, Level};
-use genome_engine::launch;
 use genome_engine::library::Sample;
 use genome_engine::report::Part;
 use genome_engine::run::{self, Run, State, Step, StepError};
@@ -87,8 +86,6 @@ pub(crate) struct Opened {
     journal_error: Option<String>,
     query: String,
     level: Level,
-    /// Letzte Zeilen des Programms, wenn es ohne `run.json` endete.
-    output: Option<String>,
 }
 
 impl Opened {
@@ -107,7 +104,6 @@ impl Opened {
             journal_error: None,
             query: String::new(),
             level: Level::Info,
-            output: None,
         }
     }
 
@@ -156,12 +152,18 @@ impl Opened {
                 .position(|l| l.path == path && l.changed == changed);
             next.push(match known {
                 Some(i) => self.parts.swap_remove(i),
-                None => Loaded {
-                    step: step.id.clone(),
-                    part: Part::load(&path).map_err(|e| e.to_string()),
-                    path,
-                    changed,
-                },
+                None => {
+                    // Im neuen Bericht steht unter derselben Nummer vielleicht ein anderer Befund.
+                    if self.picked.as_ref().is_some_and(|p| p.0 == step.id) {
+                        self.picked = None;
+                    }
+                    Loaded {
+                        step: step.id.clone(),
+                        part: Part::load(&path).map_err(|e| e.to_string()),
+                        path,
+                        changed,
+                    }
+                }
             });
         }
         self.parts = next;
@@ -169,18 +171,7 @@ impl Opened {
 
     pub fn started(&mut self, dir: &Path) {
         if self.dir == dir {
-            self.output = None;
             self.tab = Some(Tab::Analysis);
-        }
-    }
-
-    /// Exit 0, 3 und 4 erklärt `run.json`; sonst zählt, was das Programm zuletzt gesagt hat.
-    pub fn ended(&mut self, code: Option<i32>) {
-        if !matches!(code, Some(0 | 3 | 4)) {
-            let text = std::fs::read(self.dir.join(launch::OUTPUT)).unwrap_or_default();
-            let text = String::from_utf8_lossy(&text);
-            let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-            self.output = Some(lines[lines.len().saturating_sub(12)..].join("\n"));
         }
     }
 
@@ -278,7 +269,7 @@ fn analysis(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
         .show(ui, |ui| {
             w::page_keys(ui);
             ui.set_max_width(ui.available_width().min(1000.0));
-            if let Some(out) = &o.output {
+            if let Some(out) = app.outputs.get(&s.dir).filter(|_| !s.alive) {
                 w::banner(ui, Tone::Error, |ui| {
                     ui.label(tr.t("ended-early"));
                     w::code(ui, out);
@@ -434,7 +425,7 @@ fn step_row(ui: &mut Ui, tr: Tr, s: &Sample, step: &Step, has_report: bool) -> b
     open
 }
 
-fn state_key(s: State) -> &'static str {
+pub(crate) fn state_key(s: State) -> &'static str {
     match s {
         State::Waiting => "state-waiting",
         State::Running => "state-running",
