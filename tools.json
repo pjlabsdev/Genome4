@@ -6,7 +6,7 @@
     { "id": "lpa", "repo": "https://github.com/pjlabsdev/lpa-wgs", "bin": "lpa-wgs", "version": "0.1.0", "commit": "1ee49d6a56f0274b03ad7051719ff53cb598ea94" },
     { "id": "brca12", "repo": "https://github.com/pjlabsdev/brca12-wgs", "bin": "brca12-wgs", "version": "2.0.0", "commit": "f213ad45a7146ea6b9d86a93ccc56e9e69748d67" },
     { "id": "apoe", "repo": "https://github.com/pjlabsdev/apoe-wgs", "bin": "apoe-wgs", "version": "1.0.0", "commit": "c678b54cf777b96ac925877ef8e900c5ef0d30b0" },
-    { "id": "loci", "repo": "https://github.com/pjlabsdev/loci-wgs", "bin": "loci-wgs", "version": "0.1.0", "commit": "eb0cd1368c70f8ef4a4a90823fdbbe8ec034532a" },
+    { "id": "loci", "repo": "https://github.com/pjlabsdev/loci-wgs", "bin": "loci-wgs", "version": "0.1.0", "commit": "472500cec7252aeee93a22eddf3e82ccf33ee26a" },
     { "id": "qc", "repo": "https://github.com/pjlabsdev/qc-wgs", "bin": "qc-wgs", "version": "0.2.0", "commit": "e1d6fe0d7e5cc82f1b74b069fd15eda0924a9a64" },
     { "id": "call", "repo": "https://github.com/pjlabsdev/call-wgs", "bin": "call-wgs", "version": "0.1.0", "commit": "050b7c7348d02fea1b20e17119d74f44f70ce23f" },
     { "id": "anno", "repo": "https://github.com/pjlabsdev/anno-wgs", "bin": "anno-wgs", "version": "0.1.0", "commit": "00f0bdf1e698cf4f10a6318e562f486b593328e0" }
