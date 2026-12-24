@@ -110,6 +110,11 @@ fn now_ms() -> u128 {
         .unwrap_or(0)
 }
 
+/// Jetzt, in derselben Schreibweise wie `time` im Protokoll.
+pub fn now_rfc3339() -> String {
+    rfc3339(now_ms())
+}
+
 /// Startet das Protokoll des Laufs. Ein zweiter Aufruf ändert nichts und liefert `false`.
 pub fn init(config: Config) -> io::Result<bool> {
     let jsonl = match &config.jsonl {
