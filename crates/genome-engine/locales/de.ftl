@@ -538,3 +538,7 @@ evidence-finished = Fertig
 evidence-paper = Verfahren und Paper
 evidence-no-validation = Der Bericht dieses Werkzeugs nennt keine Validierung.
 gate-compare = Braucht eine zweite Probe oder ein früheres Ergebnis dieser Probe
+net-offline = Lokal, offline
+net-loading = Lädt Referenzdaten
+net-hint = Gerechnet wird nur auf diesem Rechner. Aus dem Netz kommen nur Referenzdaten, und nur auf Knopfdruck.
+scroll-hint = Bild auf, Bild ab, Pos1 und Ende rollen. Tab wechselt zwischen den Bedienelementen, Leertaste oder Eingabe drückt sie.

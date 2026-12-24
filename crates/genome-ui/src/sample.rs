@@ -276,6 +276,7 @@ fn analysis(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
         .auto_shrink([false, false])
         .id_salt("analyse")
         .show(ui, |ui| {
+            w::page_keys(ui);
             ui.set_max_width(ui.available_width().min(1000.0));
             if let Some(out) = &o.output {
                 w::banner(ui, Tone::Error, |ui| {
@@ -539,6 +540,7 @@ fn log(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
             .stick_to_bottom(true)
             .id_salt("protokoll")
             .show_rows(ui, height, hits.len(), |ui, range| {
+                w::page_keys(ui);
                 for e in &hits[range] {
                     let (word, tone) = match e.level {
                         Level::Error => ("ERROR", p.error),

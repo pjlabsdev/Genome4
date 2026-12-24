@@ -538,3 +538,7 @@ evidence-finished = Finished
 evidence-paper = Method and paper
 evidence-no-validation = The report of this tool states no validation.
 gate-compare = Needs a second sample or an earlier result of this one
+net-offline = Local, offline
+net-loading = Loading reference data
+net-hint = Everything is computed on this computer. Only reference data is loaded from the internet, and only when you ask for it.
+scroll-hint = Page up, page down, Home and End scroll. Tab moves between controls, Space or Enter presses them.

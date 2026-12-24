@@ -477,6 +477,7 @@ fn rows<'a>(
         .auto_shrink([false, false])
         .id_salt("varianten")
         .show_viewport(ui, |ui, view| {
+            w::page_keys(ui);
             let top = ui.min_rect().top();
             ui.set_height(ROW * shown.len() as f32);
             let width = ui.available_width();

@@ -78,6 +78,8 @@ Cmd+K oder Cmd+F (Windows und Linux: Strg) öffnet ein Feld für alles: Gen (`BR
 Zu Genen und rsIDs führt ein Treffer auch in die Varianten.
 Pfeiltasten wählen, Eingabe springt hin. Alle Tastenkürzel zeigt F1.
 Cmd mit `+`, `-` und `0` ändert die Größe von Schrift und Bedienelementen; die App merkt sie sich.
+Bild auf, Bild ab, Pos1 und Ende rollen die Ansicht. Alles Anklickbare ist mit Tab erreichbar und hat
+einen Namen für Bildschirmleser (Test `everything_clickable_has_a_name_and_takes_the_focus`).
 
 ## Karte bedienen
 
@@ -128,6 +130,9 @@ Der Ring beschreibt nur die Sicherheit der Aussage, nie ihre Bedeutung für die 
 
 Die App öffnet selbst keine Netzverbindung. Nur auf Knopfdruck lädt `genome data` die Referenzdaten; gesendet werden
 dabei keine eigenen Daten. Verweise auf Literatur öffnet der Browser des Systems.
+Die Statusleiste zeigt „Lokal, offline“ und während des Ladens „Lädt Referenzdaten“, sofern das Fenster breit
+genug ist. Die Anzeige folgt der Sperre von `genome data`; Nachfragen der Werkzeuge nach neuen Fassungen
+schaltet `genome run` ab.
 
 ## Nachweis
 

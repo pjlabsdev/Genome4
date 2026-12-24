@@ -61,6 +61,12 @@ fn loadable(p: &Part) -> bool {
     p.state != PartState::Ready && p.note.is_none()
 }
 
+impl Data {
+    pub(crate) fn is_loading(&self) -> bool {
+        self.busy
+    }
+}
+
 impl App {
     pub(crate) fn data_status(&mut self, r: Result<Status, String>) {
         if let Ok(s) = &r

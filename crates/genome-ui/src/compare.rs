@@ -412,6 +412,7 @@ fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 
             .auto_shrink([false, false])
             .id_salt("vergleich")
             .show(ui, |ui| {
+                w::page_keys(ui);
                 let mut any = false;
                 for (name, pa, pb, lines) in &tools {
                     let visible = |l: &&Line| all || l.alike != Alike::Same;
