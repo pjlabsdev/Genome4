@@ -7,7 +7,7 @@
 //! bleibt. Ob der Inhalt stimmt, entscheidet nicht die Verbindung, sondern die SHA-256 danach.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -69,10 +69,14 @@ impl Client {
     ) -> Result<u64> {
         let mut file = OpenOptions::new()
             .create(true)
-            .append(true)
+            // nicht `append`: damit ließe sich die Datei unter Windows nicht kürzen
+            .write(true)
+            .truncate(false)
             .open(part)
             .map_err(|e| error::io(part, &e))?;
-        let mut have = file.metadata().map_err(|e| error::io(part, &e))?.len();
+        let mut have = file
+            .seek(SeekFrom::End(0))
+            .map_err(|e| error::io(part, &e))?;
         if bytes.is_some_and(|b| have > b) {
             restart(&mut file, part, &mut have)?;
         }
@@ -214,7 +218,9 @@ fn config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
 }
 
 fn restart(file: &mut File, part: &Path, have: &mut u64) -> Result<()> {
-    file.set_len(0).map_err(|e| error::io(part, &e))?;
+    file.set_len(0)
+        .and_then(|()| file.rewind())
+        .map_err(|e| error::io(part, &e))?;
     *have = 0;
     Ok(())
 }

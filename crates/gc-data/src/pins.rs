@@ -27,7 +27,7 @@ pub const REFERENCE: Spec = Spec {
 pub const REF_SOURCES: &[RefSource] = &[
     RefSource {
         url: "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/001/405/GCA_000001405.15_GRCh38/seqs_for_alignment_pipelines.ucsc_ids/GCA_000001405.15_GRCh38_no_alt_plus_hs38d1_analysis_set.fna.gz",
-        bytes: None,
+        bytes: Some(874_637_925),
     },
     // enthält dieselben Contigs und dazu ALT und HLA, unkomprimiert
     RefSource {

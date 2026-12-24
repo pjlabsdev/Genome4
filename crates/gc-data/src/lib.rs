@@ -78,7 +78,7 @@ pub fn data_dir(given: Option<PathBuf>) -> Result<PathBuf> {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
-    given
+    let dir = given
         .or_else(|| env("GENOME_DATA"))
         .or_else(|| {
             if cfg!(windows) {
@@ -99,7 +99,9 @@ pub fn data_dir(given: Option<PathBuf>) -> Result<PathBuf> {
                 "Weder --data-dir noch GENOME_DATA noch ein Benutzerordner ist gesetzt",
                 "--data-dir ORDNER angeben",
             )
-        })
+        })?;
+    // Vollständiger Pfad, damit Meldungen und Kindprozesse nicht vom Arbeitsordner abhängen.
+    std::path::absolute(&dir).map_err(|e| error::io(&dir, &e))
 }
 
 /// Zustand aller Teile, ohne Prüfsummen und ohne Netz.
@@ -224,7 +226,10 @@ fn lock(dir: &Path) -> Result<std::fs::File> {
     let path = dir.join("genome-data.lock");
     let file = std::fs::OpenOptions::new()
         .create(true)
-        .append(true)
+        // Windows sperrt nur Dateien, die zum Lesen und Schreiben offen sind
+        .read(true)
+        .write(true)
+        .truncate(false)
         .open(&path)
         .map_err(|e| error::io(&path, &e))?;
     match file.try_lock() {
@@ -251,4 +256,26 @@ pub fn human(bytes: u64) -> String {
         (b / 1e3, "kB")
     };
     format!("{v:.1} {unit}").replace('.', ",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_one_run_may_change_a_folder() {
+        let d = std::env::temp_dir().join(format!("gc-data-sperre-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let first = lock(&d).unwrap();
+        assert_eq!(lock(&d).unwrap_err().code, "DATEN.GESPERRT");
+        drop(first);
+        drop(lock(&d).unwrap());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn sizes_read_like_german_text() {
+        assert_eq!(human(3_157_546_955), "3,2 GB");
+        assert_eq!(human(29_900_000), "29,9 MB");
+    }
 }

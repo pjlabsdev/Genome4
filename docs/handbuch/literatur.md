@@ -27,8 +27,8 @@ noch einmal gegen die Originale geprüft.
 | Li et al. 2009 | Li H, Handsaker B, Wysoker A, et al. The Sequence Alignment/Map format and SAMtools. Bioinformatics 25:2078-2079, 2009. | SAM/BAM |
 | Schneider et al. 2017 | Schneider VA, Graves-Lindsay T, Howe K, et al. Evaluation of GRCh38 and de novo haploid genome assemblies demonstrates the enduring quality of the reference assembly. Genome Research 27:849-864, 2017. | Referenz GRCh38 |
 | Byrska-Bishop et al. 2022 | Byrska-Bishop M, Evani US, Zhao X, et al. High-coverage whole-genome sequencing of the expanded 1000 Genomes Project cohort including 602 trios. Cell 185:3426-3440, 2022. | Ersatzquelle der Referenz |
-| Robinson et al. 2020 | Robinson J, Barker DJ, Georgiou X, et al. IPD-IMGT/HLA Database. Nucleic Acids Research 48:D948-D955, 2020. | HLA-Datenbank |
-| Robinson et al. 2024 | Robinson J, Barker DJ, Marsh SGE. 25 years of the IPD-IMGT/HLA Database. HLA 103:e15549, 2024. | IPD-Datenbanken |
+| Robinson & Marsh 2023 | Robinson J, Marsh SGE. The IPD-IMGT/HLA Database. Nucleic Acids Research 51:D1053-D1060, 2023. | HLA-Datenbank |
+| Robinson et al. 2005 | Robinson J, Waller MJ, Stoehr P, Marsh SGE. IPD: the Immuno Polymorphism Database. Nucleic Acids Research 33:D523-D526, 2005. | IPD-KIR |
 | SAM-Spezifikation | The SAM/BAM Format Specification Working Group. Sequence Alignment/Map Format Specification. hts-specs. | BAM und BGZF im Einzelnen |
 
 ## Quelltexte, an denen der Nachbau geprüft wird

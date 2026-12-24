@@ -29,7 +29,8 @@ enum DataCommand {
         /// ref, index, hla, kir, anno, loci oder all
         #[arg(required = true, value_parser = parts)]
         teile: Vec<Parts>,
-        /// Nur für `ref`: vorhandene FASTA (auch gzip) prüfen und übernehmen statt laden
+        /// Vorhandenes statt eines Downloads: für `ref` eine FASTA (auch gzip), für `anno` der Ordner
+        /// mit den Stücken des Datenpakets. Geprüft wird beides.
         #[arg(long)]
         from: Option<PathBuf>,
         /// Protokoll als JSON-Zeilen (Vorgabe: `genome-data.log.jsonl` im Datenordner)
@@ -84,9 +85,19 @@ fn execute(args: &DataArgs, build_index: IndexBuilder<'_>) -> Result<i32> {
                 .copied()
                 .filter(|p| teile.iter().any(|t| t.0.contains(p)))
                 .collect();
-            if from.is_some() && !chosen.contains(&Part::Ref) {
-                eprintln!("Fehler: --from gilt nur für den Teil ref");
-                return Ok(2);
+            if let Some(p) = from {
+                let (part, kind) = if p.is_dir() {
+                    (
+                        Part::Anno,
+                        "Ein Ordner bei --from gilt nur für den Teil anno",
+                    )
+                } else {
+                    (Part::Ref, "Eine Datei bei --from gilt nur für den Teil ref")
+                };
+                if !chosen.contains(&part) {
+                    eprintln!("Fehler: {kind}");
+                    return Ok(2);
+                }
             }
             start_log(&dir, "data.get", log)?;
             gc_log::run_header(json!({

@@ -11,7 +11,7 @@ HLA- und KIR-Datenbank, Annotationspaket und die Daten von loci-wgs. Zeigt, was 
 
 ```bash
 genome data status [--json] [--data-dir ORDNER]
-genome data get <ref|index|hla|kir|anno|loci|all>... [--from FASTA] [--log DATEI]
+genome data get <ref|index|hla|kir|anno|loci|all>... [--from PFAD] [--log DATEI]
 genome data verify [--log DATEI]
 ```
 
@@ -25,7 +25,7 @@ genome data verify [--log DATEI]
 |---|---|---|
 | `--data-dir ORDNER` | siehe unten | Datenordner |
 | `--json` | aus | Zustand als JSON statt als Tabelle, bei allen drei Befehlen |
-| `--from FASTA` | | nur `ref`: eine vorhandene FASTA (auch gzip) prüfen und übernehmen, statt zu laden |
+| `--from PFAD` | | Vorhandenes prüfen und übernehmen, statt zu laden: eine FASTA (auch gzip) für `ref`, ein Ordner mit den Stücken des Datenpakets für `anno` |
 | `--log DATEI` | `genome-data.log.jsonl` im Datenordner | Lauf-Protokoll |
 
 Rückgabewert: 0 fertig, 3 ein Teil von mehreren gescheitert, 1 gescheitert, 2 falscher Aufruf.
@@ -77,7 +77,7 @@ wird in `GENOME_TOOLS`, dann im Ordner `tools` neben `genome`, dann neben `genom
 - `genome-data.json` im Datenordner: je fertigem Teil Stand, Quelle, Dateien mit Größe und SHA-256.
 - `genome-data.log.jsonl`: [Lauf-Protokoll](../protokollierung.md). Fortschritt steht in
   `DATEN.FORTSCHRITT` und beim Index in `STUFE.LEBT`, beide mit `done`, `total`, `unit` und `eta_s`.
-- `<programm>.ausgabe.txt`: Ausgabe des zuletzt gestarteten Programms.
+- `<programm>.ausgabe.txt`: Ausgabe des zuletzt gestarteten Programms; `anno-wgs.log.jsonl`: das eigene Protokoll von anno-wgs.
 - Mit `--json` der Zustand, Schema `genome.data.v1`: `data_dir`, `free_bytes`, `ready` (alles
   bereit) und `parts`. Je Teil:
 
@@ -115,13 +115,15 @@ wird in `GENOME_TOOLS`, dann im Ordner `tools` neben `genome`, dann neben `genom
 | Prüfung | Ergebnis |
 |---|---|
 | Referenz: eigener Weg gegen ein unabhängiges Skript aus derselben Quelle (1000 Genomes) | gleiche SHA-256 |
+| Referenz aus NCBI (0,87 GB gzip) und aus 1000 Genomes (3,26 GB) | beide geladen, gleiche SHA-256 |
+| Lauf nach 1,7 GB hart beendet, neu gestartet | setzt fort, SHA-256 stimmt |
 | Index: Bau über `genome data` gegen `genome index build` | gleiche SHA-256 |
 | HLA und KIR: Bau über `genome data` gegen den Aufruf der Programme von Hand | byte-gleich |
 | Abgerissene Verbindung, späterer Lauf, Server ohne Bereiche, falsche Größe, tote Quelle | Tests in `gc-data` gegen einen Server auf dem eigenen Rechner |
 | Eine veränderte Base bei gleicher Dateigröße | `verify` findet sie (Test) |
 | Andere Referenz (fehlendes Contig, andere Länge, andere Basen) | abgelehnt, mit Ort (Test) |
 
-NCBI_ZEILE
+Gemessen am 24.12.2026 in einem Linux-Container (4 Kerne, 15 GB). HLA und KIR zusammen brauchten dort 2,5 Minuten.
 
 ## Grenzen
 - Nur GRCh38. GRCh37 ist nicht vorgesehen.
@@ -140,5 +142,5 @@ Ursache beheben und denselben Befehl noch einmal starten, Geladenes bleibt erhal
 Keiner. Die Stände stehen in `genome-data.json`.
 
 ## Literatur
-Robinson et al. 2020 und 2024 (IPD-IMGT/HLA und IPD-KIR), Schneider et al. 2017 (GRCh38), Byrska-Bishop et al. 2022
+Robinson & Marsh 2023 (IPD-IMGT/HLA), Robinson et al. 2005 (IPD-KIR), Schneider et al. 2017 (GRCh38), Byrska-Bishop et al. 2022
 (1000 Genomes, Quelle der Ersatzdatei). Siehe [Literatur](../literatur.md).

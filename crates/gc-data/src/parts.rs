@@ -216,7 +216,7 @@ impl Part {
             }
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
                 s.bytes_needed = v["bytes_needed"].as_u64();
-                if let Some(x) = v["version"].as_str() {
+                if let Some(x) = v["pack_version"].as_str() {
                     s.version = x.to_string();
                 }
             }
@@ -235,7 +235,7 @@ impl Part {
                     dir,
                     &pins::REFERENCE,
                     pins::REF_SOURCES,
-                    o.from.as_deref(),
+                    o.from.as_deref().filter(|p| !p.is_dir()),
                     &|| http::Client::new(),
                 )?
             }
@@ -259,11 +259,25 @@ impl Part {
                 let folder = dir.join(self.id());
                 make_folder(&folder)?;
                 let log = dir.join(format!("{name}.ausgabe.txt"));
-                let args: Vec<&OsStr> = match self {
-                    Part::Anno => vec!["paket".as_ref(), "laden".as_ref(), folder.as_os_str()],
-                    _ => vec!["setup".as_ref(), folder.as_os_str()],
-                };
-                return tools::run(self.id(), &program, &args, &log);
+                if self == Part::Loci {
+                    let args = ["setup".as_ref(), folder.as_os_str()];
+                    return tools::run(self.id(), &program, &args, &log, None);
+                }
+                // anno-wgs schreibt seinen Fortschritt nach `PREFIX.log.jsonl`.
+                let prefix = dir.join(name);
+                let own_log = dir.join(format!("{name}.log.jsonl"));
+                remove(&own_log)?;
+                let mut args: Vec<&OsStr> = vec![
+                    "paket".as_ref(),
+                    "laden".as_ref(),
+                    folder.as_os_str(),
+                    "--log".as_ref(),
+                    prefix.as_os_str(),
+                ];
+                if let Some(source) = o.from.as_deref().filter(|p| p.is_dir()) {
+                    args.extend(["--quelle".as_ref(), source.as_os_str()]);
+                }
+                return tools::run(self.id(), &program, &args, &log, Some(&own_log));
             }
         };
         state.parts.insert(self.id().to_string(), entry);
@@ -283,7 +297,7 @@ impl Part {
                 Part::Anno => vec!["paket".as_ref(), "pruefen".as_ref(), folder.as_os_str()],
                 _ => vec!["setup".as_ref(), folder.as_os_str(), "--check".as_ref()],
             };
-            return tools::run(self.id(), &program, &args, &log);
+            return tools::run(self.id(), &program, &args, &log, None);
         }
         let Some(entry) = state.parts.get(self.id()).cloned() else {
             return Ok(());
@@ -613,6 +627,7 @@ fn get_hla(dir: &Path) -> Result<PartEntry> {
             part.as_os_str(),
         ],
         &dir.join("hla-wgs.ausgabe.txt"),
+        None,
     )?;
     expect_files("hla-wgs", &part, &["hladb.json.gz", "panel.fa", "format"])?;
     for pin in pins::HLA_BESIDE {
@@ -643,6 +658,7 @@ fn get_kir(dir: &Path) -> Result<PartEntry> {
         &program,
         &["build-db".as_ref(), dat.as_os_str(), part.as_os_str()],
         &log,
+        None,
     )?;
     expect_files("kir-wgs", &part, &["kirdb.json.gz"])?;
     // das Programm muss seine eigene Datenbank lesen können
@@ -651,6 +667,7 @@ fn get_kir(dir: &Path) -> Result<PartEntry> {
         &program,
         &["--check-db".as_ref(), part.as_os_str()],
         &log,
+        None,
     )?;
     let e = entry(
         pins::KIR_VERSION,

@@ -1,10 +1,10 @@
 //! Die eigenen Werkzeuge finden und als Kindprozess starten.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -57,12 +57,42 @@ pub fn ask(program: &Path, args: &[&str]) -> Option<(i32, String)> {
     ))
 }
 
+/// Liest, was ein Programm seit dem letzten Mal an sein eigenes Protokoll angehängt hat.
+struct Follower {
+    path: PathBuf,
+    at: u64,
+    rest: Vec<u8>,
+}
+
+impl Follower {
+    fn lines(&mut self) -> Vec<String> {
+        let Ok(mut f) = std::fs::File::open(&self.path) else {
+            return Vec::new();
+        };
+        if f.seek(SeekFrom::Start(self.at)).is_err() {
+            return Vec::new();
+        }
+        self.at += f.read_to_end(&mut self.rest).unwrap_or(0) as u64;
+        // Eine angefangene Zeile bleibt für das nächste Mal liegen.
+        let Some(end) = self.rest.iter().rposition(|&b| b == b'\n') else {
+            return Vec::new();
+        };
+        let whole: Vec<u8> = self.rest.drain(..=end).collect();
+        String::from_utf8_lossy(&whole)
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+}
+
 /// Startet ein Programm, schreibt seine Ausgabe nach `log` und gibt sie an das Protokoll weiter.
+/// `own_log`: eigenes Protokoll des Programms (`genome.log.v1`), aus dem der Fortschritt kommt.
 pub fn run(
     part: &'static str,
     program: &Path,
     args: &[&std::ffi::OsStr],
     log: &Path,
+    own_log: Option<&Path>,
 ) -> Result<()> {
     let name = program
         .file_stem()
@@ -112,11 +142,25 @@ pub fn run(
     }
     drop(tx);
     let mut last = String::new();
+    let mut follower = own_log.map(|p| Follower {
+        path: p.to_path_buf(),
+        at: 0,
+        rest: Vec::new(),
+    });
+    let mut quiet = Instant::now();
     loop {
-        let line = match rx.recv_timeout(Duration::from_secs(10)) {
+        let line = match rx.recv_timeout(Duration::from_secs(2)) {
             Ok(line) => line,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                stage.heartbeat(0, || json!({ "letzte_zeile": last }));
+                let news = follower.as_mut().map(Follower::lines).unwrap_or_default();
+                // Von mehreren Meldungen seit dem letzten Blick zählt nur die neueste.
+                if let Some(f) = news.iter().rev().find_map(|l| progress_line(part, l)) {
+                    gc_log::info("DATEN.FORTSCHRITT", &name, f);
+                    quiet = Instant::now();
+                } else if quiet.elapsed() >= Duration::from_secs(10) {
+                    stage.heartbeat(0, || json!({ "letzte_zeile": last }));
+                    quiet = Instant::now();
+                }
                 continue;
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -173,12 +217,28 @@ mod tests {
     fn a_failing_program_is_reported_with_its_last_words() {
         let me = std::env::current_exe().unwrap();
         let log = std::env::temp_dir().join(format!("gc-data-kind-{}.txt", std::process::id()));
-        run("kir", &me, &["--list".as_ref()], &log).unwrap();
+        run("kir", &me, &["--list".as_ref()], &log, None).unwrap();
         assert!(std::fs::read_to_string(&log).unwrap().contains(": test"));
-        let e = run("kir", &me, &["--gibt-es-nicht".as_ref()], &log).unwrap_err();
+        let e = run("kir", &me, &["--gibt-es-nicht".as_ref()], &log, None).unwrap_err();
         assert_eq!(e.code, "DATEN.KINDPROZESS");
         assert!(e.cause.contains("gibt-es-nicht"), "{}", e.cause);
         std::fs::remove_file(log).unwrap();
+    }
+
+    #[test]
+    fn a_growing_log_is_read_line_by_line() {
+        let p = std::env::temp_dir().join(format!("gc-data-folgen-{}.jsonl", std::process::id()));
+        let mut f = Follower {
+            path: p.clone(),
+            at: 0,
+            rest: Vec::new(),
+        };
+        assert!(f.lines().is_empty());
+        std::fs::write(&p, "eins\nzw").unwrap();
+        assert_eq!(f.lines(), ["eins"]);
+        std::fs::write(&p, "eins\nzwei\ndrei\n").unwrap();
+        assert_eq!(f.lines(), ["zwei", "drei"]);
+        std::fs::remove_file(p).unwrap();
     }
 
     #[test]
