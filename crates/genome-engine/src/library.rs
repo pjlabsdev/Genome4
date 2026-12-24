@@ -97,6 +97,25 @@ impl NameProblem {
     }
 }
 
+/// Zieht den Ordner der App einmal von `old` nach `new` um und gibt den gültigen zurück. Es bleibt
+/// beim alten, solange darin eine Analyse läuft oder wenn der Umzug misslingt.
+pub fn move_home(old: &Path, new: PathBuf) -> PathBuf {
+    if new.exists() || !old.is_dir() {
+        return new;
+    }
+    let samples = std::fs::read_dir(old.join("samples"));
+    let busy = samples
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| run::is_alive(&e.path()));
+    let parent = new.parent().map_or(Ok(()), std::fs::create_dir_all);
+    if busy || parent.is_err() || std::fs::rename(old, &new).is_err() {
+        return old.to_path_buf();
+    }
+    new
+}
+
 /// Der Name wird Ordner- und Dateiname, auf allen drei Systemen.
 pub fn check_name(name: &str, parent: &Path) -> Result<(), NameProblem> {
     if name.is_empty() {
@@ -408,5 +427,24 @@ mod tests {
         }
         assert_eq!(check_name("", p), Err(NameProblem::Empty));
         assert_eq!(check_name(&"x".repeat(65), p), Err(NameProblem::TooLong));
+    }
+
+    #[test]
+    fn the_former_folder_moves_once_and_not_during_a_run() {
+        let h = Home::new("umzug");
+        let (old, new) = (h.0.join("Genome 4"), h.0.join("Genome4").join("app"));
+        assert_eq!(move_home(&old, new.clone()), new, "nichts umzuziehen");
+        let sample = old.join("samples").join("HG002");
+        std::fs::create_dir_all(&sample).unwrap();
+        let lock = std::fs::File::create(sample.join(run::LOCK)).unwrap();
+        lock.lock().unwrap();
+        assert_eq!(move_home(&old, new.clone()), old);
+        drop(lock);
+        assert_eq!(move_home(&old, new.clone()), new);
+        assert!(new.join("samples").join("HG002").is_dir() && !old.exists());
+        // Steht der neue schon, bleibt ein alter unberührt liegen.
+        std::fs::create_dir_all(&old).unwrap();
+        assert_eq!(move_home(&old, new.clone()), new);
+        assert!(old.is_dir());
     }
 }

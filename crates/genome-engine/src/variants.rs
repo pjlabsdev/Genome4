@@ -107,6 +107,11 @@ pub struct Variant {
 }
 
 impl Variant {
+    /// Hat eine Wirkung, die sie auch ohne ClinVar in die Liste bringt.
+    pub fn has_effect(&self) -> bool {
+        self.impact > Impact::Modifier || self.elsewhere.is_some()
+    }
+
     pub fn region(&self) -> Region {
         let len = self.reference.len() as u32;
         Region {
@@ -740,7 +745,7 @@ fn parse_line(line: &[u8], columns: &Columns, total: &mut u64, out: &mut Vec<Var
             ..Variant::default()
         };
         effect(&mut v, i.csq, columns, (!single).then_some(allele + 1));
-        if v.clinvar.is_some() || v.impact > Impact::Modifier || v.elsewhere.is_some() {
+        if v.clinvar.is_some() || v.has_effect() {
             out.push(v);
         }
     }

@@ -134,27 +134,38 @@ mod memory_tests {
     }
 }
 
-/// Ordner für Einstellungen und Daten der App nach der Regel des Betriebssystems. Der Name ist
-/// `Genome 4`, damit Genome 3.x auf demselben Rechner (Ordner `Genome`) unberührt bleibt.
-pub fn app_data_dir() -> Option<std::path::PathBuf> {
-    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+/// Ordner von Genome 4 für Referenz, Datenbanken und die App, nach der Regel des
+/// Betriebssystems. Er heißt nicht `Genome`, damit Genome 3.x auf demselben Rechner unberührt
+/// bleibt. Windows: `LOCALAPPDATA`, weil die Daten zu groß für ein wanderndes Profil sind.
+pub fn data_dir() -> Option<std::path::PathBuf> {
+    let var = |k: &str| {
+        let v = std::env::var_os(k).filter(|v| !v.is_empty());
+        v.map(std::path::PathBuf::from)
+    };
     if cfg!(target_os = "macos") {
-        var("HOME").map(|h| {
-            std::path::PathBuf::from(h)
-                .join("Library")
-                .join("Application Support")
-                .join("Genome 4")
-        })
+        let support = |h: std::path::PathBuf| h.join("Library").join("Application Support");
+        var("HOME").map(|h| support(h).join("Genome4"))
     } else if cfg!(windows) {
-        var("APPDATA").map(|d| std::path::PathBuf::from(d).join("Genome 4"))
+        var("LOCALAPPDATA").map(|d| d.join("Genome4"))
     } else {
         var("XDG_DATA_HOME")
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                var("HOME").map(|h| std::path::PathBuf::from(h).join(".local").join("share"))
-            })
-            .map(|d| d.join("genome-4"))
+            .or_else(|| var("HOME").map(|h| h.join(".local").join("share")))
+            .map(|d| d.join("genome4"))
     }
+}
+
+/// Wo die App vor dem 24.12.2026 lag: neben [`data_dir`] statt darin.
+pub fn former_app_dir() -> Option<std::path::PathBuf> {
+    if cfg!(windows) {
+        let roaming = std::env::var_os("APPDATA").filter(|v| !v.is_empty())?;
+        return Some(std::path::PathBuf::from(roaming).join("Genome 4"));
+    }
+    let name = if cfg!(target_os = "macos") {
+        "Genome 4"
+    } else {
+        "genome-4"
+    };
+    Some(data_dir()?.with_file_name(name))
 }
 
 /// Freier Platz in Bytes auf dem Datenträger von `path`, soweit ihn dieser Benutzer nutzen darf.
@@ -217,9 +228,9 @@ mod app_tests {
 
     #[test]
     fn data_folder_is_not_the_one_of_genome_3() {
-        if let Some(dir) = super::app_data_dir() {
-            let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-            assert!(name == "Genome 4" || name == "genome-4", "{name}");
+        for dir in [super::data_dir(), super::former_app_dir()] {
+            let Some(dir) = dir else { continue };
+            assert_ne!(dir.file_name().unwrap().to_ascii_lowercase(), "genome");
         }
     }
 }

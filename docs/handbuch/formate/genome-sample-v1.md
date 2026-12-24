@@ -15,6 +15,9 @@ mit `run.json`, aber ohne `sample.json` (Lauf von der Befehlszeile) wird ebenso 
 | `reference` | Referenzgenom, falls eines gewählt ist |
 | `tools` | gewählte Werkzeuge; leer heißt alle verfügbaren |
 
-Die Einstellungen der App stehen in `settings.json` im Datenordner der App („Genome 4“, unter Linux
-`genome-4`). Der Ordner von Genome 3.x bleibt unberührt. Eine unlesbare Einstellungsdatei wird in
+Die Einstellungen der App stehen in `settings.json` im Unterordner `app/` des
+[Datenordners](../werkzeuge/data.md) („Genome4“, unter Linux `genome4`), neue Proben unter
+`app/samples/`. Eine frühere Fassung nahm dafür den Ordner „Genome 4“ (Linux `genome-4`); die App
+zieht ihn beim Start einmal um, außer es läuft darin gerade eine Analyse. Der Ordner von Genome 3.x
+bleibt unberührt. Eine unlesbare Einstellungsdatei wird in
 `settings.broken.json` umbenannt und nie überschrieben.

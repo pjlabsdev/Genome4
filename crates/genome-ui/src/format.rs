@@ -1,5 +1,6 @@
 //! Zahlen, Größen und Zeiten in der Sprache der Oberfläche.
 
+use genome_engine::genes::thousands;
 use genome_engine::text::{Lang, text, text_args};
 use std::path::Path;
 
@@ -28,6 +29,15 @@ impl Tr {
         match self.0 {
             Lang::En => s,
             Lang::De => s.replace('.', ","),
+        }
+    }
+
+    /// Anzahl mit Tausendertrenner. Koordinaten tragen dagegen in jeder Sprache Kommas.
+    pub fn count(self, n: u64) -> String {
+        let s = thousands(n);
+        match self.0 {
+            Lang::En => s,
+            Lang::De => s.replace(',', "."),
         }
     }
 
@@ -101,6 +111,10 @@ mod tests {
         let (en, de) = (Tr(Lang::En), Tr(Lang::De));
         assert_eq!(en.bytes(306_798_180), "307 MB");
         assert_eq!(de.bytes(1_234_567_890), "1,2 GB");
+        assert_eq!(
+            (en.count(1_590), de.count(1_590)),
+            ("1,590".into(), "1.590".into())
+        );
         assert_eq!(en.width(152.0), "152 bp");
         assert_eq!(de.width(3_604.0), "3,6 kb");
         assert_eq!(en.width(248_956_422.0), "249 Mb");

@@ -54,27 +54,7 @@ impl DataDir {
 }
 
 fn system_default() -> PathBuf {
-    let var = |name: &str| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    if cfg!(windows) {
-        var("LOCALAPPDATA")
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Genome4")
-    } else if cfg!(target_os = "macos") {
-        var("HOME")
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Library")
-            .join("Application Support")
-            .join("Genome4")
-    } else {
-        var("XDG_DATA_HOME")
-            .or_else(|| var("HOME").map(|h| h.join(".local").join("share")))
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("genome4")
-    }
+    gc_sys::data_dir().unwrap_or_else(|| PathBuf::from("Genome4"))
 }
 
 /// Teile des Datenordners, wie `genome data get` sie nennt.
