@@ -21,9 +21,16 @@ pub fn metadata(source: &Path, triple: &str) -> Result<Value> {
 
 fn is_license(name: &str) -> bool {
     let n = name.to_uppercase();
-    ["LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE"]
-        .iter()
-        .any(|p| n.starts_with(p))
+    [
+        "LICENSE",
+        "LICENCE",
+        "COPYING",
+        "NOTICE",
+        "UNLICENSE",
+        "OFL",
+    ]
+    .iter()
+    .any(|p| n.starts_with(p))
 }
 
 /// Ein Text mit allen Lizenzen der Crates, die in `root` (Paketname) eingebaut sind.
@@ -64,22 +71,24 @@ pub fn collect(meta: &Value, root: &str) -> Result<String> {
     let mut table = BTreeSet::new();
     for id in &seen {
         let p = &packages[id];
-        // Eigene Crates ohne Lizenzangabe sind kein fremder Teil.
-        if p["source"].is_null() && p["license"].is_null() {
-            continue;
-        }
         let label = format!(
             "{} {}",
             p["name"].as_str().unwrap_or("?"),
             p["version"].as_str().unwrap_or("?")
         );
         let spdx = p["license"].as_str().unwrap_or("ohne Angabe");
-        table.insert(format!("{label}: {spdx}"));
+        // Eigene Crates ohne Lizenzangabe sind kein fremder Teil, ihre Schriften schon.
+        if !(p["source"].is_null() && p["license"].is_null()) {
+            table.insert(format!("{label}: {spdx}"));
+        }
         let dir = Path::new(p["manifest_path"].as_str().unwrap_or(""))
             .parent()
             .context("Ordner der Crate")?;
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
+        let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<Result<_, _>>()?;
+        if let Ok(fonts) = std::fs::read_dir(dir.join("fonts")) {
+            entries.extend(fonts.collect::<Result<Vec<_>, _>>()?);
+        }
+        for entry in entries {
             if entry.path().is_file() && is_license(&entry.file_name().to_string_lossy()) {
                 let text = String::from_utf8_lossy(&std::fs::read(entry.path())?)
                     .replace("\r\n", "\n")

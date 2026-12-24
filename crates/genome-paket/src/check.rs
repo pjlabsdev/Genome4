@@ -61,12 +61,18 @@ pub fn folder(root: &Path) -> Result<()> {
     }
     if l.gui().is_file() {
         libraries(&l.gui())?;
-        println!("ok  Oberfläche vorhanden, Bibliotheken geprüft");
+        // Nur dort hat jeder Rechner der CI einen Bildschirm mit Grafiktreiber.
+        if system::MACOS {
+            gui_starts(&l.gui())?;
+            println!("ok  Oberfläche startet");
+        } else {
+            println!("ok  Oberfläche vorhanden, Start hier nicht geprüft");
+        }
     }
 
     let help = system::output(isolated(&l.genome()).arg("--help"))?;
     if help.lines().any(|x| x.trim_start().starts_with("tools ")) {
-        tools_available(&l.genome(), &lock)?;
+        tools_found(&l, &lock)?;
         println!("ok  genome findet alle Werkzeuge");
     } else {
         println!("--  genome kennt den Befehl tools noch nicht, Suche der Werkzeuge ungeprüft");
@@ -91,22 +97,47 @@ fn isolated(path: &Path) -> Command {
     cmd
 }
 
-fn tools_available(genome: &Path, lock: &Lock) -> Result<()> {
-    let text = system::output(isolated(genome).args(["tools", "--json"]))?;
+/// `genome` muss jedes Werkzeug im Paket selbst finden. `available` zählt hier nicht: es ist
+/// erst wahr, wenn auch Referenz und Datenbanken geladen sind.
+fn tools_found(l: &Layout, lock: &Lock) -> Result<()> {
+    let text = system::output(isolated(&l.genome()).args(["tools", "--json"]))?;
     let json: Value = serde_json::from_str(&text).context("genome tools --json")?;
-    let list = json["result"]["tools"]
+    let list = json["tools"]
         .as_array()
-        .or_else(|| json["tools"].as_array())
         .context("genome tools --json ohne Liste tools")?;
+    let folder = l.tools.canonicalize()?;
     for entry in &lock.tools {
         let found = list
             .iter()
             .find(|t| t["id"] == entry.id.as_str())
             .with_context(|| format!("genome kennt {} nicht", entry.id))?;
-        if found["available"] != true {
-            bail!("genome findet {} nicht: {found}", entry.id);
-        }
+        let program = found["program"]
+            .as_str()
+            .with_context(|| format!("genome findet {} nicht: {found}", entry.id))?;
+        ensure!(
+            Path::new(program).canonicalize()?.parent() == Some(&folder),
+            "{program} liegt nicht im Paket"
+        );
+        ensure!(
+            found["version"] == entry.version.as_str(),
+            "{}: genome liest Version {}, erwartet {}",
+            entry.id,
+            found["version"],
+            entry.version
+        );
     }
+    Ok(())
+}
+
+/// Startet die Oberfläche und beendet sie nach fünf Sekunden wieder.
+fn gui_starts(path: &Path) -> Result<()> {
+    let mut child = isolated(path).spawn()?;
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    if let Some(status) = child.try_wait()? {
+        bail!("Oberfläche hat sich gleich beendet: {status}");
+    }
+    child.kill()?;
+    child.wait()?;
     Ok(())
 }
 

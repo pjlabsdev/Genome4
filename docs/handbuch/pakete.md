@@ -61,8 +61,9 @@ das Etikett `paket`. Er veröffentlicht nichts.
 2. Prüfsumme jedes Programms gegen `tools.lock.json`.
 3. Nur Bibliotheken, die jedes System mitbringt.
 4. Jedes Programm startet mit leerem `PATH` und meldet die eingetragene Version.
-5. `genome tools --json` findet jedes Werkzeug, sobald `genome` diesen Befehl hat.
-6. Unter macOS: gültige Signaturen.
+5. `genome tools --json` findet jedes Werkzeug im Paket selbst und liest die eingetragene Version,
+   sobald `genome` diesen Befehl hat. Fehlende Daten sind hier kein Fehler.
+6. Unter macOS: gültige Signaturen, und die Oberfläche läuft fünf Sekunden nach dem Start noch.
 
 Das belegt, dass alles startet, nicht dass die Ergebnisse stimmen. Dafür gilt die
 [Validierung](validierung.md) jedes Werkzeugs.

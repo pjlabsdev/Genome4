@@ -11,7 +11,7 @@ Genome 4 gehören; `genome-paket` baut danach die [Pakete](../pakete.md).
 |---|---|
 | `schema` | `genome.tools.v1` |
 | `tools[].id` | Schritt im Ablauf, z. B. `hla` |
-| `tools[].repo` | GitHub-Repository, `besitzer/name` |
+| `tools[].repo` | GitHub-Repository, `https://github.com/besitzer/name` |
 | `tools[].bin` | Name des Programms |
 | `tools[].version` | Version in der `Cargo.toml` dieses Commits |
 | `tools[].commit` | voller Commit, 40 Hexziffern, nie ein Zweig oder Tag |

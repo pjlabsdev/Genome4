@@ -111,7 +111,7 @@ pub fn make(options: &Options) -> Result<PathBuf> {
         rustc,
         genome: Entry {
             id: "genome".into(),
-            repo: "pjlabsdev/genome4".into(),
+            repo: "https://github.com/pjlabsdev/genome4".into(),
             bin: "genome".into(),
             version: genome.version.clone(),
             commit,

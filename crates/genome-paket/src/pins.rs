@@ -17,7 +17,7 @@ pub struct Pins {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Tool {
     pub id: String,
-    /// `besitzer/name` auf GitHub.
+    /// Adresse auf GitHub, `https://github.com/besitzer/name`.
     pub repo: String,
     pub bin: String,
     pub version: String,
@@ -67,8 +67,11 @@ impl Tool {
         ensure!(plain(&self.bin), "bin");
         ensure!(plain(&self.version), "version");
         ensure!(
-            matches!(self.repo.split_once('/'), Some((o, n)) if plain(o) && plain(n)),
-            "repo muss besitzer/name sein"
+            self.repo
+                .strip_prefix("https://github.com/")
+                .and_then(|r| r.split_once('/'))
+                .is_some_and(|(owner, name)| plain(owner) && plain(name)),
+            "repo muss https://github.com/besitzer/name sein"
         );
         ensure!(
             self.commit.len() == 40 && self.commit.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -84,7 +87,7 @@ mod tests {
 
     fn entry(id: &str, commit: &str) -> String {
         format!(
-            r#"{{"id":"{id}","repo":"pjlabsdev/{id}-wgs","bin":"{id}-wgs","version":"1.0.0","commit":"{commit}","neu":1}}"#
+            r#"{{"id":"{id}","repo":"https://github.com/pjlabsdev/{id}-wgs","bin":"{id}-wgs","version":"1.0.0","commit":"{commit}","neu":1}}"#
         )
     }
     fn file(entries: &[String]) -> String {

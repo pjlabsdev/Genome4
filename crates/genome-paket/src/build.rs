@@ -149,9 +149,8 @@ fn checkout(t: &Tool, dir: &Path) -> Result<()> {
         cmd
     };
     system::run(&mut git(&["init", "--quiet"]))?;
-    let url = format!("https://github.com/{}", t.repo);
     system::run(&mut git(&[
-        "fetch", "--quiet", "--depth", "1", &url, &t.commit,
+        "fetch", "--quiet", "--depth", "1", &t.repo, &t.commit,
     ]))?;
     system::run(&mut git(&["checkout", "--quiet", "FETCH_HEAD"]))?;
     let head = system::output(&mut git(&["rev-parse", "HEAD"]))?;
