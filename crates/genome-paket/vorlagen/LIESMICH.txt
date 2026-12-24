@@ -1,0 +1,43 @@
+[[alle]]
+Genome {VERSION}
+Nur für Forschungszwecke. Kein Medizinprodukt.
+
+ERSTER START
+[[macos-app]]
+1. Genome.app in den Ordner Programme ziehen.
+2. Einmal öffnen. macOS blockiert es, weil das Programm nicht bei Apple angemeldet ist.
+3. Systemeinstellungen, Datenschutz & Sicherheit öffnen und neben Genome auf
+   "Dennoch öffnen" klicken. Das ist nur einmal nötig.
+
+Kommandozeile: Genome.app/Contents/MacOS/genome --help
+[[macos]]
+Dieses Paket hat noch kein Fenster, es läuft im Terminal.
+1. Terminal öffnen und in diesen Ordner wechseln: "cd " tippen, den Ordner ins Fenster
+   ziehen und Return drücken.
+2. Die Programme einmal freigeben, macOS blockiert sie, weil sie nicht bei Apple
+   angemeldet sind:
+   xattr -dr com.apple.quarantine .
+3. Starten:
+   ./genome --help
+[[windows-app]]
+genome-app.exe doppelklicken. Meldet Windows "Der Computer wurde durch Windows geschützt",
+auf "Weitere Informationen" und "Trotzdem ausführen" klicken. Das ist nur einmal nötig.
+
+Kommandozeile: genome.exe --help
+[[windows]]
+Dieses Paket hat noch kein Fenster, es läuft im Terminal. In diesem Ordner rechts klicken,
+"In Terminal öffnen" wählen und tippen:
+   .\genome.exe --help
+[[linux-app]]
+./genome-app starten, oder ./genome --help auf der Kommandozeile.
+[[linux]]
+Dieses Paket hat noch kein Fenster. Auf der Kommandozeile:
+   ./genome --help
+[[alle]]
+
+INHALT
+Die Programme müssen zusammenbleiben: genome sucht seine Werkzeuge im Ordner "tools" daneben.
+tools.lock.json nennt jedes Werkzeug mit Version, Commit und Prüfsumme.
+Das Referenzgenom und die HLA- und KIR-Datenbanken sind nicht enthalten.
+Gerechnet wird nur auf diesem Rechner.
+Lizenzen aller eingebauten Teile: Ordner LICENSES.
