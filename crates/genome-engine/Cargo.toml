@@ -1,0 +1,18 @@
+[package]
+name = "genome-engine"
+description = "Genome 4.0: Proben, Läufe, Berichte und Karte ohne Oberfläche"
+version.workspace = true
+edition.workspace = true
+# std::fs::File::try_lock (1.89), fluent-bundle
+rust-version = "1.89"
+publish.workspace = true
+
+[dependencies]
+flate2.workspace = true
+fluent-bundle = "0.16"
+gc-sys.workspace = true
+noodles = { workspace = true, features = ["core", "csi"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unic-langid = "0.9"

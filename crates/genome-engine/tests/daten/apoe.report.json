@@ -1,0 +1,768 @@
+{
+  "schema": "genome.report.v1",
+  "head": {
+    "title": {
+      "key": "title"
+    },
+    "tool": "apoe-wgs",
+    "version": "1.0.0",
+    "commit": "8e5c714",
+    "sample": "HG002",
+    "inputs": [
+      {
+        "name": "HG002.bam",
+        "bytes": 306798180,
+        "crc32": "d6d0471d",
+        "crc32_scope": "whole file"
+      }
+    ],
+    "assembly": "GRCh38",
+    "data": [
+      {
+        "name": "GRCh38 APOE window chr19:44904001-44911000 (= GRCh37 19:45407258-45414257)",
+        "version": "built in"
+      }
+    ],
+    "runtime_s": 0.3,
+    "result": {
+      "file": "HG002.json",
+      "schema": "genome.apoe.v1",
+      "crc32": "fd372d84"
+    },
+    "notice": {
+      "key": "ruo"
+    }
+  },
+  "findings": [
+    {
+      "id": "apoe",
+      "text": {
+        "key": "dip",
+        "args": {
+          "dip": "ε2/ε3",
+          "q": 99
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "apoe"
+      }
+    },
+    {
+      "id": "e4",
+      "text": {
+        "key": "e4",
+        "args": {
+          "n": 0,
+          "q": 99
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "e4"
+      }
+    },
+    {
+      "id": "rs429358",
+      "text": {
+        "key": "site",
+        "args": {
+          "id": "rs429358",
+          "change": "Cys112Arg (c.388T>C)",
+          "gt": "T/T",
+          "n": 48,
+          "ref": 48,
+          "rb": "T",
+          "alt": 0,
+          "ab": "C",
+          "gq": 99
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "sites[0]"
+      }
+    },
+    {
+      "id": "rs7412",
+      "text": {
+        "key": "site",
+        "args": {
+          "id": "rs7412",
+          "change": "Arg158Cys (c.526C>T)",
+          "gt": "C/T",
+          "n": 58,
+          "ref": 27,
+          "rb": "C",
+          "alt": 31,
+          "ab": "T",
+          "gq": 99
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "sites[1]"
+      }
+    },
+    {
+      "id": "rare",
+      "text": {
+        "key": "rare-none",
+        "args": {
+          "n": 8
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "rare_variants"
+      }
+    },
+    {
+      "id": "phase",
+      "text": {
+        "key": "phase-none"
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "phase"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "sites",
+      "kind": "table",
+      "title": {
+        "key": "table-sites"
+      },
+      "columns": [
+        {
+          "key": "col-site"
+        },
+        {
+          "key": "col-pos"
+        },
+        {
+          "key": "col-change"
+        },
+        {
+          "key": "col-gt"
+        },
+        {
+          "key": "col-depth"
+        },
+        {
+          "key": "col-ref"
+        },
+        {
+          "key": "col-alt"
+        },
+        {
+          "key": "col-gq"
+        }
+      ],
+      "rows": [
+        [
+          "rs429358",
+          44908684,
+          "Cys112Arg (c.388T>C)",
+          "T/T",
+          48,
+          48,
+          0,
+          99
+        ],
+        [
+          "rs7412",
+          44908822,
+          "Arg158Cys (c.526C>T)",
+          "C/T",
+          58,
+          27,
+          31,
+          99
+        ]
+      ]
+    },
+    {
+      "id": "rare",
+      "kind": "table",
+      "title": {
+        "key": "table-rare"
+      },
+      "columns": [
+        {
+          "key": "col-variant"
+        },
+        {
+          "key": "col-rsid"
+        },
+        {
+          "key": "col-change"
+        },
+        {
+          "key": "col-status"
+        },
+        {
+          "key": "col-gt"
+        },
+        {
+          "key": "col-depth"
+        },
+        {
+          "key": "col-ref"
+        },
+        {
+          "key": "col-alt"
+        },
+        {
+          "key": "col-gq"
+        }
+      ],
+      "rows": [
+        [
+          "Leu28Pro",
+          "rs769452",
+          "p.Leu46Pro (c.137T>C)",
+          {
+            "key": "rare-not_found"
+          },
+          "T/T",
+          53,
+          53,
+          0,
+          99
+        ],
+        [
+          "Arg136Ser (Christchurch)",
+          "rs121918393",
+          "p.Arg154Ser (c.460C>A)",
+          {
+            "key": "rare-not_found"
+          },
+          "C/C",
+          47,
+          47,
+          0,
+          99
+        ],
+        [
+          "Arg145Cys",
+          "rs769455",
+          "p.Arg163Cys (c.487C>T)",
+          {
+            "key": "rare-not_found"
+          },
+          "C/C",
+          51,
+          51,
+          0,
+          99
+        ],
+        [
+          "Val236Glu (Jacksonville)",
+          "rs199768005",
+          "p.Val254Glu (c.761T>A)",
+          {
+            "key": "rare-not_found"
+          },
+          "T/T",
+          44,
+          44,
+          0,
+          99
+        ],
+        [
+          "Arg251Gly",
+          "rs267606661",
+          "p.Arg269Gly (c.805C>G)",
+          {
+            "key": "rare-not_found"
+          },
+          "C/C",
+          44,
+          44,
+          0,
+          99
+        ],
+        [
+          "Glu244Lys (ε7)",
+          "rs140808909",
+          "p.Glu262Lys (c.784G>A)",
+          {
+            "key": "rare-not_found"
+          },
+          "G/G",
+          47,
+          47,
+          0,
+          99
+        ],
+        [
+          "Glu245Lys (ε7)",
+          "rs190853081",
+          "p.Glu263Lys (c.787G>A)",
+          {
+            "key": "rare-not_found"
+          },
+          "G/G",
+          46,
+          46,
+          0,
+          99
+        ],
+        [
+          "Leu149del",
+          "rs515726148",
+          "p.Leu167del (c.500_502del)",
+          {
+            "key": "rare-not_found"
+          },
+          "ref/ref",
+          39,
+          39,
+          0,
+          99
+        ]
+      ]
+    },
+    {
+      "id": "promoter",
+      "kind": "table",
+      "title": {
+        "key": "table-promoter"
+      },
+      "columns": [
+        {
+          "key": "col-variant"
+        },
+        {
+          "key": "col-rsid"
+        },
+        {
+          "key": "col-pos"
+        },
+        {
+          "key": "col-gt"
+        },
+        {
+          "key": "col-depth"
+        },
+        {
+          "key": "col-ref"
+        },
+        {
+          "key": "col-alt"
+        },
+        {
+          "key": "col-gq"
+        }
+      ],
+      "rows": [
+        [
+          "-491 A/T",
+          "rs449647",
+          44905307,
+          "A/A",
+          38,
+          38,
+          0,
+          99
+        ],
+        [
+          "-427 T/C",
+          "rs769446",
+          44905371,
+          "C/C",
+          32,
+          0,
+          32,
+          81
+        ],
+        [
+          "-219 T/G",
+          "rs405509",
+          44905579,
+          "T/G",
+          60,
+          29,
+          31,
+          99
+        ]
+      ]
+    },
+    {
+      "id": "phase",
+      "kind": "table",
+      "title": {
+        "key": "table-phase"
+      },
+      "columns": [
+        {
+          "key": "col-hap"
+        },
+        {
+          "key": "col-allele"
+        },
+        {
+          "key": "col-frags"
+        }
+      ],
+      "rows": [
+        [
+          "T-T",
+          "ε2",
+          1
+        ],
+        [
+          "T-C",
+          "ε3",
+          0
+        ],
+        [
+          "C-C",
+          "ε4",
+          0
+        ],
+        [
+          "C-T",
+          "ε1",
+          0
+        ]
+      ]
+    },
+    {
+      "id": "reads",
+      "kind": "chart",
+      "title": {
+        "key": "chart-reads"
+      },
+      "chart": {
+        "type": "stacked_bar",
+        "x": {
+          "label": {
+            "key": "col-depth"
+          },
+          "values": [
+            [
+              48,
+              0,
+              0
+            ],
+            [
+              27,
+              31,
+              0
+            ]
+          ]
+        },
+        "y": {
+          "label": {
+            "key": "col-site"
+          },
+          "values": [
+            "rs429358",
+            "rs7412"
+          ]
+        }
+      }
+    }
+  ],
+  "quality": {
+    "ok": true,
+    "items": [
+      {
+        "id": "depth",
+        "label": {
+          "key": "qc-depth"
+        },
+        "value": 48,
+        "ok": true,
+        "requirement": {
+          "key": "qc-depth-req"
+        }
+      },
+      {
+        "id": "genotypes",
+        "label": {
+          "key": "qc-gq"
+        },
+        "value": true,
+        "ok": true,
+        "requirement": {
+          "key": "qc-gq-req",
+          "args": {
+            "q": 30
+          }
+        }
+      },
+      {
+        "id": "third_base",
+        "label": {
+          "key": "qc-other"
+        },
+        "value": 0,
+        "ok": true,
+        "requirement": {
+          "key": "qc-other-req"
+        }
+      },
+      {
+        "id": "mixture",
+        "label": {
+          "key": "qc-mix"
+        },
+        "value": 0,
+        "ok": true,
+        "requirement": {
+          "key": "qc-mix-req",
+          "args": {
+            "q": 30
+          }
+        }
+      },
+      {
+        "id": "duplicates",
+        "label": {
+          "key": "qc-dup"
+        },
+        "value": 9,
+        "ok": null,
+        "requirement": {
+          "key": "qc-info"
+        }
+      }
+    ]
+  },
+  "meaning": [
+    {
+      "key": "mean-e2"
+    },
+    {
+      "key": "mean-promoter"
+    },
+    {
+      "key": "mean-bound"
+    }
+  ],
+  "method": {
+    "text": {
+      "key": "method-text-rare"
+    },
+    "paper": {
+      "text": {
+        "key": "method-paper",
+        "args": {
+          "link": "https://doi.org/10.5281/zenodo.25129892"
+        }
+      },
+      "doi": "10.5281/zenodo.25129892",
+      "url": "https://github.com/pjlabsdev/apoe-wgs"
+    }
+  },
+  "validation": [
+    {
+      "id": "dev",
+      "text": {
+        "key": "val-dev",
+        "args": {
+          "samples": 111,
+          "right": 111,
+          "wrong": 0,
+          "uncertain": 0,
+          "bcf_right": 111,
+          "bcf_wrong": 0
+        }
+      },
+      "source": "validation/results/dev.txt"
+    },
+    {
+      "id": "check",
+      "text": {
+        "key": "val-check",
+        "args": {
+          "samples": 111,
+          "right": 111,
+          "wrong": 0,
+          "uncertain": 0,
+          "bcf_right": 111,
+          "bcf_wrong": 0
+        }
+      },
+      "source": "validation/results/check.txt"
+    },
+    {
+      "id": "unseen",
+      "text": {
+        "key": "val-unseen",
+        "args": {
+          "samples": 58,
+          "right": 58,
+          "wrong": 0,
+          "uncertain": 0,
+          "bcf_right": 58,
+          "bcf_wrong": 0
+        }
+      },
+      "source": "validation/results/unseen.txt"
+    },
+    {
+      "id": "depth15",
+      "text": {
+        "key": "val-depth15",
+        "args": {
+          "samples": 222,
+          "right": 222,
+          "wrong": 0,
+          "uncertain": 0,
+          "bcf_right": 221,
+          "bcf_wrong": 1
+        }
+      },
+      "source": "validation/results/depth15.txt"
+    },
+    {
+      "id": "depth10",
+      "text": {
+        "key": "val-depth10",
+        "args": {
+          "samples": 222,
+          "right": 208,
+          "wrong": 0,
+          "uncertain": 14,
+          "bcf_right": 219,
+          "bcf_wrong": 3
+        }
+      },
+      "source": "validation/results/depth10.txt"
+    },
+    {
+      "id": "depth5",
+      "text": {
+        "key": "val-depth5",
+        "args": {
+          "samples": 222,
+          "right": 92,
+          "wrong": 0,
+          "uncertain": 130,
+          "bcf_right": 213,
+          "bcf_wrong": 9
+        }
+      },
+      "source": "validation/results/depth5.txt"
+    },
+    {
+      "id": "rare",
+      "text": {
+        "key": "val-rare",
+        "args": {
+          "real": 6,
+          "real_found": 6,
+          "sim": 1144,
+          "sim_found": 1144,
+          "nc": 8466,
+          "nc_wrong": 0
+        }
+      },
+      "source": "validation/results/rare_30x.txt, validation/results/sim_rare/30x.txt"
+    }
+  ],
+  "limits": [
+    {
+      "text": {
+        "key": "limit-sites-del",
+        "args": {
+          "n": 8,
+          "list": "Leu28Pro, Arg136Ser (Christchurch), Arg145Cys, Val236Glu (Jacksonville), Arg251Gly, Glu244Lys (ε7), Glu245Lys (ε7), Leu149del (Leu167del)"
+        }
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-gc"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-short"
+      },
+      "sample": false
+    }
+  ],
+  "references": [
+    {
+      "id": "apoe-wgs",
+      "apa": "Jungwirth, P. (2026). apoe-wgs: APOE genotype from whole-genome sequencing (Version 1.0.0) [Computer software]. Zenodo.",
+      "doi": "10.5281/zenodo.25129892"
+    },
+    {
+      "id": "farrer1997",
+      "apa": "Farrer, L. A., Cupples, L. A., Haines, J. L., et al. (1997). Effects of age, sex, and ethnicity on the association between apolipoprotein E genotype and Alzheimer disease: a meta-analysis. JAMA, 278(16), 1349–1356.",
+      "doi": "10.1001/jama.1997.03550160069041"
+    },
+    {
+      "id": "belloy2023",
+      "apa": "Belloy, M. E., Andrews, S. J., Le Guen, Y., et al. (2023). APOE genotype and Alzheimer disease risk across age, sex, and population ancestry. JAMA Neurology, 80(12), 1284–1294.",
+      "doi": "10.1001/jamaneurol.2023.3599"
+    },
+    {
+      "id": "mahley2016",
+      "apa": "Mahley, R. W. (2016). Apolipoprotein E: from cardiovascular disease to neurodegenerative disorders. Journal of Molecular Medicine, 94(7), 739–746.",
+      "doi": "10.1007/s00109-016-1427-y"
+    },
+    {
+      "id": "bcftools",
+      "apa": "Danecek, P., Bonfield, J. K., Liddle, J., et al. (2021). Twelve years of SAMtools and BCFtools. GigaScience, 10(2), giab008.",
+      "doi": "10.1093/gigascience/giab008"
+    },
+    {
+      "id": "hprc",
+      "apa": "Liao, W.-W., Asri, M., Ebler, J., et al. (2023). A draft human pangenome reference. Nature, 617, 312–324.",
+      "doi": "10.1038/s41586-023-05896-x"
+    },
+    {
+      "id": "kg30x",
+      "apa": "Byrska-Bishop, M., Evani, U. S., Zhao, X., et al. (2022). High-coverage whole-genome sequencing of the expanded 1000 Genomes Project cohort including 602 trios. Cell, 185(18), 3426–3440.",
+      "doi": "10.1016/j.cell.2022.08.004"
+    },
+    {
+      "id": "leguen2022",
+      "apa": "Le Guen, Y., Belloy, M. E., Grenier-Boley, B., et al. (2022). Association of rare APOE missense variants V236E and R251G with risk of Alzheimer disease. JAMA Neurology, 79(7), 652–663.",
+      "doi": "10.1001/jamaneurol.2022.1166"
+    },
+    {
+      "id": "arboleda2019",
+      "apa": "Arboleda-Velasquez, J. F., Lopera, F., O'Hare, M., et al. (2019). Resistance to autosomal dominant Alzheimer's disease in an APOE3 Christchurch homozygote: a case report. Nature Medicine, 25, 1680–1683.",
+      "doi": "10.1038/s41591-019-0611-3"
+    }
+  ],
+  "messages": {
+    "de": "title = APOE aus dem Genom: rs429358, rs7412 und ε-Genotyp\nruo = Nur für Forschung (RUO). Kein Medizinprodukt. Der APOE-Genotyp ist ein Risikokontext, keine Diagnose und keine sichere Vorhersage; vor jeder medizinischen Entscheidung ist eine ärztliche Beratung und ein Labortest nötig.\nsec-findings = Kernaussagen\nsec-results = Ergebnisse\nsec-quality = Qualität des Laufs\nsec-meaning = Bedeutung\nsec-method = Methode\nsec-validation = Validierungsstand\nsec-limits = Grenzen\nsec-references = Literatur\ndip = APOE-Genotyp: { $dip } (Qualität { $q })\ndip-u = APOE-Genotyp nicht sicher bestimmbar; am wahrscheinlichsten { $dip } (Qualität { $q }, nötig { $need })\ne4 = Anzahl ε4-Allele: { $n } (Qualität { $q })\ne4-u = Anzahl ε4-Allele nicht sicher bestimmbar; am wahrscheinlichsten { $n } (Qualität { $q }, nötig { $need })\nsite = { $id } ({ $change }): { $gt } aus { $n } Reads ({ $ref } × { $rb }, { $alt } × { $ab }), Qualität { $gq }\nphase-reads = Beide Stellen heterozygot: { $n } Fragmente decken beide Stellen ab und zeigen die Kombination { $dip } statt { $other } (Phasenqualität { $q })\nphase-both = Beide Stellen heterozygot: { $n } Fragmente decken beide Stellen ab und zeigen die Kombination { $dip } statt { $other }; zusammen mit der Häufigkeit in der Bevölkerung reicht das für eine sichere Aussage (Phasenqualität { $q })\nphase-pop = Beide Stellen heterozygot: zu wenige Fragmente über beiden Stellen ({ $n }); { $dip } folgt aus der Häufigkeit in der Bevölkerung, { $other } ist möglich, aber selten (ε1 etwa 1 von 3000 Haplotypen); die Bevölkerung allein reicht nicht für eine sichere Aussage\nphase-none = Mindestens eine Stelle homozygot: die Phase ist eindeutig\nmean-e4 = ε4 ist der stärkste bekannte genetische Risikofaktor für Alzheimer mit spätem Beginn; das Risiko steigt mit der Zahl der ε4-Kopien. Es ist ein Risikokontext in der Bevölkerung, keine Diagnose: viele Träger erkranken nie.\nmean-e2 = ε2 geht in Studien meist mit niedrigerem Alzheimer-Risiko einher; ε2/ε2 ist die genetische Grundlage der familiären Dysbetalipoproteinämie (Typ-III-Hyperlipoproteinämie), die aber nur bei einem kleinen Teil der Träger auftritt.\nmean-e3 = ε3/ε3 ist der häufigste Genotyp (etwa 60 % in Europa) und gilt als Bezug für die Risikoangaben.\nmean-e1 = ε1 ist sehr selten; seine Bedeutung ist kaum untersucht.\nmean-bound = Aus APOE allein folgen keine Diät-, Nahrungsergänzungs- oder Therapieentscheidungen.\ncol-site = Stelle\ncol-pos = Position GRCh38\ncol-change = Änderung\ncol-gt = Genotyp\ncol-depth = Reads\ncol-ref = Reads Referenz\ncol-alt = Reads Variante\ncol-gq = Qualität\ncol-hap = Haplotyp (rs429358-rs7412)\ncol-allele = Allel\ncol-frags = Fragmente\ntable-sites = Genotypen an den beiden Stellen\ntable-phase = Fragmente über beiden Stellen\nchart-reads = Reads je Allel\nqc-depth = Reads an beiden Stellen (kleinere Zahl)\nqc-depth-req = mindestens 8 (etwa 10x); darunter bleiben Aussagen richtig, sind aber öfter unsicher\nqc-gq = Beide Genotypen sicher\nqc-gq-req = Qualität mindestens { $q }\nqc-other = Reads mit dritter Base\nqc-other-req = höchstens 10 % der Reads; mehr deutet auf Fehler oder eine seltene Variante\nqc-mix = Nur ein Genom (bekannte Varianten im Fenster)\nqc-mix-req = Qualität der Mischungsprüfung unter { $q }; darüber zeigen die Allelverhältnisse Reads eines zweiten Genoms\nqc-dup = Duplikate entfernt\nqc-info = zur Information\nmethod-text = apoe-wgs sucht in allen Reads nach 31-meren, die im APOE-Fenster von GRCh38 (7 kb, chr19:44 904 001-44 911 000) und sonst nirgends im Genom vorkommen, und richtet jeden gefundenen Read mit einer lokalen Ausrichtung (affine Lücken, Werte wie bwa-mem) auf das Fenster aus; rs429358 und rs7412 sind dabei maskiert, damit keine Base bevorzugt wird. Duplikate (gleiche äußere Enden) zählen einmal, überlappende Mates an einer Stelle einmal. Aus den Basen mit Qualität ab 13 folgt eine gemeinsame Wahrscheinlichkeit für die zehn möglichen ε-Genotypen (Vorwissen: Häufigkeit der ε-Allele in der Bevölkerung) und daraus die Qualität (Phred). Sind beide Stellen heterozygot, entscheiden Fragmente, die beide Stellen abdecken (138 bp Abstand), zwischen ε2/ε4 und ε1/ε3; fehlen sie, entscheidet die Häufigkeit in der Bevölkerung, und das Ergebnis wird so gekennzeichnet.\nmethod-text-rare = apoe-wgs sucht in allen Reads nach 31-meren, die im APOE-Fenster von GRCh38 (7 kb, chr19:44 904 001-44 911 000) und sonst nirgends im Genom vorkommen, und richtet jeden gefundenen Read mit einer lokalen Ausrichtung (affine Lücken, Werte wie bwa-mem) auf das Fenster aus; rs429358 und rs7412 sind dabei maskiert, damit keine Base bevorzugt wird. Duplikate (gleiche äußere Enden) zählen einmal, überlappende Mates an einer Stelle einmal. Aus den Basen mit Qualität ab 13 folgt eine gemeinsame Wahrscheinlichkeit für die zehn möglichen ε-Genotypen (Vorwissen: Häufigkeit der ε-Allele in der Bevölkerung) und daraus die Qualität (Phred). Sind beide Stellen heterozygot, entscheiden Fragmente, die beide Stellen abdecken (138 bp Abstand), zwischen ε2/ε4 und ε1/ε3; fehlen sie, entscheidet die Häufigkeit in der Bevölkerung, und das Ergebnis wird so gekennzeichnet. Die seltenen Varianten werden an denselben Reads gelesen, jede für sich: gefunden heißt, mindestens 2 Fragmente tragen die Variante und ein Genotyp ohne sie ist mit der Qualitätsgrenze ausgeschlossen; nicht gefunden heißt, die Reads schließen einen Träger mit derselben Grenze aus.\nmethod-paper = Forschungsbericht und Software: { $link }\nval-dev = { $samples } Genome mit assemblierten Haplotypen (HPRC, 1000-Genomes-30x, Entwicklung): APOE-Genotyp { $right } richtig, { $wrong } falsch, { $uncertain } unsicher; bcftools { $bcf_right } richtig, { $bcf_wrong } falsch\nval-check = { $samples } weitere Genome (HPRC, Prüfsatz): APOE-Genotyp { $right } richtig, { $wrong } falsch, { $uncertain } unsicher; bcftools { $bcf_right } richtig, { $bcf_wrong } falsch\nval-unseen = { $samples } ungesehene Genome (HGSVC3-Assemblies, 1000-Genomes-30x), einmal mit eingefrorener Version gemessen: { $right } richtig, { $wrong } falsch, { $uncertain } unsicher; bcftools { $bcf_right } richtig, { $bcf_wrong } falsch\nval-rare = Seltene Varianten bei 30x: { $real_found } von { $real } echten Trägern (HPRC) und { $sim_found } von { $sim } simulierten Trägern gefunden; an { $nc } Stellen von Nicht-Trägern { $nc_wrong } fälschlich gefunden\nval-depth15 = Die { $samples } HPRC-Genome auf 15x ausgedünnt: { $right } richtig, { $wrong } falsch, { $uncertain } unsicher; bcftools { $bcf_right } richtig, { $bcf_wrong } falsch\nval-depth5 = Auf 5x ausgedünnt: { $right } richtig, { $wrong } falsch, { $uncertain } unsicher (zu wenige Reads für eine sichere Aussage); bcftools { $bcf_right } richtig, { $bcf_wrong } falsch\nval-depth10 = Auf 10x ausgedünnt: { $right } richtig, { $wrong } falsch, { $uncertain } unsicher; bcftools { $bcf_right } richtig, { $bcf_wrong } falsch\nlimit-two-sites = apoe-wgs liest nur rs429358 und rs7412. Seltene weitere Varianten in APOE (z. B. Christchurch R136S, APOE3-Jacksonville) werden nicht bestimmt.\nlimit-seven-sites = apoe-wgs liest rs429358, rs7412 und { $n } seltene Varianten ({ $list }). Andere seltene Varianten in APOE, Deletionen und Kopienzahländerungen werden nicht bestimmt.\nlimit-sites-del = apoe-wgs liest rs429358, rs7412 und { $n } seltene Varianten ({ $list }). Andere seltene Varianten in APOE, andere Deletionen und Kopienzahländerungen werden nicht bestimmt.\nmean-del = Leu149del (Leu167del) ist eine Deletion von drei Basen, durch die eine Aminosäure fehlt. Sie ist in Studien als Ursache einer autosomal-dominanten Hypercholesterinämie beschrieben. Ein Fund aus diesem Forschungswerkzeug ist kein Befund; er gehört in einem Labor bestätigt.\nmean-e7 = Glu244Lys und Glu245Lys liegen zusammen auf einem Chromosom und bilden das Allel ε7, das vor allem in Ostasien vorkommt und in Studien mit erhöhten Blutfetten beschrieben ist. Dass beide auf demselben Chromosom liegen, bestimmt apoe-wgs nicht.\ntable-promoter = Promotor-Varianten von APOE\nmean-promoter = Die drei Promotor-Varianten (-491, -427, -219) liegen vor dem Gen und beeinflussen in Studien, wie stark APOE abgelesen wird. Ob sie das Alzheimer-Risiko unabhängig von ε4 verändern, ist umstritten; apoe-wgs nennt nur den Genotyp.\ntable-rare = Seltene Varianten in APOE\ncol-variant = Variante\ncol-rsid = rs-Nummer\ncol-status = Ergebnis\nrare-found = gefunden\nrare-not_found = nicht gefunden\nrare-uncertain = unsicher (zu wenige Reads)\nrare-not_covered = keine Reads\nrare-none = Seltene Varianten: keine der { $n } geprüften gefunden.\nrare-some = Seltene Variante gefunden: { $list }.\nrare-open = Seltene Varianten: { $m } von { $n } nicht beurteilbar (zu wenige Reads): { $list }.\nmean-rare = Eine gefundene seltene Variante kann die Wirkung des ε-Allels verändern, auf dem sie liegt (für Arg136Ser, Val236Glu und Arg251Gly ist in Studien ein geringeres Alzheimer-Risiko beschrieben). Die üblichen Risikoangaben zum ε-Genotyp gelten dann nicht ohne Weiteres; auf welchem Chromosom die Variante liegt, bestimmt apoe-wgs nicht.\nlimit-gc = Exon 4 von APOE ist sehr GC-reich (etwa 75 %); kurze Reads decken es oft schwächer ab als den Rest des Genoms.\nlimit-short = Für kurze Reads gebaut (bis 1000 Basen); Long Reads werden nicht ausgerichtet.\nlimit-low-depth = Die Zahl der Reads an einer Stelle liegt unter dem geprüften Bereich; das Ergebnis ist unsicherer als angegeben.\nlimit-uncertain = Der Genotyp dieser Probe ist unsicher; Grund: { $why }.\nwhy-low_genotype_quality = zu wenige oder widersprüchliche Reads an einer Stelle\nwhy-low_phase_quality = die Phase der beiden heterozygoten Stellen ist nicht sicher\nwhy-allele_imbalance = die beiden Allele einer heterozygoten Stelle sind zu ungleich verteilt für ein einzelnes Genom (möglich: Fremd-DNA in der Probe)\nwhy-mixture = bekannte Varianten im APOE-Fenster zeigen Reads eines zweiten Genoms, und dieses erklärt eine heterozygote Stelle etwa so gut wie ein echter heterozygoter Genotyp (möglich: Fremd-DNA in der Probe)\nwhy-no_reads = keine Reads an einer Stelle\nlimit-population = Die Phase dieser Probe folgt aus der Häufigkeit in der Bevölkerung, nicht aus den Reads.\n",
+    "en": "title = APOE from the genome: rs429358, rs7412 and ε genotype\nruo = Research use only (RUO). Not a medical device. The APOE genotype is a risk context, not a diagnosis and not a certain prediction; any medical decision needs medical counselling and a laboratory test.\nsec-findings = Key findings\nsec-results = Results\nsec-quality = Run quality\nsec-meaning = Meaning\nsec-method = Method\nsec-validation = Validation\nsec-limits = Limits\nsec-references = References\ndip = APOE genotype: { $dip } (quality { $q })\ndip-u = APOE genotype not determinable with certainty; most likely { $dip } (quality { $q }, needed { $need })\ne4 = Number of ε4 alleles: { $n } (quality { $q })\ne4-u = Number of ε4 alleles not determinable with certainty; most likely { $n } (quality { $q }, needed { $need })\nsite = { $id } ({ $change }): { $gt } from { $n } reads ({ $ref } × { $rb }, { $alt } × { $ab }), quality { $gq }\nphase-reads = Both sites heterozygous: { $n } fragments cover both sites and show the combination { $dip } instead of { $other } (phase quality { $q })\nphase-both = Both sites heterozygous: { $n } fragments cover both sites and show the combination { $dip } instead of { $other }; together with the population frequency this is enough for a certain call (phase quality { $q })\nphase-pop = Both sites heterozygous: too few fragments over both sites ({ $n }); { $dip } follows from the population frequency, { $other } is possible but rare (ε1 about 1 in 3000 haplotypes); the population alone is not enough for a certain call\nphase-none = At least one site homozygous: the phase is unambiguous\nmean-e4 = ε4 is the strongest known genetic risk factor for late-onset Alzheimer's disease; the risk rises with the number of ε4 copies. It is a population risk context, not a diagnosis: many carriers never develop the disease.\nmean-e2 = ε2 mostly goes with a lower Alzheimer's risk in studies; ε2/ε2 is the genetic basis of familial dysbetalipoproteinaemia (type III hyperlipoproteinaemia), which occurs in only a small part of carriers.\nmean-e3 = ε3/ε3 is the most common genotype (about 60 % in Europe) and is the reference for risk statements.\nmean-e1 = ε1 is very rare; its meaning is hardly studied.\nmean-bound = No diet, supplement or treatment decisions follow from APOE alone.\ncol-site = Site\ncol-pos = Position GRCh38\ncol-change = Change\ncol-gt = Genotype\ncol-depth = Reads\ncol-ref = Reads reference\ncol-alt = Reads variant\ncol-gq = Quality\ncol-hap = Haplotype (rs429358-rs7412)\ncol-allele = Allele\ncol-frags = Fragments\ntable-sites = Genotypes at the two sites\ntable-phase = Fragments over both sites\nchart-reads = Reads per allele\nqc-depth = Reads at both sites (smaller number)\nqc-depth-req = at least 8 (about 10x); below, calls stay right but more often uncertain\nqc-gq = Both genotypes certain\nqc-gq-req = quality at least { $q }\nqc-other = Reads with a third base\nqc-other-req = at most 10 % of the reads; more points to errors or a rare variant\nqc-mix = One genome only (known variants of the window)\nqc-mix-req = quality of the mixture test below { $q }; above, the allele counts show reads of a second genome\nqc-dup = Duplicates removed\nqc-info = for information\nmethod-text = apoe-wgs looks in all reads for 31-mers that occur in the APOE window of GRCh38 (7 kb, chr19:44,904,001-44,911,000) and nowhere else in the genome, and aligns every read found to the window with a local alignment (affine gaps, scores as bwa-mem); rs429358 and rs7412 are masked, so that no base is preferred. Duplicates (same outer ends) count once, overlapping mates at a site once. The bases with quality 13 or more give one joint probability for the ten possible ε genotypes (prior: frequency of the ε alleles in the population) and from it the quality (Phred). When both sites are heterozygous, fragments that cover both sites (138 bp apart) decide between ε2/ε4 and ε1/ε3; without them the population frequency decides, and the result is marked so.\nmethod-text-rare = apoe-wgs looks in all reads for 31-mers that occur in the APOE window of GRCh38 (7 kb, chr19:44,904,001-44,911,000) and nowhere else in the genome, and aligns every read found to the window with a local alignment (affine gaps, scores as bwa-mem); rs429358 and rs7412 are masked, so that no base is preferred. Duplicates (same outer ends) count once, overlapping mates at a site once. The bases with quality 13 or more give one joint probability for the ten possible ε genotypes (prior: frequency of the ε alleles in the population) and from it the quality (Phred). When both sites are heterozygous, fragments that cover both sites (138 bp apart) decide between ε2/ε4 and ε1/ε3; without them the population frequency decides, and the result is marked so. The rare variants are read from the same reads, each on its own: found means that at least 2 fragments carry the variant and a genotype without it is excluded at the quality threshold; not found means that the reads exclude a carrier at the same threshold.\nmethod-paper = Research report and software: { $link }\nval-dev = { $samples } genomes with assembled haplotypes (HPRC, 1000 Genomes 30x, development): APOE genotype { $right } right, { $wrong } wrong, { $uncertain } uncertain; bcftools { $bcf_right } right, { $bcf_wrong } wrong\nval-check = { $samples } further genomes (HPRC, check set): APOE genotype { $right } right, { $wrong } wrong, { $uncertain } uncertain; bcftools { $bcf_right } right, { $bcf_wrong } wrong\nval-unseen = { $samples } unseen genomes (HGSVC3 assemblies, 1000 Genomes 30x), measured once with a frozen version: { $right } right, { $wrong } wrong, { $uncertain } uncertain; bcftools { $bcf_right } right, { $bcf_wrong } wrong\nval-rare = Rare variants at 30x: { $real_found } of { $real } real carriers (HPRC) and { $sim_found } of { $sim } simulated carriers found; { $nc_wrong } wrongly found at { $nc } sites of non-carriers\nval-depth15 = The { $samples } HPRC genomes thinned to 15x: { $right } right, { $wrong } wrong, { $uncertain } uncertain; bcftools { $bcf_right } right, { $bcf_wrong } wrong\nval-depth5 = Thinned to 5x: { $right } right, { $wrong } wrong, { $uncertain } uncertain (too few reads for a certain call); bcftools { $bcf_right } right, { $bcf_wrong } wrong\nval-depth10 = Thinned to 10x: { $right } right, { $wrong } wrong, { $uncertain } uncertain; bcftools { $bcf_right } right, { $bcf_wrong } wrong\nlimit-two-sites = apoe-wgs reads only rs429358 and rs7412. Rare further variants in APOE (e.g. Christchurch R136S, APOE3-Jacksonville) are not determined.\nlimit-seven-sites = apoe-wgs reads rs429358, rs7412 and { $n } rare variants ({ $list }). Other rare variants in APOE, deletions and copy number changes are not determined.\nlimit-sites-del = apoe-wgs reads rs429358, rs7412 and { $n } rare variants ({ $list }). Other rare variants in APOE, other deletions and copy number changes are not determined.\nmean-del = Leu149del (Leu167del) is a deletion of three bases that removes one amino acid. Studies describe it as a cause of autosomal dominant hypercholesterolaemia. A finding from this research tool is not a diagnosis; it should be confirmed by a laboratory.\nmean-e7 = Glu244Lys and Glu245Lys lie together on one chromosome and form the allele ε7, which is found mostly in East Asia and is described with raised blood lipids in studies. apoe-wgs does not determine that both lie on the same chromosome.\ntable-promoter = Promoter variants of APOE\nmean-promoter = The three promoter variants (-491, -427, -219) lie in front of the gene and in studies influence how strongly APOE is transcribed. Whether they change the risk of Alzheimer disease independently of ε4 is debated; apoe-wgs states the genotype only.\ntable-rare = Rare variants in APOE\ncol-variant = Variant\ncol-rsid = rs number\ncol-status = Result\nrare-found = found\nrare-not_found = not found\nrare-uncertain = uncertain (too few reads)\nrare-not_covered = no reads\nrare-none = Rare variants: none of the { $n } checked was found.\nrare-some = Rare variant found: { $list }.\nrare-open = Rare variants: { $m } of { $n } could not be judged (too few reads): { $list }.\nmean-rare = A rare variant that was found can change the effect of the ε allele it lies on (for Arg136Ser, Val236Glu and Arg251Gly studies describe a lower risk of Alzheimer disease). The usual risk statements for the ε genotype then do not simply apply; apoe-wgs does not determine on which chromosome the variant lies.\nlimit-gc = Exon 4 of APOE is very GC-rich (about 75 %); short reads often cover it less than the rest of the genome.\nlimit-short = Built for short reads (up to 1000 bases); long reads are not aligned.\nlimit-low-depth = The number of reads at a site lies below the validated range; the result is less certain than stated.\nlimit-uncertain = The genotype of this sample is uncertain; reason: { $why }.\nwhy-low_genotype_quality = too few or conflicting reads at a site\nwhy-low_phase_quality = the phase of the two heterozygous sites is not certain\nwhy-allele_imbalance = the two alleles of a heterozygous site are too unequal for a single genome (possibly foreign DNA in the sample)\nwhy-mixture = known variants of the APOE window show reads of a second genome, and it explains a heterozygous site about as well as a true heterozygous genotype (possible: foreign DNA in the sample)\nwhy-no_reads = no reads at a site\nlimit-population = The phase of this sample follows from the population frequency, not from the reads.\n"
+  },
+  "checksum": {
+    "algorithm": "crc32",
+    "scope": "the part as compact JSON without this field",
+    "value": "c2a9d7aa"
+  }
+}

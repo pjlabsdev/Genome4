@@ -19,14 +19,14 @@ Hilfsprogramm in diesem Repository, das selbst nicht ausgeliefert wird.
 ```text
 Genome-4/
   genome[.exe]
-  genome-app[.exe]           Oberfläche, sobald es sie gibt
+  genome-app[.exe]           Oberfläche
   tools/<werkzeug>[.exe]
   tools/tools.lock.json      was im Paket liegt, mit Commit und Prüfsumme
   LICENSES/                  Lizenzen der Werkzeuge und aller eingebauten Crates
   README.txt, LIESMICH.txt
 ```
 
-Unter macOS entsteht mit der Oberfläche stattdessen `Genome.app`: Programme in
+Unter macOS entsteht stattdessen `Genome.app`: Programme in
 `Contents/MacOS`, Werkzeuge in `Contents/MacOS/tools`, die Liste in
 `Contents/Resources/tools.lock.json`. Neben den Programmen darf sie dort nicht liegen, weil
 `codesign` zwischen Programmen keine Datendateien erlaubt.
