@@ -77,6 +77,9 @@ wird in `GENOME_TOOLS`, dann im Ordner `tools` neben `genome`, dann neben `genom
 - `genome-data.json` im Datenordner: je fertigem Teil Stand, Quelle, Dateien mit Größe und SHA-256.
 - `genome-data.log.jsonl`: [Lauf-Protokoll](../protokollierung.md). Fortschritt steht in
   `DATEN.FORTSCHRITT` und beim Index in `STUFE.LEBT`, beide mit `done`, `total`, `unit` und `eta_s`.
+  Die App liest dieses Protokoll. Namen und Felder daraus nur zusammen mit ihr ändern.
+- `genome-data.lock`: Sperre des laufenden `get` oder `verify`. Ein zweiter Aufruf endet mit `DATEN.GESPERRT` (Wert 1,
+  Meldung nur auf der Fehlerausgabe) und lässt das Protokoll des ersten stehen.
 - `<programm>.ausgabe.txt`: Ausgabe des zuletzt gestarteten Programms; `anno-wgs.log.jsonl`: das eigene Protokoll von anno-wgs.
 - Mit `--json` der Zustand, Schema `genome.data.v1`: `data_dir`, `free_bytes`, `ready` (alles
   bereit) und `parts`. Je Teil:
