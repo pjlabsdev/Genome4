@@ -9,6 +9,6 @@
     { "id": "loci", "repo": "https://github.com/pjlabsdev/loci-wgs", "bin": "loci-wgs", "version": "0.1.0", "commit": "dd1d4f034e2e37f8ec479377e6d201e554aecfa1" },
     { "id": "qc", "repo": "https://github.com/pjlabsdev/qc-wgs", "bin": "qc-wgs", "version": "0.2.0", "commit": "63bb206a9c95ed7071de2c221323b5a2424731eb" },
     { "id": "call", "repo": "https://github.com/pjlabsdev/call-wgs", "bin": "call-wgs", "version": "0.1.0", "commit": "824edcfd068a452bb9079a90a17f444656ac9ad2" },
-    { "id": "anno", "repo": "https://github.com/pjlabsdev/anno-wgs", "bin": "anno-wgs", "version": "0.1.0", "commit": "5b4cb8d682c3ceb92470dd0cbd34a90784af2447" }
+    { "id": "anno", "repo": "https://github.com/pjlabsdev/anno-wgs", "bin": "anno-wgs", "version": "0.1.0", "commit": "d5f32b456a636ae8a31cc74115a7f482bbf7eeed" }
   ]
 }
