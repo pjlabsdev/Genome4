@@ -351,7 +351,7 @@ fn folder_bytes(folder: &Path, wanted: impl Fn(&str) -> bool) -> u64 {
         };
         list.flatten()
             .filter(|e| wanted(&e.file_name().to_string_lossy()))
-            .map(|e| match e.metadata() {
+            .map(|e| match e.path().metadata() {
                 Ok(m) if m.is_dir() => walk(&e.path(), &|_| true),
                 Ok(m) => m.len(),
                 Err(_) => 0,

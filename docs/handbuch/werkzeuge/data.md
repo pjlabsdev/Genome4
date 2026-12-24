@@ -54,6 +54,9 @@ genome data get all
 | `anno` | `anno/`: Datenpaket von anno-wgs | 5,7 GB (nennt anno-wgs) | anno |
 | `loci` | `loci/`: Daten von loci-wgs | 25 MB (nennt loci-wgs) | loci |
 
+Teile und einzelne Dateien dürfen Verweise (Symlinks) auf einen anderen Ort sein; sie gelten als
+vorhanden, solange das Ziel da ist.
+
 Beim Laden der Referenz sind zwischendurch bis zu 3,3 GB mehr belegt. Vor dem Laden wird der freie
 Platz geprüft.
 
