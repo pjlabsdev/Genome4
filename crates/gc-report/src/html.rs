@@ -114,8 +114,19 @@ fn finding(p: &Part, f: &Value, l: &Lang) -> String {
         "partial" => l.t("partly certain", "teilweise sicher"),
         _ => l.t("not certain", "nicht sicher"),
     };
+    // Unsicheres steht auch als Wort da: Ein Punkt allein geht im Druck und beim Überfliegen unter.
+    let (label, word) = if lv == "certain" {
+        (hint, String::new())
+    } else {
+        ("", format!(" <span class=\"unsure\">{hint}</span>"))
+    };
+    let role = if label.is_empty() {
+        "aria-hidden=\"true\"".to_string()
+    } else {
+        format!("role=\"img\" aria-label=\"{label}\" title=\"{label}\"")
+    };
     format!(
-        "<li><i class=\"lv {lv}\" role=\"img\" aria-label=\"{hint}\" title=\"{hint}\"></i>{}</li>",
+        "<li><i class=\"lv {lv}\" {role}></i>{}{word}</li>",
         esc(&resolve(p.messages(l.de), &f["text"]))
     )
 }
@@ -519,8 +530,20 @@ fn body(r: &Report, l: &Lang) -> String {
         any = true;
         let mut list: String = all.iter().take(SUMMARY).map(|f| finding(p, f, l)).collect();
         if all.len() > SUMMARY {
+            let unsure = all[SUMMARY..]
+                .iter()
+                .filter(|f| level(f) != "certain")
+                .count();
+            let note = if unsure > 0 {
+                format!(
+                    " <span class=\"unsure\">{unsure} {}</span>",
+                    l.t("of them not fully certain", "davon nicht ganz sicher")
+                )
+            } else {
+                String::new()
+            };
             list.push_str(&format!(
-                "<li><a href=\"#{}\">{} {}</a></li>",
+                "<li><a href=\"#{}\">{} {}</a>{note}</li>",
                 anchor(c, l),
                 all.len() - SUMMARY,
                 l.t("more in the chapter", "weitere im Kapitel")

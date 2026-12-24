@@ -24,7 +24,9 @@ Stand: gebaut (Crate `gc-report`). Eigenständig schreibt Genome außerdem den �
 auch ohne JavaScript, hell und dunkel, mit Seitenzahlen im Druck. Aufbau:
 
 - Kopf: Probe, Eingabe, Referenz, Fassung, Hinweis auf fehlende und auffällige Teile
-- Übersicht: die Kernaussagen aller Werkzeuge
+- Übersicht: die Kernaussagen aller Werkzeuge. Was ein Werkzeug nicht als sicher einstuft, trägt die
+  Worte „teilweise sicher“ oder „nicht sicher“; stehen weitere Aussagen nur im Kapitel, nennt die
+  Übersicht, wie viele davon nicht ganz sicher sind
 - je Werkzeug ein Kapitel: Ergebnisse, Grafiken, Qualität, Bedeutung, Methode, Validierung, Grenzen,
   Literatur, dazu der Verweis auf die eigene Seite des Werkzeugs
 - was nicht gelaufen ist, mit Grund
