@@ -2445,6 +2445,15 @@ struct IndexBuildOptions<'a> {
     vollpruefung: bool,
 }
 
+/// Datei, die beim Verlassen verschwindet, außer sie wurde vorher umbenannt.
+struct Unfinished(PathBuf);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 fn index_build(
     fasta: &std::path::Path,
     out: &std::path::Path,
@@ -2524,17 +2533,29 @@ fn index_build(
             anyhow::bail!("unbekanntes Verfahren {other}: erlaubt sind auto, direkt und blockweise")
         }
     };
+    let (contigs, holes, bases) = (
+        reference.contigs.len(),
+        reference.holes.len(),
+        reference.len(),
+    );
+    // Erst in eine Nachbardatei schreiben, dann umbenennen: ein Abbruch hinterlässt nie einen halben Index.
+    let mut tmp = out.as_os_str().to_owned();
+    tmp.push(".teil");
+    let tmp = Unfinished(PathBuf::from(tmp));
     let built = if blockweise {
         let options = gc_index::blockwise::Options {
             threads: kerne,
             block_suffixes: block_mio.max(1) * 1_000_000,
         };
-        gc_index::blockwise::build(reference, variant, options).map(|index| (index, None))
+        let done = gc_index::blockwise::build(&reference, variant, options, &tmp.0);
+        drop(reference); // zum Prüfen kommt sie mit dem Index aus der Datei zurück
+        done.map(|()| None)
     } else {
-        gc_index::FmIndex::build(reference, variant, pruefen)
+        gc_index::FmIndex::build(reference, variant, pruefen).map(Some)
     };
-    let (index, mut report) = match built {
-        Ok(v) => v,
+    let (mut index, mut report) = match built {
+        Ok(Some((index, report))) => (Some(index), report),
+        Ok(None) => (None, None),
         Err(e) => {
             let (cause, action) = match &e {
                 gc_index::BuildError::Empty => (
@@ -2544,6 +2565,10 @@ fn index_build(
                 gc_index::BuildError::TooLong { .. } => (
                     "Der direkte Bau arbeitet mit 32-Bit-Positionen",
                     "--verfahren blockweise (oder auto) verwenden",
+                ),
+                gc_index::BuildError::Write(_) => (
+                    "Datenträger voll, Ordner fehlt oder ist nicht beschreibbar",
+                    "Platz und Schreibrechte im Ordner des Index prüfen",
                 ),
                 _ => (
                     "Fehler im Programm, nicht in den Eingabedaten",
@@ -2570,13 +2595,43 @@ fn index_build(
             action: "Index nicht verwenden; Protokoll aufbewahren und melden",
         });
     };
-    if blockweise && pruefen > 0 {
+    if blockweise && (pruefen > 0 || vollpruefung) {
+        // Zum Prüfen genügt jede 32. Zeile des Suffix-Arrays, das spart rund 3 GB. Die übrigen
+        // Stichproben prüft `check_samples_in_file`, die Vollprüfung lädt alle.
+        const PRUEFABSTAND: u32 = 32;
+        let thin = if vollpruefung {
+            1
+        } else {
+            (PRUEFABSTAND / variant.parameters().1).max(1)
+        };
+        let st = gc_log::stage("index.zuruecklesen", json!({ "jede_stichprobe": thin }));
+        let file = std::fs::File::open(&tmp.0)?;
+        let input = std::io::BufReader::with_capacity(1 << 20, file);
+        match gc_index::FmIndex::read_thinned(input, thin) {
+            Ok(i) => index = Some(i),
+            Err(e) => {
+                check_failed("Zurücklesen", &e.to_string());
+                anyhow::bail!("Zurücklesen fehlgeschlagen: {e}");
+            }
+        }
+        st.finish(json!({ "pruefsumme": "stimmt" }));
+    }
+    if blockweise
+        && pruefen > 0
+        && let Some(index) = &index
+    {
         let st = gc_log::stage("index.stichprobenpruefung", json!({ "abfragen": pruefen }));
-        match index.check_against_reference(pruefen) {
-            Ok(r) => {
+        let outcome = index.check_against_reference(pruefen).and_then(|r| {
+            let file = std::fs::File::open(&tmp.0).map_err(|e| e.to_string())?;
+            // Je Stichprobe ein Sprung in der Datei; 20.000 bleiben auch auf einer Festplatte schnell.
+            Ok((r, index.check_samples_in_file(file, pruefen.min(20_000))?))
+        });
+        match outcome {
+            Ok((r, samples)) => {
                 st.finish(json!({
                     "abfragen": r.queries, "abfragen_mit_treffern": r.queries_with_hits,
-                    "gepruefte_fundstellen": r.occurrences_compared, "abweichungen": 0,
+                    "gepruefte_fundstellen": r.occurrences_compared, "gepruefte_stichproben": samples,
+                    "abweichungen": 0,
                 }));
                 report = Some(r);
             }
@@ -2587,7 +2642,7 @@ fn index_build(
         }
     }
     let mut inversion = None;
-    if vollpruefung {
+    if vollpruefung && let Some(index) = &index {
         let mut st = gc_log::stage("index.vollpruefung", json!({ "zeichen": index.rows() - 1 }));
         let total = index.rows() - 1;
         let outcome = index.verify_by_inversion(|done| {
@@ -2612,28 +2667,27 @@ fn index_build(
         "index.schreiben",
         json!({ "pfad": out.display().to_string() }),
     );
-    // Erst in eine Nachbardatei schreiben, dann umbenennen: ein Abbruch hinterlässt nie einen halben Index.
-    let mut tmp = out.as_os_str().to_owned();
-    tmp.push(".teil");
-    let tmp = PathBuf::from(tmp);
-    let file =
-        std::fs::File::create(&tmp).with_context(|| format!("{} nicht anlegbar", tmp.display()))?;
-    index.write(std::io::BufWriter::with_capacity(1 << 20, file))?;
-    std::fs::rename(&tmp, out).with_context(|| format!("{} → {}", tmp.display(), out.display()))?;
+    if !blockweise && let Some(index) = &index {
+        let file = std::fs::File::create(&tmp.0)
+            .with_context(|| format!("{} nicht anlegbar", tmp.0.display()))?;
+        index.write(std::io::BufWriter::with_capacity(1 << 20, file))?;
+    }
+    std::fs::rename(&tmp.0, out)
+        .with_context(|| format!("{} → {}", tmp.0.display(), out.display()))?;
     let bytes = std::fs::metadata(out)?.len();
     st.finish(json!({ "bytes": bytes }));
 
     Ok(json!({
         "index": out.display().to_string(),
         "variante": variant.name(),
-        "referenz_basen": index.reference().len(),
-        "contigs": index.reference().contigs.len(),
-        "n_strecken": index.reference().holes.len(),
-        "zeilen": index.rows(),
-        "basen_je_zaehlblock": index.occ_interval(),
-        "sa_abstand": index.sa_interval(),
+        "referenz_basen": bases,
+        "contigs": contigs,
+        "n_strecken": holes,
+        "zeilen": 2 * bases + 1,
+        "basen_je_zaehlblock": variant.parameters().0,
+        "sa_abstand": variant.parameters().1,
         "datei_bytes": bytes,
-        "bits_je_base": 8.0 * index.table_bytes() as f64 / index.reference().len() as f64,
+        "bits_je_base": 8.0 * variant.table_bytes(bases) as f64 / bases as f64,
         "verfahren": if blockweise { "blockweise" } else { "direkt" },
         "vollpruefung": inversion.map(|n| json!({
             "zeichen_geprueft": n, "abweichungen": 0,

@@ -85,7 +85,8 @@ Rohe Fundstellen und gefilterte Treffer unterscheiden sich: siehe [Glossar](../g
 3. Sortierte Suffixe: [SA-IS](../verfahren/suffix-array-sais.md) (direkt) oder
    [blockweise](../verfahren/blockweiser-bau.md).
 4. BWT, Zähltabelle und Stichproben: [FM-Index](../verfahren/fm-index.md).
-5. Prüfen, dann atomar schreiben.
+5. Prüfen. Die Datei bekommt ihren Namen erst danach; blockweise entsteht sie schon während des Baus
+   unter `<index.gcfm>.teil`, damit der Index keinen Arbeitsspeicher belegt.
 
 ## Validierung
 
@@ -93,7 +94,7 @@ Rohe Fundstellen und gefilterte Treffer unterscheiden sich: siehe [Glossar](../g
 |---|---|---|
 | Suffix-Array vollständig geprüft | direkter Bau mit `--pruefen > 0` | jede Position kommt genau einmal vor, Reihenfolge stimmt |
 | Abfragen gegen binäre Suche im vollen Suffix-Array | direkter Bau | Suche und Ortung des FM-Index stimmen mit einem unabhängigen Weg überein |
-| Stichproben gegen die Referenz | blockweiser Bau | Stücke der Referenz werden an ihrer Herkunft gefunden; an jeder georteten Stelle steht das Muster |
+| Stichproben gegen die Referenz | blockweiser Bau | Stücke der Referenz werden an ihrer Herkunft gefunden; an jeder georteten Stelle steht das Muster; zufällige Suffix-Array-Stichproben der Datei stimmen mit dem Weg durch die BWT überein |
 | Vollprüfung (`--vollpruefung`) | beide | die BWT ergibt rückwärts Base für Base die Referenz und bestätigt jede Suffix-Array-Stichprobe |
 | blockweise gleich direkt | Tests und chr20 | beide Bauwege liefern dieselbe Datei, Byte für Byte |
 | Vergleich mit bwa | Messung | gleiche Trefferzahlen und Positionen, Abweichungen erklärt |

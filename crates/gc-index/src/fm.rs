@@ -5,7 +5,9 @@
 //! - `Kompakt`: Zählstand alle 128 Basen, Suffix-Array jede 32. Zeile (wenig RAM).
 //! - `Schnell`: Zählstand alle 64 Basen, Suffix-Array jede 8. Zeile (mehr RAM, kürzere Wege).
 
-use std::io::{self, Read, Write};
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::Path;
 
 use gc_log::Level;
 use serde_json::json;
@@ -36,6 +38,19 @@ impl Variant {
         }
     }
 
+    /// Bytes aller Tabellen des Index über eine Referenz dieser Länge (ohne Contig-Namen).
+    pub fn table_bytes(self, bases: u64) -> u64 {
+        let (occ_interval, sa_interval) = self.parameters();
+        let head = Head {
+            rows: 2 * bases + 1,
+            primary: 0,
+            occ_interval,
+            sa_interval,
+            c_before: [0; 4],
+        };
+        8 * (head.block_words() + bases.div_ceil(32)) + head.samples() * SA_BYTES as u64
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Variant::Standard => "standard",
@@ -58,6 +73,8 @@ pub enum BuildError {
     SuffixArray { row: usize },
     #[error("Selbstprüfung fehlgeschlagen: {0}")]
     Check(String),
+    #[error("Index nicht schreibbar: {0}")]
+    Write(#[from] io::Error),
 }
 
 /// Ein Treffer im Referenzgenom.
@@ -306,88 +323,154 @@ fn count_one(words: &[u64], c: u8, within: u32) -> u64 {
 /// Zeichen vor Textposition 0: das Endzeichen.
 pub(crate) const SENTINEL: u8 = 4;
 
+/// Wohin die Tabellen des Index beim Bau wandern, fortlaufend und in Dateireihenfolge.
+pub(crate) trait Tables {
+    /// ein fertiger Zählblock: vier Zählstände, dann die BWT
+    fn block(&mut self, words: &[u64]);
+    /// eine Stichprobe des Suffix-Arrays
+    fn sample(&mut self, bytes: &[u8]);
+}
+
+/// Tabellen im Arbeitsspeicher (direkter Bau).
+#[derive(Default)]
+pub(crate) struct InMemory {
+    blocks: Vec<u64>,
+    samples: Vec<u8>,
+}
+
+impl Tables for InMemory {
+    fn block(&mut self, words: &[u64]) {
+        self.blocks.extend_from_slice(words);
+    }
+    fn sample(&mut self, bytes: &[u8]) {
+        self.samples.extend_from_slice(bytes);
+    }
+}
+
+/// Kennzahlen des Index, die vor den Tabellen im Kopf der Datei stehen.
+#[derive(Clone, Copy)]
+struct Head {
+    rows: u64,
+    primary: u64,
+    occ_interval: u32,
+    sa_interval: u32,
+    c_before: [u64; 4],
+}
+
+impl Head {
+    fn stride(&self) -> u64 {
+        4 + u64::from(self.occ_interval / 32)
+    }
+
+    fn block_words(&self) -> u64 {
+        (self.rows / u64::from(self.occ_interval) + 1) * self.stride()
+    }
+
+    fn samples(&self) -> u64 {
+        self.rows.div_ceil(u64::from(self.sa_interval))
+    }
+}
+
 /// Nimmt die BWT Zeile für Zeile entgegen und baut daraus die Tabellen des Index.
-pub(crate) struct Builder {
+pub(crate) struct Builder<T> {
     rows: u64,
     row: u64,
     primary: u64,
     occ_interval: u32,
     sa_interval: u32,
     stride: usize,
-    blocks: Vec<u64>,
+    /// der Zählblock in Arbeit
+    current: [u64; 4 + MAX_OCC_INTERVAL as usize / 32],
     counts: [u64; 4],
-    sa_samples: Vec<u8>,
+    tables: T,
 }
 
-impl Builder {
-    pub(crate) fn new(rows: u64, occ_interval: u32, sa_interval: u32) -> Self {
+impl<T: Tables> Builder<T> {
+    pub(crate) fn new(rows: u64, occ_interval: u32, sa_interval: u32, tables: T) -> Self {
         assert!(
             (32..=MAX_OCC_INTERVAL).contains(&occ_interval)
                 && occ_interval.is_power_of_two()
                 && sa_interval.is_power_of_two(),
             "Abstände müssen Zweierpotenzen sein, der der Zählstände höchstens 128"
         );
-        let stride = 4 + (occ_interval / 32) as usize;
-        let n_blocks = (rows / u64::from(occ_interval)) as usize + 1;
         Builder {
             rows,
             row: 0,
             primary: 0,
             occ_interval,
             sa_interval,
-            stride,
-            blocks: vec![0u64; n_blocks * stride],
+            stride: 4 + (occ_interval / 32) as usize,
+            current: [0; 4 + MAX_OCC_INTERVAL as usize / 32],
             counts: [0; 4],
-            sa_samples: Vec::with_capacity(
-                rows.div_ceil(u64::from(sa_interval)) as usize * SA_BYTES,
-            ),
+            tables,
         }
     }
 
     /// Nächste Zeile: `prev` ist die Base vor dem Suffix (oder `SENTINEL`), `pos` seine Textposition.
     #[inline]
     pub(crate) fn push(&mut self, prev: u8, pos: u64) {
-        let interval = u64::from(self.occ_interval);
-        let within = (self.row % interval) as usize;
-        let base = (self.row / interval) as usize * self.stride;
-        if within == 0 {
-            self.blocks[base..base + 4].copy_from_slice(&self.counts);
+        let within = (self.row & u64::from(self.occ_interval - 1)) as usize;
+        if within == 0 && self.row > 0 {
+            self.next_block();
         }
         if prev == SENTINEL {
             self.primary = self.row; // als Code 0 gespeichert, beim Zählen abgezogen
         } else {
             self.counts[prev as usize] += 1;
-            self.blocks[base + 4 + within / 32] |= u64::from(prev) << (2 * (within % 32));
+            self.current[4 + within / 32] |= u64::from(prev) << (2 * (within % 32));
         }
-        if self.row.is_multiple_of(u64::from(self.sa_interval)) {
-            self.sa_samples
-                .extend_from_slice(&pos.to_le_bytes()[..SA_BYTES]);
+        if self.row & u64::from(self.sa_interval - 1) == 0 {
+            self.tables.sample(&pos.to_le_bytes()[..SA_BYTES]);
         }
         self.row += 1;
     }
 
-    pub(crate) fn finish(mut self, reference: Reference) -> FmIndex {
+    fn next_block(&mut self) {
+        self.tables.block(&self.current[..self.stride]);
+        self.current[..4].copy_from_slice(&self.counts);
+        self.current[4..].fill(0);
+    }
+
+    pub(crate) fn tables(&mut self) -> &mut T {
+        &mut self.tables
+    }
+
+    fn close(mut self) -> (Head, T) {
         assert_eq!(self.row, self.rows, "Zeilenzahl der BWT stimmt nicht");
         if self.rows.is_multiple_of(u64::from(self.occ_interval)) {
-            let base = self.blocks.len() - self.stride;
-            self.blocks[base..base + 4].copy_from_slice(&self.counts);
+            self.next_block();
         }
+        self.tables.block(&self.current[..self.stride]);
         let mut c_before = [0u64; 4];
         let mut sum = 1; // das Endzeichen steht in Zeile 0
         for (before, count) in c_before.iter_mut().zip(self.counts) {
             *before = sum;
             sum += count;
         }
-        let mut index = FmIndex {
+        let head = Head {
             rows: self.rows,
             primary: self.primary,
-            c_before,
             occ_interval: self.occ_interval,
             sa_interval: self.sa_interval,
-            occ_shift: self.occ_interval.trailing_zeros(),
-            sa_shift: self.sa_interval.trailing_zeros(),
-            blocks: self.blocks,
-            sa_samples: self.sa_samples,
+            c_before,
+        };
+        (head, self.tables)
+    }
+}
+
+impl Builder<InMemory> {
+    pub(crate) fn finish(self, reference: Reference) -> FmIndex {
+        let (head, tables) = self.close();
+        let mut index = FmIndex {
+            rows: head.rows,
+            primary: head.primary,
+            c_before: head.c_before,
+            occ_interval: head.occ_interval,
+            sa_interval: head.sa_interval,
+            occ_shift: head.occ_interval.trailing_zeros(),
+            sa_shift: head.sa_interval.trailing_zeros(),
+            blocks: tables.blocks,
+            sa_samples: tables.samples,
             reference,
             short: crate::smem::ShortTable::default(),
             locate_cache: LocateCache::default(),
@@ -396,6 +479,129 @@ impl Builder {
         };
         index.short = crate::smem::ShortTable::build(&index);
         index
+    }
+}
+
+/// Ein Abschnitt der Indexdatei. Sammelt, weil Schreiben und CRC in winzigen Stücken teuer sind.
+struct Section {
+    buf: Vec<u8>,
+    out: CrcWriter<File>,
+}
+
+impl Section {
+    const BYTES: usize = 1 << 20;
+
+    fn at(path: &Path, offset: u64) -> io::Result<Section> {
+        let mut f = File::options().write(true).open(path)?;
+        f.seek(SeekFrom::Start(offset))?;
+        Ok(Section {
+            buf: Vec::with_capacity(Self::BYTES + 64),
+            out: CrcWriter::new(f),
+        })
+    }
+
+    #[inline]
+    fn is_full(&self) -> bool {
+        self.buf.len() >= Self::BYTES
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.write_all(&self.buf)?;
+        self.buf.clear();
+        Ok(())
+    }
+}
+
+/// Tabellen, die sofort an ihren Platz in der Indexdatei geschrieben werden. So braucht der Bau
+/// für den Index selbst keinen Arbeitsspeicher. Alle Größen stehen vorab fest; nur der Kopf
+/// enthält Zahlen, die erst am Ende bekannt sind, und kommt deshalb zuletzt.
+pub(crate) struct InFile {
+    path: std::path::PathBuf,
+    blocks: Section,
+    samples: Section,
+    /// erster Schreibfehler; gemeldet von [`InFile::check`] und `finish`
+    error: Option<io::Error>,
+}
+
+impl InFile {
+    pub(crate) fn create(
+        path: &Path,
+        reference: &Reference,
+        rows: u64,
+        occ_interval: u32,
+        sa_interval: u32,
+    ) -> io::Result<InFile> {
+        // Primärzeile und `c_before` fehlen noch, sie ändern die Länge des Kopfs nicht.
+        let head = Head {
+            rows,
+            primary: 0,
+            occ_interval,
+            sa_interval,
+            c_before: [0; 4],
+        };
+        let mut length = CrcWriter::new(ByteCount(0));
+        write_head(&mut length, &head, reference)?;
+        let blocks_at = length.inner.0;
+        let samples_at = blocks_at + 8 + head.block_words() * 8;
+        File::create(path)?;
+        let mut blocks = Section::at(path, blocks_at)?;
+        let mut samples = Section::at(path, samples_at)?;
+        blocks.buf.extend(head.block_words().to_le_bytes());
+        samples.buf.extend(head.samples().to_le_bytes());
+        Ok(InFile {
+            path: path.to_path_buf(),
+            blocks,
+            samples,
+            error: None,
+        })
+    }
+
+    /// Meldet einen Schreibfehler (etwa: Datenträger voll) schon während des Baus.
+    pub(crate) fn check(&mut self) -> io::Result<()> {
+        self.error.take().map_or(Ok(()), Err)
+    }
+}
+
+impl Tables for InFile {
+    #[inline]
+    fn block(&mut self, words: &[u64]) {
+        for w in words {
+            self.blocks.buf.extend_from_slice(&w.to_le_bytes());
+        }
+        if self.blocks.is_full() && self.error.is_none() {
+            self.error = self.blocks.flush().err();
+        }
+    }
+
+    #[inline]
+    fn sample(&mut self, bytes: &[u8]) {
+        self.samples.buf.extend_from_slice(bytes);
+        if self.samples.is_full() && self.error.is_none() {
+            self.error = self.samples.flush().err();
+        }
+    }
+}
+
+impl Builder<InFile> {
+    /// Schreibt den Kopf und die Prüfsumme; danach ist die Datei vollständig.
+    pub(crate) fn finish(self, reference: &Reference) -> io::Result<()> {
+        let (head, mut tables) = self.close();
+        tables.check()?;
+        tables.blocks.flush()?;
+        tables.samples.flush()?;
+        let mut start = CrcWriter::new(io::BufWriter::with_capacity(
+            1 << 20,
+            File::options().write(true).open(&tables.path)?,
+        ));
+        write_head(&mut start, &head, reference)?;
+        start.inner.flush()?;
+        // Die Prüfsumme gilt der Datei von vorn nach hinten, geschrieben wurde in drei Teilen.
+        let mut crc = start.crc;
+        crc.combine(&tables.blocks.out.crc);
+        crc.combine(&tables.samples.out.crc);
+        let mut end = tables.samples.out.inner;
+        end.write_all(&crc.sum().to_le_bytes())?;
+        end.sync_all()
     }
 }
 
@@ -499,7 +705,8 @@ impl FmIndex {
         }
 
         let st = gc_log::stage("index.bwt", json!({}));
-        let mut builder = Builder::new(sa.len() as u64, occ_interval, sa_interval);
+        let tables = InMemory::default();
+        let mut builder = Builder::new(sa.len() as u64, occ_interval, sa_interval, tables);
         for &p in &sa {
             let prev = if p == 0 {
                 SENTINEL
@@ -1534,6 +1741,41 @@ impl FmIndex {
         Ok(report)
     }
 
+    /// Vergleicht `count` zufällige Stichproben aus der Datei dieses Index mit der Position, die
+    /// der Weg durch die BWT ergibt. Nötig, wenn der Index zum Prüfen ausgedünnt geladen wurde
+    /// und die übrigen Stichproben der Datei sonst ungeprüft blieben.
+    pub fn check_samples_in_file<R: Read + Seek>(
+        &self,
+        mut file: R,
+        count: u64,
+    ) -> Result<u64, String> {
+        let io = |e: io::Error| format!("Indexdatei nicht lesbar: {e}");
+        file.rewind().map_err(io)?;
+        let (rows, interval) = Self::read_sample_layout(&mut file).map_err(io)?;
+        let samples = rows.div_ceil(u64::from(interval));
+        let end = file.seek(SeekFrom::End(0)).map_err(io)?;
+        let first = end - 4 - samples * Self::SAMPLE_BYTES;
+        let mut rng = Rng(0x5EED_9876_FEDC_0123);
+        // aufsteigend, damit auch eine Festplatte nur vorwärts springt
+        let mut chosen: Vec<u64> = (0..count).map(|_| rng.next() % samples).collect();
+        chosen.sort_unstable();
+        chosen.dedup();
+        for &i in &chosen {
+            let mut b = [0u8; 8];
+            file.seek(SeekFrom::Start(first + i * Self::SAMPLE_BYTES))
+                .and_then(|_| file.read_exact(&mut b[..SA_BYTES]))
+                .map_err(io)?;
+            let (stored, row) = (u64::from_le_bytes(b), i * u64::from(interval));
+            let walked = self.locate(row);
+            if stored != walked {
+                return Err(format!(
+                    "Stichprobe in Zeile {row}: gespeichert {stored}, geortet {walked}"
+                ));
+            }
+        }
+        Ok(chosen.len() as u64)
+    }
+
     /// Bereich des Contigs im Indextext auf dem Strang, in dem `text_pos` liegt: `[von, bis)`.
     /// `None`, wenn die Position hinter dem Text liegt.
     pub fn contig_text_range(&self, text_pos: u64) -> Option<(u32, u64, u64)> {
@@ -1591,6 +1833,16 @@ impl FmIndex {
 
     // ---- Datei ----
 
+    fn head(&self) -> Head {
+        Head {
+            rows: self.rows,
+            primary: self.primary,
+            occ_interval: self.occ_interval,
+            sa_interval: self.sa_interval,
+            c_before: self.c_before,
+        }
+    }
+
     /// Schreibt den Index. Alle Zahlen little-endian, am Ende eine CRC-32 über alles davor.
     pub fn write<W: Write>(&self, out: W) -> io::Result<()> {
         if self.dense.is_some() {
@@ -1599,38 +1851,8 @@ impl FmIndex {
                 "verdichteter Index lässt sich nicht speichern",
             ));
         }
-        let mut w = CrcWriter {
-            inner: out,
-            crc: flate2::Crc::new(),
-        };
-        w.write_all(MAGIC)?;
-        w.write_all(&FORMAT.to_le_bytes())?;
-        for v in [
-            self.rows,
-            self.primary,
-            u64::from(self.occ_interval),
-            u64::from(self.sa_interval),
-        ] {
-            w.write_all(&v.to_le_bytes())?;
-        }
-        for v in self.c_before {
-            w.write_all(&v.to_le_bytes())?;
-        }
-        let r = &self.reference;
-        w.write_all(&(r.contigs.len() as u64).to_le_bytes())?;
-        for c in &r.contigs {
-            w.write_all(&(c.name.len() as u64).to_le_bytes())?;
-            w.write_all(c.name.as_bytes())?;
-            w.write_all(&c.len.to_le_bytes())?;
-            w.write_all(&c.offset.to_le_bytes())?;
-        }
-        w.write_all(&(r.holes.len() as u64).to_le_bytes())?;
-        for h in &r.holes {
-            w.write_all(&h.offset.to_le_bytes())?;
-            w.write_all(&h.len.to_le_bytes())?;
-        }
-        w.write_all(&r.forward.len.to_le_bytes())?;
-        write_u64s(&mut w, &r.forward.words)?;
+        let mut w = CrcWriter::new(out);
+        write_head(&mut w, &self.head(), &self.reference)?;
         write_u64s(&mut w, &self.blocks)?;
         w.write_all(&((self.sa_samples.len() / SA_BYTES) as u64).to_le_bytes())?;
         for chunk in self.sa_samples.chunks(1 << 16) {
@@ -1817,12 +2039,63 @@ impl FmIndex {
     }
 }
 
+/// Kopf der Datei bis einschließlich der gepackten Referenz.
+fn write_head<W: Write>(w: &mut CrcWriter<W>, head: &Head, r: &Reference) -> io::Result<()> {
+    w.write_all(MAGIC)?;
+    w.write_all(&FORMAT.to_le_bytes())?;
+    for v in [
+        head.rows,
+        head.primary,
+        u64::from(head.occ_interval),
+        u64::from(head.sa_interval),
+    ] {
+        w.write_all(&v.to_le_bytes())?;
+    }
+    for v in head.c_before {
+        w.write_all(&v.to_le_bytes())?;
+    }
+    w.write_all(&(r.contigs.len() as u64).to_le_bytes())?;
+    for c in &r.contigs {
+        w.write_all(&(c.name.len() as u64).to_le_bytes())?;
+        w.write_all(c.name.as_bytes())?;
+        w.write_all(&c.len.to_le_bytes())?;
+        w.write_all(&c.offset.to_le_bytes())?;
+    }
+    w.write_all(&(r.holes.len() as u64).to_le_bytes())?;
+    for h in &r.holes {
+        w.write_all(&h.offset.to_le_bytes())?;
+        w.write_all(&h.len.to_le_bytes())?;
+    }
+    w.write_all(&r.forward.len.to_le_bytes())?;
+    write_u64s(w, &r.forward.words)
+}
+
+/// Zählt nur, wie viele Bytes geschrieben würden.
+struct ByteCount(u64);
+
+impl Write for ByteCount {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.0 += data.len() as u64;
+        Ok(data.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 struct CrcWriter<W> {
     inner: W,
     crc: flate2::Crc,
 }
 
 impl<W: Write> CrcWriter<W> {
+    fn new(inner: W) -> Self {
+        CrcWriter {
+            inner,
+            crc: flate2::Crc::new(),
+        }
+    }
+
     fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
         self.crc.update(data);
         self.inner.write_all(data)
@@ -2232,6 +2505,8 @@ mod tests {
     fn intermediate_marks_give_the_same_positions() {
         let contigs = random_genome(7);
         let index = build(&contigs, Variant::Schnell);
+        let bases = index.reference().len();
+        assert_eq!(index.table_bytes(), Variant::Schnell.table_bytes(bases));
         let mut bytes = Vec::new();
         index.write(&mut bytes).unwrap();
         // Dünne Probe, damit die Wege lang sind und an vielen Zwischenproben vorbeikommen.

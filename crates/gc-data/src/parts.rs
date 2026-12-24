@@ -516,12 +516,12 @@ fn get_index(dir: &Path, build: IndexBuilder<'_>) -> Result<PartEntry> {
     if let Some(sha) = right(&to)? {
         return Ok(ready(sha));
     }
-    // Gemessen: Spitze 12,3 GB beim ganzen Genom (Linux, 4 Kerne).
-    const COMFORTABLE: u64 = 16 << 30;
+    // Gemessen: Spitze 5,3 GB beim ganzen Genom (Linux, 4 Kerne).
+    const COMFORTABLE: u64 = 8 << 30;
     if let Some(ram) = gc_sys::physical_memory_bytes().filter(|&r| r < COMFORTABLE) {
         gc_log::warn(
             "DATEN.WENIG_SPEICHER",
-            "Der Index-Bau braucht bis zu 12 GB Arbeitsspeicher und kann hier lange dauern",
+            "Der Index-Bau braucht bis zu 5,3 GB Arbeitsspeicher und kann hier lange dauern",
             json!({ "arbeitsspeicher_bytes": ram }),
         );
     }

@@ -134,7 +134,7 @@ der Index 26 Minuten.
 ## Grenzen
 - Das Annotationspaket ist noch nicht veröffentlicht. Bis dahin geht `anno` nur mit `--from ORDNER`.
 - Nur GRCh38. GRCh37 ist nicht vorgesehen.
-- Der Index-Bau braucht bis zu 12,3 GB Arbeitsspeicher (gemessen); unter 16 GB warnt das Programm.
+- Der Index-Bau braucht bis zu 5,3 GB Arbeitsspeicher (gemessen, 4 Kerne); unter 8 GB warnt das Programm.
 - Der Download braucht einen Prozessor mit AES, AVX2 und ADX (x86-64, etwa seit 2015) oder AES und SHA-2 (arm64).
   Ohne sie geht `ref` nur mit `--from`.
 - Wird `genome data` hart beendet, während ein Programm die HLA- oder KIR-Datenbank baut, kann dieses

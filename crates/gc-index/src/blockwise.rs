@@ -11,11 +11,12 @@
 //! Burkhardt 2003; für den blockweisen Bau Kärkkäinen 2007).
 
 use std::cmp::Ordering;
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
 use serde_json::json;
 
-use crate::fm::{BuildError, Builder, FmIndex, SENTINEL, Variant};
+use crate::fm::{BuildError, Builder, InFile, SENTINEL, Variant};
 use crate::reference::Reference;
 
 /// Einstellungen für den blockweisen Bau.
@@ -521,10 +522,11 @@ fn fill_block(
 }
 
 pub(crate) fn build_with(
-    reference: Reference,
+    reference: &Reference,
     variant: Variant,
     params: Params,
-) -> Result<FmIndex, BuildError> {
+    out: &Path,
+) -> Result<(), BuildError> {
     let l = reference.len();
     if l == 0 {
         return Err(BuildError::Empty);
@@ -543,7 +545,7 @@ pub(crate) fn build_with(
     assert!((1..=12).contains(&k) && v >= 4);
 
     let st = gc_log::stage("index.text", json!({ "verfahren": "blockweise" }));
-    let text = Text::from_reference(&reference);
+    let text = Text::from_reference(reference);
     let n = text.n;
     st.finish(json!({ "zeichen": n, "bytes": text.words.len() * 8 }));
 
@@ -611,7 +613,8 @@ pub(crate) fn build_with(
         "index.bloecke",
         json!({ "bloecke": blocks.len(), "kerne": threads }),
     );
-    let mut builder = Builder::new(n + 1, occ_interval, sa_interval);
+    let tables = InFile::create(out, reference, n + 1, occ_interval, sa_interval)?;
+    let mut builder = Builder::new(n + 1, occ_interval, sa_interval, tables);
     builder.push(text.get(n - 1), n); // Zeile 0: das Suffix, das nur aus dem Endzeichen besteht
     let mut items: Vec<Item> = Vec::new();
     let mut offsets: Vec<usize> = Vec::new();
@@ -639,6 +642,7 @@ pub(crate) fn build_with(
         for item in &items {
             builder.push(item.prev, item.pos());
         }
+        builder.tables().check()?;
         done += items.len() as u64;
         // Ein Block dauert beim ganzen Genom rund 20 s: nach jedem ein Lebenszeichen, mit den
         // Feldern done, total, unit und eta_s, die die Oberfläche für den Balken liest.
@@ -649,19 +653,22 @@ pub(crate) fn build_with(
         });
     }
     debug_assert_eq!(done, n);
-    let index = builder.finish(reference);
+    builder.finish(reference)?;
     st.finish(json!({
-        "zeilen": index.rows(), "vergleiche_ueber_stichprobe": deep_ties.load(AtomicOrdering::Relaxed),
+        "zeilen": n + 1, "vergleiche_ueber_stichprobe": deep_ties.load(AtomicOrdering::Relaxed),
     }));
-    Ok(index)
+    Ok(())
 }
 
-/// Baut den Index blockweise mit festem RAM-Bedarf.
+/// Baut den Index blockweise mit festem RAM-Bedarf und schreibt ihn dabei nach `out`. Die Datei
+/// ist dieselbe wie die von [`FmIndex::write`](crate::FmIndex::write) nach dem direkten Bau.
+/// Scheitert der Bau, bleibt eine unvollständige Datei liegen, die beim Laden abgelehnt wird.
 pub fn build(
-    reference: Reference,
+    reference: &Reference,
     variant: Variant,
     options: Options,
-) -> Result<FmIndex, BuildError> {
+    out: &Path,
+) -> Result<(), BuildError> {
     let threads = thread_count(options.threads);
     gc_log::info(
         "INDEX.BAU.PARAMETER",
@@ -681,13 +688,33 @@ pub fn build(
             block_suffixes: options.block_suffixes.max(1),
             threads,
         },
+        out,
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fm::Rng;
+    use crate::fm::{FmIndex, Rng};
+
+    /// Baut mit `make` in eine Datei und liefert ihre Bytes.
+    fn file_of(name: &str, make: impl FnOnce(&Path) -> Result<(), BuildError>) -> Vec<u8> {
+        let p = std::env::temp_dir().join(format!("gc-index-{name}-{}", std::process::id()));
+        make(&p).expect("blockweiser Bau");
+        let bytes = std::fs::read(&p).expect("Indexdatei");
+        std::fs::remove_file(&p).expect("aufräumen");
+        bytes
+    }
+
+    /// Vergleicht nicht nur den Inhalt: die Datei muss Byte für Byte dieselbe sein.
+    fn assert_same(got: &[u8], want: &FmIndex, what: &str) {
+        let mut bytes = Vec::new();
+        want.write(&mut bytes).expect("schreiben");
+        assert!(got == bytes, "{what}");
+        let thin = FmIndex::read_thinned(got, 4).expect("lesen");
+        thin.check_samples_in_file(std::io::Cursor::new(got), 200)
+            .expect("Stichproben");
+    }
 
     #[test]
     fn covers_are_complete() {
@@ -759,16 +786,36 @@ mod tests {
         let mut b = Reference::new();
         b.push_contig("x", &seq);
         let (want, _) = FmIndex::build(a, Variant::Kompakt, 0).expect("direkter Bau");
-        let got = build(
-            b,
-            Variant::Kompakt,
-            Options {
-                threads: 2,
-                block_suffixes: 3000,
-            },
-        )
-        .expect("blockweise");
-        assert!(got == want);
+        let options = Options {
+            threads: 2,
+            block_suffixes: 3000,
+        };
+        let got = file_of("klein", |p| build(&b, Variant::Kompakt, options, p));
+        assert_same(&got, &want, "Vorgaben");
+    }
+
+    #[test]
+    fn a_full_disk_or_missing_folder_is_reported() {
+        let mut r = Reference::new();
+        r.push_contig("x", &genome(5, 500, 0));
+        let e = build(
+            &r,
+            Variant::Standard,
+            Options::default(),
+            Path::new("gibt/es/nicht.gcfm"),
+        );
+        assert!(matches!(e, Err(BuildError::Write(_))));
+        // Linux: /dev/full nimmt nichts an, wie ein voller Datenträger.
+        #[cfg(target_os = "linux")]
+        {
+            let e = build(
+                &r,
+                Variant::Standard,
+                Options::default(),
+                Path::new("/dev/full"),
+            );
+            assert!(matches!(e, Err(BuildError::Write(_))));
+        }
     }
 
     #[test]
@@ -793,8 +840,8 @@ mod tests {
                 block_suffixes: [1, 7, 100, 1_000_000][(round / 3 % 4) as usize],
                 threads: 1 + (round % 4) as usize,
             };
-            let got = build_with(reference, variant, params).expect("blockweiser Bau");
-            assert!(got == want, "Runde {round}: {params:?}");
+            let got = file_of("gleich", |p| build_with(&reference, variant, params, p));
+            assert_same(&got, &want, &format!("Runde {round}: {params:?}"));
         }
     }
 }

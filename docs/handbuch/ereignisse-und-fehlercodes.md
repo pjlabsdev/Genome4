@@ -73,7 +73,7 @@ gesamte Größe der FASTQ-Dateien), `unit` und `eta_s` (geschätzte Restzeit in 
 | `BERICHT.FEHLGESCHLAGEN` | error (`bam-bericht`), warn (`fq2bam`) | Überblick nicht geschrieben (BAM nicht lesbar oder nicht nach Ort sortiert, Platte voll). In `fq2bam` bleibt die BAM gültig | BAM mit `samtools quickcheck` prüfen, Platz prüfen, mit `genome bam-bericht` nachholen |
 | `FQ2BAM.FEHLGESCHLAGEN` | error | `fq2bam` abgebrochen (FASTQ fehlerhaft oder ungleich lang, Lesegruppe ungültig, Index nicht lesbar, Platte voll); es gibt keine Ausgabe-BAM | Ursache im Feld `ursache`; FASTQ mit `genome fastq-check` prüfen, Platz im Temp-Ordner und am Ziel prüfen |
 | `INDEX.CONTIG_FEHLT` | error | ein mit `--contig` gewähltes Contig steht nicht in der FASTA | Namen in der FASTA prüfen (z. B. `20` statt `chr20`) |
-| `INDEX.BAU_FEHLGESCHLAGEN` | error | Bau nicht möglich: leere Referenz, zu groß für das gewählte Verfahren, oder interner Fehler | steht im Feld `was_tun` |
+| `INDEX.BAU_FEHLGESCHLAGEN` | error | Bau nicht möglich: leere Referenz, zu groß für das gewählte Verfahren, Index nicht schreibbar, oder interner Fehler | steht im Feld `was_tun` |
 | `INDEX.PRUEFUNG_FEHLGESCHLAGEN` | error | Stichproben- oder Vollprüfung hat eine Abweichung gefunden | Index nicht verwenden, Protokoll aufbewahren und melden |
 
 Stufen des Index-Baus (Name in `msg` von `STUFE.*`): `index.fasta_lesen`, `index.text`,
@@ -98,7 +98,7 @@ Stufen des Sortierens: `sort.lesen` (lesen, im Speicher sortieren, Teile schreib
 | `DATEN.FORTGESETZT` | info | ein früher begonnener Download geht weiter, mit den vorhandenen Bytes | |
 | `DATEN.NEUER_VERSUCH` | warn | Verbindung abgerissen, neuer Versuch nach der genannten Wartezeit | |
 | `DATEN.QUELLE_AUSGEFALLEN` | warn | eine Quelle der Referenz ist nicht brauchbar, die nächste ist an der Reihe | |
-| `DATEN.WENIG_SPEICHER` | warn | unter 16 GB Arbeitsspeicher; der Index-Bau kann lange dauern | andere Programme schließen |
+| `DATEN.WENIG_SPEICHER` | warn | unter 8 GB Arbeitsspeicher; der Index-Bau kann lange dauern | andere Programme schließen |
 | `DATEN.PROGRAMMZEILE` | debug | eine Zeile aus der Ausgabe eines gestarteten Programms | |
 | `DATEN.GEPRUEFT` | info | `verify`: alle Prüfsummen eines Teils stimmen | |
 | `DATEN.GESPERRT` | error | ein anderer Lauf arbeitet in diesem Datenordner | warten oder den anderen Lauf beenden |
