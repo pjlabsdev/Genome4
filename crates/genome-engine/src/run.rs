@@ -178,6 +178,11 @@ impl Run {
         Ok(Some(run))
     }
 
+    /// Fertig, und kein Schritt ist gescheitert.
+    pub fn complete(&self) -> bool {
+        self.state == State::Done && !self.steps.iter().any(|s| s.state == State::Failed)
+    }
+
     pub fn step(&self, id: &str) -> Option<&Step> {
         self.steps.iter().find(|s| s.id == id)
     }
@@ -210,6 +215,23 @@ pub fn is_alive(dir: &Path) -> bool {
     };
     // Eine erhaltene Sperre fällt mit `file` am Ende der Funktion.
     matches!(file.try_lock(), Err(TryLockError::WouldBlock))
+}
+
+/// Zeitangabe `2026-12-24T09:01:03[.5]Z` (UTC) als Sekunden seit 1970.
+pub fn seconds(time: &str) -> Option<i64> {
+    let b = time.as_bytes();
+    let n = |from: usize, to: usize| time.get(from..to)?.parse::<i64>().ok();
+    if b.len() < 20 || b[10] != b'T' || b.last() != Some(&b'Z') {
+        return None;
+    }
+    let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
+    // Tage seit 1970 nach Hinnant, "chrono-Compatible Low-Level Date Algorithms".
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some(days * 86_400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19)?)
 }
 
 #[cfg(test)]
@@ -264,5 +286,13 @@ mod tests {
             Some(dir.join("hla/HG002.html"))
         );
         assert_eq!(resolve(dir, Path::new("../geheim")), None);
+    }
+
+    #[test]
+    fn times_in_seconds() {
+        assert_eq!(seconds("1970-01-02T00:00:01Z"), Some(86_401));
+        assert_eq!(seconds("2026-12-24T09:01:03.250Z"), Some(1_798_102_863));
+        assert_eq!(seconds("2024-02-29T00:00:00Z"), Some(1_709_164_800));
+        assert_eq!(seconds("gestern"), None);
     }
 }

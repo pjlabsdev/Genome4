@@ -8,6 +8,7 @@ use std::path::Path;
 #[serde(default)]
 pub struct Missing {
     pub name: Text,
+    #[serde(alias = "size")]
     pub bytes: Option<u64>,
     /// Befehl, der das Fehlende lädt oder baut.
     pub command: Option<String>,

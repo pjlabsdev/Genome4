@@ -1,0 +1,384 @@
+//! Bedient die App ohne Bildschirm, mit echten Berichten von GIAB HG002.
+//!
+//! Mit `GENOME_APP_BILDER=ORDNER` legt jeder Test zusätzlich Bilder ab (hell und dunkel); dafür
+//! braucht es eine Grafikausgabe, auch eine rein rechnende.
+
+use eframe::egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use genome_engine::library::{Library, Settings, Theme};
+use genome_engine::text::Lang;
+use genome_ui::App;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+struct Home(PathBuf);
+
+impl Home {
+    fn new(name: &str) -> Home {
+        let d = std::env::temp_dir().join(format!("genome app {name} {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("samples")).unwrap();
+        Home(d)
+    }
+
+    fn sample(&self, name: &str) -> PathBuf {
+        let d = self.0.join("samples").join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../genome-engine/tests/daten")
+}
+
+fn write(dir: &Path, name: &str, text: &str) {
+    std::fs::write(dir.join(name), text).unwrap();
+}
+
+/// Fertige Probe mit drei echten Berichten und einem gescheiterten Schritt.
+fn finished(home: &Home) -> PathBuf {
+    let d = home.sample("HG002");
+    for t in ["apoe", "kir", "hla"] {
+        std::fs::create_dir_all(d.join(t)).unwrap();
+        std::fs::copy(
+            data().join(format!("{t}.report.json")),
+            d.join(t).join("HG002.report.json"),
+        )
+        .unwrap();
+    }
+    write(&d, "HG002.genome.html", "<!doctype html>");
+    let step = |id: &str, en: &str, de: &str, tool: &str, min: u32| {
+        format!(
+            r#"{{"id":"{id}","name":{{"en":"{en}","de":"{de}"}},"tool":"{tool}","version":"1.0.0",
+            "state":"done","started":"2026-12-24T09:00:00Z","finished":"2026-12-24T09:{min:02}:12Z",
+            "files":{{"report":"{id}/HG002.report.json"}}}}"#
+        )
+    };
+    let run = format!(
+        r#"{{"schema":"genome.run.v1","sample":"HG002","assembly":"GRCh38","state":"done",
+        "started":"2026-12-24T09:00:00Z","finished":"2026-12-24T09:09:00Z",
+        "overall":{{"html":"HG002.genome.html"}},
+        "steps":[{},{},{},
+        {{"id":"lpa","name":{{"en":"Lipoprotein(a)","de":"Lipoprotein(a)"}},"tool":"lpa-wgs","version":"1.0.0","state":"failed",
+          "error":{{"code":"LPA_TEST","message":{{"en":"Too few reads.","de":"Zu wenige Lesungen."}},
+          "cause":{{"en":"The BAM holds no reads on chromosome 6.","de":"Die BAM enthält keine Lesungen auf Chromosom 6."}},
+          "action":{{"en":"Use the complete BAM.","de":"Verwende die ganze BAM."}}}}}}]}}"#,
+        step("apoe", "APOE", "APOE", "apoe-wgs", 1),
+        step("hla", "HLA typing", "HLA-Typisierung", "hla-wgs", 6),
+        step("kir", "KIR typing", "KIR-Typisierung", "kir-wgs", 2),
+    );
+    write(&d, "run.json", &run);
+    write(
+        &d,
+        "run.log.jsonl",
+        &(0..300)
+            .map(|i| {
+                format!(
+                    "{{\"time\":\"2026-12-24T09:{:02}:{:02}.000Z\",\"t_ms\":{i},\"tool\":\"genome\",\"level\":\"{}\",\"code\":\"HLA_READS\",\"msg\":\"Reads collected\",\"fields\":{{\"n\":{i}}}}}\n",
+                    i / 60, i % 60, if i == 7 { "warn" } else { "info" }
+                )
+            })
+            .collect::<String>(),
+    );
+    let bam = data().join("apoe_hg002.bam");
+    let sample = serde_input(&bam);
+    write(&d, "sample.json", &sample);
+    d
+}
+
+fn serde_input(bam: &Path) -> String {
+    format!(
+        r#"{{"schema":"genome.sample.v1","name":"HG002","created":1798102863,"input":{{"kind":"bam","path":{:?}}}}}"#,
+        bam.display().to_string()
+    )
+}
+
+/// Laufende Probe; die Sperre gehört dem Rückgabewert.
+fn running(home: &Home) -> std::fs::File {
+    let d = home.sample("HG003");
+    write(
+        &d,
+        "run.json",
+        r#"{"schema":"genome.run.v1","sample":"HG003","assembly":"GRCh38","state":"running","started":"2026-12-24T09:00:00Z",
+        "steps":[
+        {"id":"fq2bam","name":{"en":"Alignment","de":"Ausrichten"},"tool":"genome","version":"4.0.0","state":"running","started":"2026-12-24T09:00:00Z",
+         "progress":{"stage":"Aligning reads","done":310,"total":620,"unit":"reads","eta_s":5400}},
+        {"id":"call","name":{"en":"Small variants","de":"Kleine Varianten"},"tool":"call-wgs","state":"waiting","needs":["fq2bam"]},
+        {"id":"hla","name":{"en":"HLA typing","de":"HLA-Typisierung"},"tool":"hla-wgs","state":"waiting"},
+        {"id":"anno","name":{"en":"Annotation","de":"Annotation"},"tool":"anno-wgs","state":"skipped","reason":{"en":"The annotation cache is missing.","de":"Der Annotationsspeicher fehlt."}}]}"#,
+    );
+    let f = std::fs::File::create(d.join("run.lock")).unwrap();
+    f.lock().unwrap();
+    f
+}
+
+fn pictures() -> Option<PathBuf> {
+    std::env::var_os("GENOME_APP_BILDER").map(PathBuf::from)
+}
+
+fn open(home: &Home, settings: Settings, lang: Lang, size: [f32; 2]) -> Harness<'static, App> {
+    let mut lib = Library::open(home.0.clone()).unwrap();
+    let settings_theme = settings.theme;
+    lib.settings = settings;
+    let mut b = Harness::builder()
+        .with_size(size)
+        .with_max_steps(60)
+        .with_step_dt(0.1);
+    if settings_theme == Theme::Light {
+        b = b.with_theme(eframe::egui::Theme::Light);
+    }
+    if pictures().is_some() {
+        b = b.wgpu().with_pixels_per_point(1.0);
+    }
+    b.build_eframe(move |cc| App::new(&cc.egui_ctx, lib, lang))
+}
+
+/// Wartet auf die Nebenfäden der App.
+fn wait(h: &mut Harness<'_, App>, label: &str) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while h.query_all_by_label_contains(label).next().is_none() {
+        assert!(Instant::now() < end, "„{label}“ erscheint nicht");
+        std::thread::sleep(Duration::from_millis(20));
+        h.step();
+    }
+    h.run_steps(3);
+}
+
+fn picture(h: &mut Harness<'_, App>, name: &str) {
+    let Some(dir) = pictures() else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    h.run_steps(2);
+    h.render()
+        .unwrap()
+        .save(dir.join(format!("{name}.png")))
+        .unwrap();
+}
+
+/// Ein Knopf; dieselbe Aufschrift kann daneben als Text stehen.
+fn press(h: &mut Harness<'_, App>, name: &str) {
+    h.get_by(|n| {
+        n.label().as_deref() == Some(name) && matches!(n.role(), Role::Button | Role::RadioButton)
+    })
+    .click();
+}
+
+fn no_program() -> Settings {
+    Settings {
+        program: Some("gibt-es-nicht".into()),
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn findings_of_all_tools_and_one_result_in_both_languages() {
+    let home = Home::new("befunde");
+    finished(&home);
+    let _lock = running(&home);
+    for (lang, theme, code) in [
+        (Lang::En, Theme::Light, "en"),
+        (Lang::De, Theme::Dark, "de"),
+    ] {
+        let set = Settings {
+            theme,
+            ..no_program()
+        };
+        let mut h = open(&home, set, lang, [1240.0, 820.0]);
+        wait(&mut h, "HG002");
+        // Die laufende Probe steht oben und ist offen.
+        wait(
+            &mut h,
+            if lang == Lang::En {
+                "You can close this window"
+            } else {
+                "Du kannst dieses Fenster schließen"
+            },
+        );
+        picture(&mut h, &format!("lauf-{code}"));
+        h.get_by_label_contains("HG002,").click();
+        wait(&mut h, "ε2/ε3");
+        h.get_by_label_contains("A*01:01:01:01");
+        picture(&mut h, &format!("befunde-{code}"));
+        let hla = if lang == Lang::En {
+            "HLA typing"
+        } else {
+            "HLA-Typisierung"
+        };
+        press(&mut h, hla);
+        h.run_steps(3);
+        picture(&mut h, &format!("hla-{code}"));
+        press(&mut h, "APOE");
+        h.run_steps(3);
+        assert!(h.query_all_by_label_contains("Christchurch").count() > 0);
+        picture(&mut h, &format!("apoe-{code}"));
+        press(
+            &mut h,
+            if lang == Lang::En {
+                "Analysis"
+            } else {
+                "Analyse"
+            },
+        );
+        h.run_steps(3);
+        // Fehler mit Ursache und Abhilfe.
+        h.get_by_label(if lang == Lang::En {
+            "Use the complete BAM."
+        } else {
+            "Verwende die ganze BAM."
+        });
+        picture(&mut h, &format!("analyse-{code}"));
+        press(&mut h, if lang == Lang::En { "Log" } else { "Protokoll" });
+        wait(&mut h, "300 ");
+        press(
+            &mut h,
+            if lang == Lang::En {
+                "Warnings"
+            } else {
+                "Warnungen"
+            },
+        );
+        h.run_steps(3);
+        h.get_by_label_contains(if lang == Lang::En {
+            "1 line."
+        } else {
+            "1 Zeile."
+        });
+        picture(&mut h, &format!("protokoll-{code}"));
+        press(
+            &mut h,
+            if lang == Lang::En {
+                "Settings"
+            } else {
+                "Einstellungen"
+            },
+        );
+        h.run_steps(3);
+        picture(&mut h, &format!("einstellungen-{code}"));
+    }
+}
+
+#[test]
+fn a_new_sample_from_files() {
+    let home = Home::new("neu");
+    let mut h = open(&home, no_program(), Lang::En, [1000.0, 760.0]);
+    wait(&mut h, "Start with a sample");
+    wait(&mut h, "No samples yet.");
+    picture(&mut h, "start-en");
+    let bam = data().join("apoe_hg002.bam");
+    // Falsche Datei zuerst: die App sagt, was geht.
+    h.state_mut().take_files(vec![data().join("README.md")]);
+    h.run_steps(3);
+    h.get_by_label_contains("This file type is not supported");
+    h.state_mut().take_files(vec![bam.clone()]);
+    h.run_steps(3);
+    picture(&mut h, "neue-probe-en");
+    // Ohne Programm kann man anlegen, aber nicht starten.
+    assert!(
+        h.get_by_label("Create and start")
+            .accesskit_node()
+            .is_disabled()
+    );
+    press(&mut h, "Create only");
+    wait(&mut h, "The analysis has not been started yet.");
+    let made = home.0.join("samples").join("apoe_hg002");
+    let text = std::fs::read_to_string(made.join("sample.json")).unwrap();
+    assert!(text.contains("genome.sample.v1"), "{text}");
+    // Derselbe Name noch einmal: die App schlägt den nächsten freien vor.
+    h.state_mut().take_files(vec![bam]);
+    h.run_steps(3);
+    press(&mut h, "Create only");
+    wait(&mut h, "apoe_hg002-2");
+}
+
+/// Mit einem Ersatzprogramm: Werkzeugliste, Start, Abbruch, Fehler beim Start.
+#[cfg(unix)]
+#[test]
+fn start_stop_and_an_early_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new("lauf");
+    let program = home.0.join("genome");
+    let script = r#"#!/bin/sh
+if [ "$1" = tools ]; then
+  echo '[{"id":"hla","name":{"en":"HLA typing","de":"HLA-Typisierung"},"version":"1.3.0","available":true,"inputs":["bam"],"needs":[],"missing":[]},
+  {"id":"anno","name":{"en":"Annotation","de":"Annotation"},"version":"1.0.0","available":false,"inputs":["bam"],"needs":["call"],"missing":[{"name":{"en":"Annotation cache","de":"Annotationsspeicher"},"size":27600000000,"command":"genome data get anno"}]}]'
+  exit 0
+fi
+echo "$@" > "$5/args.txt"
+if [ "$3" = kaputt ]; then echo "error: no reference data"; exit 1; fi
+echo '{"schema":"genome.run.v1","sample":"x","state":"running","steps":[{"id":"hla","tool":"hla-wgs","state":"running"}]}' > "$5/run.json"
+i=0
+while [ $i -lt 100 ] && [ ! -e "$5/run.cancel" ]; do sleep 0.1; i=$((i+1)); done
+rm -f "$5/run.cancel"
+echo '{"schema":"genome.run.v1","sample":"x","state":"cancelled","steps":[{"id":"hla","tool":"hla-wgs","state":"cancelled"}]}' > "$5/run.json"
+exit 4
+"#;
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let set = Settings {
+        program: Some(program),
+        ..Settings::default()
+    };
+    let mut h = open(&home, set, Lang::En, [1000.0, 900.0]);
+    wait(&mut h, "No samples yet.");
+    let bam = home.0.join("probe.bam");
+    std::fs::write(&bam, b"x").unwrap();
+    h.state_mut().take_files(vec![bam.clone()]);
+    wait(&mut h, "HLA typing");
+    h.get_by_label_contains("Missing: Annotation cache (27.6 GB)");
+    picture(&mut h, "werkzeuge-en");
+    press(&mut h, "Create and start");
+    let dir = home.0.join("samples").join("probe");
+    let end = Instant::now() + Duration::from_secs(20);
+    while !dir.join("run.json").exists() {
+        assert!(Instant::now() < end);
+        h.step();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let args = std::fs::read_to_string(dir.join("args.txt")).unwrap();
+    assert!(args.starts_with("run --sample probe --out "), "{args}");
+    assert!(args.contains("--bam"), "{args}");
+    // Das Ersatzprogramm hält keine Sperre; der Abbruch geht über die Datei.
+    genome_engine::launch::cancel(&dir).unwrap();
+    wait(&mut h, "Stopped");
+    h.get_by_label("Continue analysis");
+
+    let bad = home.0.join("kaputt.bam");
+    std::fs::write(&bad, b"x").unwrap();
+    h.state_mut().take_files(vec![bad]);
+    h.run_steps(3);
+    press(&mut h, "Create and start");
+    wait(&mut h, "error: no reference data");
+}
+
+/// Jeder Schlüssel in `t("…")`, `f("…")`, `n("…")` steht in den Texten; jeder Text wird benutzt.
+#[test]
+fn every_text_exists_and_is_used() {
+    let keys = genome_engine::text::keys(Lang::En);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut source = String::new();
+    for dir in ["src", "../genome-engine/src"] {
+        for f in std::fs::read_dir(root.join(dir)).unwrap().flatten() {
+            source += &std::fs::read_to_string(f.path()).unwrap();
+        }
+    }
+    for call in ["tr.t(\"", "tr.f(\"", "tr.n(\"", "tr().t(\""] {
+        for rest in source.split(call).skip(1) {
+            let key = rest.split('"').next().unwrap();
+            assert!(keys.contains(&key), "Text fehlt: {key}");
+        }
+    }
+    for k in keys {
+        let built = k.starts_with("input-kind-") || k.ends_with("-none");
+        assert!(
+            built || source.contains(&format!("\"{k}\"")),
+            "Text wird nicht benutzt: {k}"
+        );
+    }
+}

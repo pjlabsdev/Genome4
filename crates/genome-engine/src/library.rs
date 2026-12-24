@@ -57,7 +57,7 @@ pub struct SampleFile {
 }
 
 /// Eine Probe, wie die Übersicht sie zeigt.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Sample {
     pub dir: PathBuf,
     pub name: String,

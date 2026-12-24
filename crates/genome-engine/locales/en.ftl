@@ -1,2 +1,192 @@
 yes = yes
 no = no
+
+### Files and names
+
+input-nothing = No files selected.
+input-unknown = This file type is not supported. Use FASTQ, BAM or CRAM.
+input-mate-missing = The second FASTQ file of the pair was not found. Select both files.
+input-too-many = Select one sample at a time: two FASTQ files, one BAM or one CRAM.
+input-not-a-pair = These two FASTQ files do not look like a pair. The names should differ only in 1 and 2.
+input-missing = The file no longer exists.
+input-kind-fastq = Raw reads (FASTQ)
+input-kind-bam = Aligned reads (BAM)
+input-kind-cram = Aligned reads (CRAM)
+name-empty = Enter a name.
+name-characters = Use letters without accents, digits, dot, hyphen and underscore only. The first character is a letter, a digit or an underscore.
+name-too-long = The name can have at most 64 characters.
+name-reserved = Windows reserves this name. Choose another one.
+name-exists = A sample with this name already exists.
+
+### Sidebar and start
+
+new-sample = New sample
+samples = Samples
+no-samples = No samples yet.
+settings = Settings
+open-folder = Open sample folder
+local-only = Everything is computed on this computer.
+welcome-title = Start with a sample
+welcome-text = Genome 4 aligns your reads, looks for variants and types the genes in which that is hard. Your files stay where they are.
+drop-title = Drop your files here
+drop-text = Two FASTQ files, one BAM or one CRAM
+drop-now = Drop to add
+choose-files = Choose files
+dismiss = Dismiss
+program-missing = The analysis program genome was not found. Without it you can read results, but not start an analysis.
+choose-program = Choose the program genome
+folder-no-sample = There is no sample in { $path }.
+sample-gone = This sample's folder is no longer there.
+
+### State of a sample
+
+status-new = Not analyzed yet
+status-starting = Starting
+status-running = { $done } of { $all } steps done
+status-done = Finished
+status-partial = Finished, some steps failed
+status-failed = Failed
+status-cancelled = Stopped
+status-interrupted = Interrupted
+status-unreadable = Files cannot be read
+state-waiting = waiting
+state-running = running
+state-done = done
+state-failed = failed
+state-skipped = skipped
+state-cancelled = stopped
+state-unknown = unknown state
+
+### New sample
+
+change = Change
+sample-name = Name of the sample
+name-hint = The name becomes the folder name.
+analyses = Analyses
+analyses-text = Everything that is ready is selected.
+tools-asking = Checking which analyses are ready
+tools-unknown = The list of analyses could not be read. All available analyses will run.
+tool-missing = Not ready. Missing: { $what }
+tool-missing-size = Not ready. Missing: { $what } ({ $size })
+reference = Reference genome
+reference-none = Default of the program
+reference-text = Only needed if you want to use your own file instead of the default.
+reference-cram = Choose the file this CRAM was made with. Without it, some analyses may not be possible.
+choose-reference = Choose reference
+remove = Remove
+disk-free = { $free } free in { $path }. Roughly { $need } are needed.
+disk-low = Only { $free } are free in { $path }. Roughly { $need } are needed. You can choose another folder in the settings.
+create-start = Create and start
+create-only = Create only
+
+### Sample
+
+tab-findings = Findings
+tab-analysis = Analysis
+tab-log = Log
+start = Start analysis
+continue = Continue analysis
+stop = Stop analysis
+stop-hint = Finished steps are kept. You can continue later.
+stopping = Stopping
+open-report = Open report
+show-folder = Show folder
+not-started = The analysis has not been started yet.
+start-no-input = The input files of this sample are not known. Create a new sample with the files.
+file-gone = This file is missing: { $path }
+start-failed = The analysis could not be started: { $error }
+sample-unreadable = Some files of this sample cannot be read:
+interrupted-text = The last analysis ended without finishing, for example because of a crash or a power failure. Continue the analysis: finished steps are kept.
+ended-early = The program ended with an error. Its last lines:
+progress = Progress
+elapsed = Running for { $time }.
+step-left = About { $time } left for this step.
+can-close = You can close this window. The analysis keeps running.
+view-result = View result
+error-cause = Cause
+error-action = What to do
+error-code = Code
+input = Input files
+folder = Folder
+
+### Log
+
+log-search = Search the log
+log-all = Everything
+log-info = Messages
+log-warn = Warnings
+log-error = Errors
+log-empty = There is no log yet.
+log-count = { $n ->
+    [one] { $n } line. Times are in UTC.
+   *[other] { $n } lines. Times are in UTC.
+}
+log-dropped = { $n ->
+    [one] { $n } earlier line is only in the file run.log.jsonl.
+   *[other] { $n } earlier lines are only in the file run.log.jsonl.
+}
+log-broken = { $n ->
+    [one] { $n } line could not be read.
+   *[other] { $n } lines could not be read.
+}
+
+### Findings
+
+all-findings = All findings
+findings = Findings
+findings-soon = Findings appear here as soon as the first analysis is done.
+findings-none = There are no findings yet.
+findings-more = The analysis is still running. More findings will follow.
+full-result = Full result
+more-findings = { $n ->
+    [one] { $n } more finding in the full result.
+   *[other] { $n } more findings in the full result.
+}
+no-findings = This analysis reports no findings.
+report-unreadable = This result cannot be read:
+other-sample = This result belongs to the sample { $found }, not to { $expected }.
+checksum-wrong = This result was changed after it was written or is damaged. Do not rely on it.
+quality-low = The data does not meet every quality requirement of this analysis. See Quality.
+certain = Certain
+partial = Partly certain
+uncertain = Uncertain
+unstated = No statement on certainty
+source = Source: { $file }, { $path }
+open-page = Open as web page
+meaning = Meaning
+quality = Quality
+quality-measure = Measure
+value = Value
+requirement = Requirement
+verdict = Result
+met = met
+not-met = not met
+method = Method
+validation = Validation
+limits = Limits
+limit-sample = In this sample: { $text }
+literature = References
+block-unknown = This version of the app cannot draw this part ({ $kind }). The web page shows it.
+table-empty = No entries.
+ruo = For research use only. Not a medical device and no substitute for medical advice.
+
+### Settings
+
+language = Language
+as-system = Same as system
+appearance = Appearance
+light = Light
+dark = Dark
+choose = Choose
+use-default = Use default
+samples-folder = Folder for new samples
+data-folder = Reference data
+data-folder-none = Default of the program
+program = Analysis program
+program-none = Not found
+threads = Processor cores
+threads-all = Use all { $n }
+threads-used = cores
+version = Version
+license = Font
+license-text = IBM Plex, SIL Open Font License 1.1.

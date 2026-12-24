@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/gc-align", "crates/gc-bam", "crates/gc-gpu", "crates/gc-index", "crates/gc-io", "crates/gc-log", "crates/gc-panel", "crates/gc-schema", "crates/gc-sys", "crates/genome", "crates/genome-engine", "crates/pj-design"]
+members = ["crates/gc-align", "crates/gc-bam", "crates/gc-gpu", "crates/gc-index", "crates/gc-io", "crates/gc-log", "crates/gc-panel", "crates/gc-schema", "crates/gc-sys", "crates/genome", "crates/genome-engine", "crates/genome-ui", "crates/pj-design"]
 
 [workspace.package]
 version = "0.1.0"
@@ -27,6 +27,8 @@ gc-panel = { path = "crates/gc-panel" }
 gc-schema = { path = "crates/gc-schema" }
 gc-sys = { path = "crates/gc-sys" }
 genome-engine = { path = "crates/genome-engine" }
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "wayland", "wgpu", "x11"] }
+egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu"] }
 pj-design = { path = "crates/pj-design" }
 
 [profile.release]
