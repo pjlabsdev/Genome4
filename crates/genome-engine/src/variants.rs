@@ -7,6 +7,7 @@
 
 use crate::genes::{Genome, Region};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -165,6 +166,82 @@ pub fn pairs(a: &Variants, b: &Variants) -> Vec<Pair> {
         i += usize::from(order.is_le());
         j += usize::from(order.is_ge());
     }
+}
+
+/// Bei welchem Elternteil eine Variante des Kindes gefunden wurde.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    First,
+    Second,
+    Either,
+    Neither,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Inherited {
+    pub origin: Origin,
+    /// Nummern in den Listen der Eltern.
+    pub parents: [Option<usize>; 2],
+    /// Die Kopienzahlen passen nicht zu einer Vererbung mit je einer Kopie von jedem Elternteil.
+    /// Nur für Chromosom 1 bis 22; „bei keinem gefunden“ ist eine eigene Aussage.
+    pub conflict: bool,
+}
+
+/// Herkunft jeder Variante des Kindes, in der Reihenfolge seiner Liste.
+pub fn family(child: &Variants, a: &Variants, b: &Variants) -> Vec<Inherited> {
+    let mut parents = vec![[None; 2]; child.list.len()];
+    for (k, parent) in [a, b].into_iter().enumerate() {
+        for p in pairs(child, parent) {
+            if let Pair::Both(i, j) = p {
+                parents[i][k] = Some(j);
+            }
+        }
+    }
+    let genome = Genome::grch38();
+    let autosome = |v: &Variant| {
+        let name = &genome.contigs[v.contig].name;
+        name.trim_start_matches("chr").parse::<u8>().is_ok()
+    };
+    let both = |v: &Variants, i: usize| v.list[i].homozygous;
+    let list = child.list.iter().zip(parents);
+    list.map(|(v, parents)| {
+        let (origin, conflict) = match parents {
+            [Some(i), Some(j)] => (Origin::Either, !v.homozygous && both(a, i) && both(b, j)),
+            [Some(_), None] => (Origin::First, v.homozygous),
+            [None, Some(_)] => (Origin::Second, v.homozygous),
+            [None, None] => (Origin::Neither, false),
+        };
+        Inherited {
+            origin,
+            parents,
+            conflict: conflict && autosome(v),
+        }
+    })
+    .collect()
+}
+
+/// Varianten aus `kept`, bei denen beide Kopien eines Gens betroffen sind: dieselbe Variante auf
+/// beiden Kopien, von jedem Elternteil eine, oder zwei verschiedene im selben Gen, von denen je
+/// eine nur bei einem Elternteil gefunden wurde.
+pub fn both_copies(child: &Variants, from: &[Inherited], kept: &[usize]) -> Vec<usize> {
+    let mut genes: HashMap<&str, [bool; 2]> = HashMap::new();
+    let side = |i: usize| match from[i].origin {
+        _ if child.list[i].homozygous || child.list[i].gene.is_empty() => None,
+        Origin::First => Some(0),
+        Origin::Second => Some(1),
+        _ => None,
+    };
+    for &i in kept {
+        if let Some(k) = side(i) {
+            genes.entry(&child.list[i].gene).or_default()[k] = true;
+        }
+    }
+    let hit = |&i: &usize| {
+        let v = &child.list[i];
+        v.homozygous && from[i].origin == Origin::Either
+            || side(i).is_some() && genes.get(&*v.gene) == Some(&[true; 2])
+    };
+    kept.iter().copied().filter(hit).collect()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -885,6 +962,71 @@ mod tests {
         ];
         assert_eq!(pairs(&a, &b), want);
         assert_eq!(pairs(&of(&[]), &of(&[])), []);
+    }
+
+    #[test]
+    fn child_and_parents() {
+        // Stelle, Gen, beide Kopien; Chromosom 1, ab Stelle 1000 Chromosom X.
+        let of = |all: &[(u32, &str, bool)]| Variants {
+            list: all
+                .iter()
+                .map(|&(pos, gene, homozygous)| Variant {
+                    contig: if pos < 1000 { 0 } else { 22 },
+                    pos,
+                    gene: gene.into(),
+                    homozygous,
+                    ..Variant::default()
+                })
+                .collect(),
+            ..Variants::default()
+        };
+        assert_eq!(Genome::grch38().contigs[22].name, "chrX");
+        let child = of(&[
+            (10, "G1", false),
+            (20, "G1", false),
+            (30, "G2", true),
+            (40, "G2", false),
+            (50, "G3", true),
+            (60, "G3", false),
+            (70, "", false),
+            (80, "", false),
+            (1000, "G4", true),
+        ]);
+        let a = of(&[
+            (10, "G1", false),
+            (30, "G2", false),
+            (50, "G3", false),
+            (60, "G3", true),
+            (70, "", false),
+            (1000, "G4", false),
+        ]);
+        let b = of(&[
+            (20, "G1", true),
+            (30, "G2", false),
+            (60, "G3", true),
+            (80, "", false),
+        ]);
+        let from = family(&child, &a, &b);
+        use Origin::*;
+        let want = [
+            (First, false),
+            (Second, false),
+            (Either, false),
+            (Neither, false),
+            (First, true),
+            (Either, true),
+            (First, false),
+            (Second, false),
+            // Ein Sohn hat sein einziges X von der Mutter.
+            (First, false),
+        ];
+        let got: Vec<_> = from.iter().map(|x| (x.origin, x.conflict)).collect();
+        assert_eq!(got, want);
+        assert_eq!(from[5].parents, [Some(3), Some(2)]);
+        let all: Vec<usize> = (0..child.list.len()).collect();
+        assert_eq!(both_copies(&child, &from, &all), [0, 1, 2]);
+        // Ist der Partner ausgefiltert, bleibt ein Treffer allein.
+        assert_eq!(both_copies(&child, &from, &all[1..]), [2]);
     }
 
     #[test]

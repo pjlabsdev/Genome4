@@ -60,3 +60,29 @@ Versionen von anno-wgs annotiert, steht das darüber, weil dann auch die Liste s
 Geprüft am 24.12.2026 mit HG002 und HG003 (GIAB v4.2.1, ganze Genome): Unter den seltenen
 Varianten, die das Protein ändern, zählt die App 361 in beiden, 317 nur in HG002 und 346 nur in
 HG003. Ein getrenntes Skript, das die beiden VCF selbst liest, kommt auf dieselben drei Zahlen.
+
+## Kind und beide Eltern
+
+Unter „Familie“ ist die offene Probe das Kind; die zweite und eine dritte Probe sind die Eltern.
+Wer Mutter und wer Vater ist, wird nicht gefragt und spielt für die Regeln keine Rolle.
+
+| Auswahl | Regel |
+|---|---|
+| Bei keinem Elternteil | das Allel steht in keiner der beiden Listen |
+| Nur von einem Elternteil | das Allel steht nur in dessen Liste |
+| Beide Kopien betroffen | dasselbe Allel auf beiden Kopien und bei beiden Eltern gefunden, oder zwei Varianten im selben Gen auf je einer Kopie, von denen eine nur beim einen und eine nur beim anderen Elternteil steht. Gezählt werden nur Varianten, die auch die übrige Auswahl zeigt, etwa nur seltene |
+| Passt nicht zur Vererbung | beide Kopien beim Kind, aber nur ein Elternteil hat das Allel; oder eine Kopie beim Kind, obwohl beide Eltern es auf beiden Kopien haben. Nur Chromosom 1 bis 22 |
+
+Eine Variante bei keinem Elternteil ist selten wirklich neu entstanden. Meist fehlt sie bei den
+Eltern, weil dort zu wenige Reads liegen oder ein Filter griff.
+
+Geprüft am 24.12.2026 mit HG002 und den Eltern HG003 und HG004 (GIAB v4.2.1, ganze Genome), seltene
+Varianten, die das Protein ändern: von 678 stehen 288 nur bei HG003, 266 nur bei HG004, 73 bei
+beiden und 51 bei keinem; 2 passen nicht zur Vererbung. Ein getrenntes Skript, das die drei VCF
+selbst liest, kommt auf dieselben Zahlen.
+
+Stehen mehr als 6 % aller aufgeführten Varianten bei keinem Elternteil, warnt die Ansicht vor
+vertauschten Proben. Gemessen: 1,5 % bei der richtigen Familie, 12,9 und 13,3 %, wenn HG001 (nicht
+verwandt) ein Elternteil ersetzt, 14,9 %, wenn ein Elternteil als Kind gewählt ist. Die Schwelle
+beruht auf dieser einen Familie und auf geprüften Varianten; bei eigenen Läufen kann der Anteil auch
+bei richtigen Proben höher liegen.
