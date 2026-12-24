@@ -21,19 +21,36 @@ Das Programm `genome` wird in dieser Reihenfolge gesucht: Einstellung, Ordner de
 Aufbau, Farben, Symbole und Bedienmuster stammen aus Mindfrei, der Gedankenkarten-App von PJ Labs
 (MIT oder Apache 2.0). Beide Apps verwenden dieselbe Zeichenbibliothek (egui).
 
-Vorbild für das Aussehen ist Microsoft Word: Suche in der Titelleiste, rechts in der Registerzeile ein
-gefüllter Knopf mit der Handlung, die gerade weiterhilft (Analyse starten, anhalten, fortsetzen oder
-Bericht öffnen), Meldungsleisten mit Zeichen und getönter Fläche. Senkrechte farbige Striche als Zierde
+Vorbild für das Aussehen ist Microsoft Word: Suche in der Titelleiste, Menüband mit Registern,
+Meldungsleisten mit Zeichen und getönter Fläche. Senkrechte farbige Striche als Zierde
 oder Kennzeichen gibt es nirgends; farbig sind in der Karte nur abweichende Basen der Reads.
+
+### Von der Datei zum Bericht
+
+Die Register stehen in der Reihenfolge der Arbeit. Jedes öffnet seine Ansicht und hält nur die
+Werkzeuge dieses Schritts. Öffnet etwas anderes eine Ansicht (Suche, Verweis, Taste), folgt das Register.
+
+| Schritt | Register | Frage dabei | Werkzeuge im Menüband |
+|---|---|---|---|
+| 1 | Analyse (Cmd+1) | Läuft alles, was fehlt? | neue Probe, Ordner öffnen, starten oder fortsetzen, anhalten, Schritte oder Protokoll, Referenzdaten |
+| 2 | Befunde (Cmd+2) | Was kam heraus, und wie sicher ist es? | Werkzeuge, Sicherheitsstufen, auf der Karte, als Webseite |
+| 3 | Varianten (Cmd+3) | Welche Veränderung steckt dahinter? | Filter nach ClinVar, Wirkung und Häufigkeit, auf der Karte |
+| 4 | Karte (Cmd+4) | Stimmen die Reads an dieser Stelle? | ganzes Genom, voriger Ausschnitt, Breite, Zoom |
+| 5 | Vergleich (Cmd+5) | Was ist anders als bei einer zweiten Probe, bei den Eltern oder früher? | Proben, Inhalt, Filter, auf der Karte |
+| 6 | Bericht (Cmd+6) | Ist alles geprüft? | Bericht öffnen, Ordner zeigen |
+
+Rechts in der Registerzeile steht ein gefüllter Knopf mit dem nächsten Schritt: Analyse starten oder
+fortsetzen, dann Weiter: Befunde, Weiter: Varianten (wenn es sie gibt), Weiter: Bericht und Bericht
+öffnen. Karte und Vergleich sind Abzweigungen, von dort geht es zum Bericht.
 
 | Bereich | Inhalt |
 |---|---|
 | Titelleiste | Start, neue Probe, Ordner öffnen, vorige und nächste Probe; daneben der Name der Probe, in der Mitte die Suche über alles, rechts hell oder dunkel |
-| Menüband | Register Datei, Start, Befunde, Karte, Ansicht, Hilfe. Ausgegraute Schaltflächen sagen am Zeiger, warum sie gerade nicht gehen. Ein Klick auf das offene Register klappt das Band ein. In schmalen Fenstern bleiben von kleinen Schaltflächen die Symbole, der Rest lässt sich zur Seite rollen |
-| Arbeitsfläche | Befunde, Varianten, Karte, Vergleich, Analyse oder Protokoll der offenen Probe |
+| Menüband | Datei, die sechs Register der Arbeit und Ansicht (Eigenschaften, Dunkelmodus, Proben wechseln, Hilfe). Ausgegraute Schaltflächen sagen am Zeiger, warum sie gerade nicht gehen. Der Pfeil ganz rechts oder ein Doppelklick auf ein Register klappt das Band ein und aus; die Register wechseln die Ansicht auch eingeklappt. In schmalen Fenstern bleiben von kleinen Schaltflächen die Symbole, der Rest lässt sich zur Seite rollen |
+| Arbeitsfläche | die Ansicht des offenen Registers, zur Analyse auch das Protokoll |
 | Eigenschaften | rechts: Einzelheiten zum gewählten Befund oder Kartenausschnitt, dazu Angaben zur Probe. In schmalen Fenstern ausgeblendet |
-| Statusleiste | Fortschritt, Proben als Reiter, Zahl der Befunde, Umschalter der Ansichten, in der Karte der Zoomregler |
-| Datei | ganze Seite mit Start, neue Probe, Öffnen, Informationen, Berichte, Referenzdaten, Einstellungen. „Zurück“ oder Esc führt zur Probe |
+| Statusleiste | Fortschritt, Proben als Reiter, Zahl der Befunde, in der Karte der Zoomregler |
+| Datei | ganze Seite mit Start, neue Probe, Öffnen, Informationen, Referenzdaten, Einstellungen. „Zurück“ oder Esc führt zur Probe |
 
 Das Programmsymbol liegt als SVG und PNG in `crates/genome-ui/symbol`: drei Chromosomenpaare in den
 Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
@@ -42,13 +59,14 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 
 | Ansicht | Inhalt |
 |---|---|
-| Neue Probe | Dateien auswählen oder ins Fenster ziehen (FASTQ-Paar, BAM, CRAM); die zweite FASTQ-Datei wird gefunden. Name, Analysen, eigene Referenz, freier Speicherplatz. Analysen, denen Daten fehlen, stehen mit dem Grund da |
-| Befunde | Tafel mit den Kernaussagen, je Werkzeug ein Blatt. Ein Klick auf eine Zeile zeigt rechts Sicherheit, Alternativen, Quelle und Gen. Ein Klick auf den Gruppennamen öffnet das ganze Ergebnis: Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur. Nennt eine Tabellenzeile eine Stelle im Genom, führt sie per Klick zur Karte. Kopienzahlen stehen als Punkte über dem Genom, Werte über 6 am oberen Rand. Im Register Befunde lassen sich Sicherheitsstufen ausblenden; die Zahl der ausgeblendeten steht oben. Schritte ohne Ergebnis (gescheitert, angehalten, ausgelassen) stehen über der Tafel: was dort fehlt, ist nicht untersucht |
-| Varianten | alle Varianten mit Wirkung auf ein Gen oder Eintrag in ClinVar als Tabelle. Auswahl nach ClinVar, Wirkung und Häufigkeit, Suche nach Gen, rsID oder Stelle. Ein Klick zeigt rechts Folge, Genotyp, Reads und bekannte Angaben, ein Doppelklick die Stelle auf der Karte; Pfeiltasten wandern durch die Liste. Regeln: [Varianten in der App](verfahren/varianten-in-der-app.md) |
-| Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, die Varianten der Probe als Punkte ([Regeln](verfahren/varianten-in-der-app.md)), Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
-| Vergleich | eine zweite Probe neben der offenen. Befunde: jede Aussage beider Proben, Unterschiede farbig hinterlegt (auch eine andere Sicherheit ist ein Unterschied), dazu eigens genannt, wo nur Zahlen wie die Zahl der Reads abweichen. Varianten: nur in einer Probe, in beiden oder mit anderer Kopienzahl. Familie: von welchem Elternteil jede Variante des Kindes kommt ([Regeln](verfahren/varianten-in-der-app.md)). Öffnen auch mit Cmd+K und dem Namen der Probe. Statt einer zweiten Probe geht auch ein früheres Ergebnis derselben Probe (siehe unten), auch wenn es sonst keine Probe gibt |
+| Neue Probe | Dateien auswählen oder ins Fenster ziehen (FASTQ-Paar, BAM, CRAM); die zweite FASTQ-Datei wird gefunden. Name, Analysen, eigene Referenz, freier Speicherplatz. Analysen, denen Daten fehlen, stehen mit dem Grund da; von den Referenzdaten führt ein Knopf zurück zur angefangenen Probe |
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
+| Befunde | Tafel mit den Kernaussagen, je Werkzeug ein Blatt, die Probenqualität zuerst, weil von ihr abhängt, wie weit den übrigen zu trauen ist. Ein Klick auf eine Zeile zeigt rechts Sicherheit, Alternativen, Quelle und Gen. Ein Klick auf den Gruppennamen öffnet das ganze Ergebnis: Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur. Nennt eine Tabellenzeile eine Stelle im Genom, führt sie per Klick zur Karte. Kopienzahlen stehen als Punkte über dem Genom, Werte über 6 am oberen Rand. Im Register Befunde lassen sich Sicherheitsstufen ausblenden; die Zahl der ausgeblendeten steht oben. Schritte ohne Ergebnis (gescheitert, angehalten, ausgelassen) stehen über der Tafel: was dort fehlt, ist nicht untersucht |
+| Varianten | alle Varianten mit Wirkung auf ein Gen oder Eintrag in ClinVar als Tabelle. Auswahl nach ClinVar, Wirkung und Häufigkeit im Menüband (was gilt, steht neben der Suche), Suche nach Gen, rsID oder Stelle. Ein Klick zeigt rechts Folge, Genotyp, Reads und bekannte Angaben, ein Doppelklick die Stelle auf der Karte; Pfeiltasten wandern durch die Liste. Regeln: [Varianten in der App](verfahren/varianten-in-der-app.md) |
+| Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, die Varianten der Probe als Punkte ([Regeln](verfahren/varianten-in-der-app.md)), Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
+| Vergleich | eine zweite Probe neben der offenen. Befunde: jede Aussage beider Proben, Unterschiede farbig hinterlegt (auch eine andere Sicherheit ist ein Unterschied), dazu eigens genannt, wo nur Zahlen wie die Zahl der Reads abweichen. Varianten: nur in einer Probe, in beiden oder mit anderer Kopienzahl. Familie: von welchem Elternteil jede Variante des Kindes kommt ([Regeln](verfahren/varianten-in-der-app.md)). Öffnen auch mit Cmd+K und dem Namen der Probe. Statt einer zweiten Probe geht auch ein früheres Ergebnis derselben Probe (siehe unten), auch wenn es sonst keine Probe gibt |
+| Bericht | zuerst, was vor dem Weitergeben zu prüfen ist: Schritte ohne Ergebnis, veränderte oder unlesbare Ergebnisse, nicht erfüllte Anforderungen an die Daten, Zahl der Befunde je Sicherheit (Unsicheres zuerst, „Zeigen“ führt zu genau diesen Befunden). Darunter der Gesamtbericht, die Seiten der einzelnen Werkzeuge und der Ordner |
 | Referenzdaten | zeigt je Teil (Referenz, Index, HLA, KIR, Annotation, Zielregionen), ob er da ist, und lädt Fehlendes mit einem Knopf. Ein Balken für alles; das Laden läuft als eigener Prozess weiter, auch wenn die App geschlossen wird, und setzt nach einem Abbruch fort. Dahinter steht [`genome data`](werkzeuge/data.md) |
 | Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Schriftgröße, Ordner, Programm, Prozessorkerne |
 
@@ -88,7 +106,7 @@ Befunde. „Änderungen zeigen“ öffnet den Vergleich mit dem früheren Ergebn
 sich an Programm oder Daten geändert hat, dann jetzt und vorher nebeneinander. Hat ein neuer Lauf
 nichts geändert, steht auch das da. Werkzeuge, die nicht neu liefen, fehlen in der Liste.
 
-Alle früheren Ergebnisse stehen in der Auswahl „Vergleichen mit“, das jüngste zuerst, mit dem Ende
+Alle früheren Ergebnisse stehen in der Auswahl „Vergleichen mit“ im Register Vergleich, das jüngste zuerst, mit dem Ende
 des Laufs in UTC. Bei den Varianten gelten die Regeln unter
 [Varianten in der App](verfahren/varianten-in-der-app.md).
 

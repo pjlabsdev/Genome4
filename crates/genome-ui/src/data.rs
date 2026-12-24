@@ -1,6 +1,6 @@
 //! Seite „Referenzdaten“: was da ist, was fehlt, und ein Knopf, der es holt.
 
-use crate::app::App;
+use crate::app::{App, FilePage};
 use crate::format::{Tr, short_path};
 use crate::theme::{bold, color, palette};
 use crate::widgets::{self as w, Tone};
@@ -123,6 +123,10 @@ impl App {
 pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     let tr = app.tr();
     w::muted(ui, &tr.t("data-text"));
+    // Wer beim Anlegen einer Probe hierher geschickt wurde, findet zurück.
+    if app.draft.is_open() && w::secondary(ui, &tr.t("data-back")).clicked() {
+        app.show_file(FilePage::New);
+    }
     ui.add_space(8.0);
     if app.program.is_none() {
         w::banner(ui, Tone::Warn, |ui| ui.label(tr.t("program-missing")));

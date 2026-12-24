@@ -6,6 +6,7 @@ use crate::format::{Tr, short_path};
 use crate::icons::Icon;
 use crate::map::{self, MapState};
 use crate::report;
+use crate::summary;
 use crate::theme::{color, mono, palette};
 use crate::variants::{self, VariantsState};
 use crate::widgets::{self as w, Tone};
@@ -18,28 +19,21 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Tab {
+    Analysis,
     Findings,
     Variants,
     Map,
     Compare,
-    Analysis,
+    Report,
     Log,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [
-        Tab::Findings,
-        Tab::Variants,
-        Tab::Map,
-        Tab::Compare,
-        Tab::Analysis,
-        Tab::Log,
-    ];
-
     pub fn icon(self) -> Icon {
         match self {
+            Tab::Report => Icon::Report,
             Tab::Findings => Icon::Findings,
             Tab::Variants => Icon::Variants,
             Tab::Map => Icon::Map,
@@ -51,6 +45,7 @@ impl Tab {
 
     pub fn label(self) -> &'static str {
         match self {
+            Tab::Report => "tab-report",
             Tab::Findings => "tab-findings",
             Tab::Variants => "tab-variants",
             Tab::Map => "tab-map",
@@ -166,6 +161,8 @@ impl Opened {
                 }
             });
         }
+        // Zuerst die Güte der Probe: von ihr hängt ab, wie weit den übrigen Befunden zu trauen ist.
+        next.sort_by_key(|l| l.step != "qc");
         self.parts = next;
     }
 
@@ -240,6 +237,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         Some(Tab::Variants) => variants::show(app, ui, tr, &s),
         Some(Tab::Map) => map::show(app, ui, tr, &s),
         Some(Tab::Compare) => compare::show(app, ui, tr, &s),
+        Some(Tab::Report) => summary::show(app, ui, tr, &s),
         Some(Tab::Analysis) => analysis(app, ui, tr, &s),
         Some(Tab::Log) => log(app, ui, tr, &s),
         None => {}

@@ -3,9 +3,11 @@
 
 use crate::app::{App, FilePage};
 use crate::icons::Icon;
-use crate::sample::{Opened, Tab};
+use crate::sample::Tab;
+use crate::variants::annotated;
 use crate::work::Pick;
 use eframe::egui::{Context, Key, KeyboardShortcut, Modifiers, ViewportCommand};
+use genome_engine::genes::Region;
 use genome_engine::launch;
 use genome_engine::library::{Sample, Theme};
 use genome_engine::run::{self, Run};
@@ -22,6 +24,8 @@ pub(crate) enum Cmd {
     View(Tab),
     AllFindings,
     ToolPage,
+    /// Zeigt die gewählte Variante oder den Ort des gewählten Befunds auf der Karte.
+    OnMap,
     MapWhole,
     MapBack,
     ZoomIn,
@@ -38,21 +42,23 @@ pub(crate) enum Cmd {
     Quit,
 }
 
-pub(crate) const ALL: [Cmd; 34] = [
+pub(crate) const ALL: [Cmd; 35] = [
     Cmd::File(FilePage::New),
     Cmd::OpenFolder,
     Cmd::Start,
     Cmd::Stop,
-    Cmd::Report,
+    Cmd::View(Tab::Analysis),
     Cmd::View(Tab::Findings),
     Cmd::View(Tab::Variants),
     Cmd::View(Tab::Map),
     Cmd::View(Tab::Compare),
-    Cmd::View(Tab::Analysis),
+    Cmd::View(Tab::Report),
     Cmd::View(Tab::Log),
+    Cmd::Report,
     Cmd::Folder,
     Cmd::AllFindings,
     Cmd::ToolPage,
+    Cmd::OnMap,
     Cmd::MapWhole,
     Cmd::MapBack,
     Cmd::ZoomIn,
@@ -69,7 +75,6 @@ pub(crate) const ALL: [Cmd; 34] = [
     Cmd::Keys,
     Cmd::File(FilePage::Start),
     Cmd::File(FilePage::Info),
-    Cmd::File(FilePage::Reports),
     Cmd::File(FilePage::Data),
     Cmd::File(FilePage::Settings),
     Cmd::Quit,
@@ -87,6 +92,7 @@ impl Cmd {
             Cmd::View(t) => t.icon(),
             Cmd::AllFindings => Icon::Findings,
             Cmd::ToolPage => Icon::WebPage,
+            Cmd::OnMap => Icon::Map,
             Cmd::MapWhole => Icon::Map,
             Cmd::MapBack => Icon::Left,
             Cmd::ZoomIn => Icon::ZoomIn,
@@ -118,6 +124,7 @@ impl Cmd {
             Cmd::View(t) => t.label(),
             Cmd::AllFindings => "all-findings",
             Cmd::ToolPage => "open-page",
+            Cmd::OnMap => "show-on-map",
             Cmd::MapWhole => "map-whole",
             Cmd::MapBack => "map-back",
             Cmd::ZoomIn => "zoom-in",
@@ -161,12 +168,14 @@ impl Cmd {
             Cmd::File(FilePage::New) => cmd(Key::N),
             Cmd::OpenFolder => cmd(Key::O),
             Cmd::Report => cmd(Key::P),
-            Cmd::View(Tab::Findings) => cmd(Key::Num1),
-            Cmd::View(Tab::Variants) => cmd(Key::Num2),
-            Cmd::View(Tab::Map) => cmd(Key::Num3),
-            Cmd::View(Tab::Compare) => cmd(Key::Num4),
-            Cmd::View(Tab::Analysis) => cmd(Key::Num5),
-            Cmd::View(Tab::Log) => cmd(Key::Num6),
+            // In der Reihenfolge der Arbeit, wie die Register.
+            Cmd::View(Tab::Analysis) => cmd(Key::Num1),
+            Cmd::View(Tab::Findings) => cmd(Key::Num2),
+            Cmd::View(Tab::Variants) => cmd(Key::Num3),
+            Cmd::View(Tab::Map) => cmd(Key::Num4),
+            Cmd::View(Tab::Compare) => cmd(Key::Num5),
+            Cmd::View(Tab::Report) => cmd(Key::Num6),
+            Cmd::View(Tab::Log) => cmd(Key::Num7),
             Cmd::Find => cmd(Key::K),
             Cmd::File(FilePage::Settings) => cmd(Key::Comma),
             Cmd::Panel => cmd(Key::I),
@@ -229,19 +238,15 @@ impl App {
                 ok(!launch::cancel_requested(&s.dir), "stopping")
             }
             Cmd::Report => ok(overall_report(sample()?).is_some(), "gate-no-report"),
-            Cmd::View(Tab::Compare) => {
-                sample()?;
-                let earlier = |o: &Opened| o.compare.has_earlier();
-                let earlier = self.opened.as_ref().is_some_and(earlier);
-                ok(self.samples.len() > 1 || earlier, "gate-compare")
-            }
-            Cmd::Folder | Cmd::View(_) | Cmd::File(FilePage::Info | FilePage::Reports) => {
-                sample().map(|_| ())
-            }
+            Cmd::Folder | Cmd::View(_) | Cmd::File(FilePage::Info) => sample().map(|_| ()),
             Cmd::AllFindings => {
                 sample()?;
                 let any = self.opened.as_ref().is_some_and(|o| !o.parts.is_empty());
                 ok(any, "findings-none")
+            }
+            Cmd::OnMap => {
+                sample()?;
+                ok(self.picked_place().is_some(), "gate-no-place")
             }
             Cmd::ToolPage => ok(self.tool_page().is_some(), "gate-no-tool"),
             Cmd::MapWhole => map().map(|_| ()),
@@ -251,6 +256,45 @@ impl App {
             }
             Cmd::Next | Cmd::Previous => ok(self.samples.len() > 1, "gate-one-sample"),
             _ => Ok(()),
+        }
+    }
+
+    /// Ort dessen, was in der offenen Ansicht gewählt ist.
+    fn picked_place(&self) -> Option<Region> {
+        let o = self.opened.as_ref()?;
+        match self.view()? {
+            Tab::Findings => {
+                let (step, i) = o.picked.as_ref()?;
+                let l = o.parts.iter().find(|l| l.step == *step)?;
+                let part = l.part.as_ref().ok()?;
+                Some(crate::map::gene_of(&part.tool, part.findings.get(*i)?)?.region())
+            }
+            Tab::Variants => Some(o.variants.picked()?.region()),
+            Tab::Compare if o.compare.shows_variants() => {
+                Some(o.compare.picked(&o.variants)?.region())
+            }
+            _ => None,
+        }
+    }
+
+    /// Der nächste Schritt auf dem Weg von der Datei zum Bericht, von der offenen Ansicht aus.
+    pub(crate) fn next_step(&self) -> Option<Cmd> {
+        let s = self.current()?;
+        let results = self.opened.as_ref().is_some_and(|o| !o.parts.is_empty());
+        let start = || self.gate(Cmd::Start).is_ok().then_some(Cmd::Start);
+        match self.view()? {
+            Tab::Analysis | Tab::Log => {
+                let done = s.run.as_ref().is_some_and(Run::complete);
+                let start = if done { None } else { start() };
+                start.or(results.then_some(Cmd::View(Tab::Findings)))
+            }
+            Tab::Findings if !results => Some(Cmd::View(Tab::Analysis)),
+            Tab::Findings if annotated(&s).is_some() => Some(Cmd::View(Tab::Variants)),
+            Tab::Findings | Tab::Variants | Tab::Map | Tab::Compare => Some(Cmd::View(Tab::Report)),
+            Tab::Report => {
+                let open = self.gate(Cmd::Report).is_ok().then_some(Cmd::Report);
+                open.or_else(start)
+            }
         }
     }
 
@@ -288,6 +332,11 @@ impl App {
             Cmd::ToolPage => {
                 if let Some(p) = self.tool_page() {
                     self.open_external(p);
+                }
+            }
+            Cmd::OnMap => {
+                if let (Some(r), Some(o)) = (self.picked_place(), &mut self.opened) {
+                    crate::map::jump(o, r);
                 }
             }
             Cmd::View(t) => {

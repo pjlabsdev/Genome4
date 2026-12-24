@@ -23,6 +23,11 @@ pub(crate) struct Draft {
 }
 
 impl Draft {
+    /// Dateien sind gewählt, die Probe ist noch nicht angelegt.
+    pub fn is_open(&self) -> bool {
+        !self.done && matches!(self.input, Some(Ok(_)))
+    }
+
     pub fn is_done(&self) -> bool {
         self.done
     }

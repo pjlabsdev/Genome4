@@ -143,7 +143,7 @@ fn warnings(ui: &mut Ui, tr: Tr, s: &Sample, part: &Part) {
 
 /// Nennt Schritte, die kein Ergebnis brachten: was hier fehlt, ist nicht untersucht und nicht etwa
 /// unauffällig. `true`, wenn der Nutzer den Grund sehen will.
-fn without(ui: &mut Ui, tr: Tr, s: &Sample) -> bool {
+pub(crate) fn without(ui: &mut Ui, tr: Tr, s: &Sample) -> bool {
     let Some(run) = s.run.as_ref().filter(|_| !s.alive) else {
         return false;
     };

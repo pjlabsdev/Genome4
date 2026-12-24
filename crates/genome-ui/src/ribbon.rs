@@ -3,11 +3,13 @@
 
 use crate::actions::Cmd;
 use crate::app::{App, FilePage};
+use crate::compare;
 use crate::format::Tr;
 use crate::icons::{self, Icon};
 use crate::report::certainty_name;
 use crate::sample::{Tab, step_name};
 use crate::theme::{bold, color, palette, sans};
+use crate::variants::{self, Filter, Has};
 use crate::widgets as w;
 use eframe::egui::{
     self, Align, Align2, CornerRadius, FontId, Frame, Layout, Margin, Rect, Response, Sense,
@@ -15,23 +17,33 @@ use eframe::egui::{
 };
 use genome_engine::report::Certainty;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub(crate) enum Register {
-    #[default]
-    Home,
-    Findings,
-    Map,
+/// Die Register stehen in der Reihenfolge der Arbeit. Bis auf das letzte zeigt jedes seine Ansicht
+/// und hält die Werkzeuge dieses Schritts; das Protokoll gehört zur Analyse.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Register {
+    Step(Tab),
     View,
-    Help,
 }
 
-const ALL: [(Register, &str); 5] = [
-    (Register::Home, "ribbon-home"),
-    (Register::Findings, "ribbon-findings"),
-    (Register::Map, "ribbon-map"),
+const ALL: [(Register, &str); 7] = [
+    (Register::Step(Tab::Analysis), "tab-analysis"),
+    (Register::Step(Tab::Findings), "tab-findings"),
+    (Register::Step(Tab::Variants), "tab-variants"),
+    (Register::Step(Tab::Map), "tab-map"),
+    (Register::Step(Tab::Compare), "tab-compare"),
+    (Register::Step(Tab::Report), "tab-report"),
     (Register::View, "ribbon-view"),
-    (Register::Help, "ribbon-help"),
 ];
+
+/// Das offene Register folgt der Ansicht.
+fn open_register(app: &App) -> Register {
+    let view = app.view();
+    match view {
+        _ if app.view_register.is_some() && app.view_register == view => Register::View,
+        None | Some(Tab::Log) => Register::Step(Tab::Analysis),
+        Some(t) => Register::Step(t),
+    }
+}
 
 const TAB_ROW: f32 = 34.0;
 const CARD: f32 = 104.0;
@@ -47,6 +59,8 @@ enum Click {
     Run(Cmd),
     Tool(String),
     Certainty(Certainty),
+    Variants(Filter),
+    Compare(compare::Change),
 }
 
 pub(crate) fn show(app: &mut App, root: &mut Ui) {
@@ -85,7 +99,7 @@ pub(crate) fn show(app: &mut App, root: &mut Ui) {
                 .rect(card, round, color(p.surface), line, StrokeKind::Inside);
             let inner = card.shrink2(vec2(10.0, 6.0));
             ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
-                fitted(ui, app.register, inner.width(), |ui, bare| {
+                fitted(ui, open_register(app), inner.width(), |ui, bare| {
                     groups(app, ui, bare, &mut click);
                 });
             });
@@ -105,6 +119,12 @@ pub(crate) fn show(app: &mut App, root: &mut Ui) {
                 None => h.push(c),
             }
         }
+        Some(Click::Variants(f)) => {
+            if let Some(o) = &mut app.opened {
+                o.variants.filter = f;
+            }
+        }
+        Some(Click::Compare(c)) => compare::change(app, c),
         None => {}
     }
 }
@@ -145,28 +165,48 @@ fn registers(app: &mut App, ui: &mut Ui, click: &mut Option<Click>) {
                 *click = Some(Click::Run(Cmd::File(FilePage::Start)));
             }
             ui.add_space(6.0);
+            let open = !app.library.settings.ribbon_closed;
             for (r, key) in ALL {
-                let on = app.register == r;
-                let open = !app.library.settings.ribbon_closed;
-                let b = register(ui, &tr.t(key), on, open);
-                if b.double_clicked() || (b.clicked() && on) {
+                let on = open_register(app) == r;
+                let b = register(ui, &tr.t(key), on, true);
+                let b = match r {
+                    Register::Step(t) => b.on_hover_text(app.tip(ui.ctx(), Cmd::View(t))),
+                    Register::View => b,
+                };
+                if b.double_clicked() {
                     *click = Some(Click::Run(Cmd::Ribbon));
                 } else if b.clicked() {
-                    app.register = r;
-                    if !open {
-                        *click = Some(Click::Run(Cmd::Ribbon));
+                    match r {
+                        // Das offene Register lässt auch das Protokoll stehen.
+                        Register::Step(_) if on => {}
+                        Register::Step(t) => {
+                            app.view_register = None;
+                            *click = Some(Click::Run(Cmd::View(t)));
+                        }
+                        Register::View => app.view_register = app.view(),
                     }
                 }
             }
-            // Rechts wie „Freigeben“ in Word: die eine Handlung, die gerade am meisten weiterhilft.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let label = tr.t(app.label_of(Cmd::Ribbon));
+                let icon = if open { Icon::Up } else { Icon::Down };
+                if small(ui, Some(icon), &label, true, true, false)
+                    .on_hover_text(app.tip(ui.ctx(), Cmd::Ribbon))
+                    .clicked()
+                {
+                    *click = Some(Click::Run(Cmd::Ribbon));
+                }
                 ui.add_space(4.0);
-                let next = [Cmd::Stop, Cmd::Report, Cmd::Start]
-                    .into_iter()
-                    .find(|c| app.gate(*c).is_ok());
-                if let Some(c) = next {
-                    let r = filled(ui, c.icon(), &tr.t(app.label_of(c)));
+                // Wie „Freigeben“ in Word: der eine Knopf, der den nächsten Schritt tut.
+                if let Some(c) = app.next_step() {
+                    let name = tr.t(app.label_of(c));
+                    let text = match c {
+                        Cmd::View(_) => tr.f("next-step", &[("name", &name)]),
+                        _ => name,
+                    };
+                    let r = filled(ui, c.icon(), &text);
                     if r.on_hover_text(app.tip(ui.ctx(), c)).clicked() {
+                        app.view_register = None;
                         *click = Some(Click::Run(c));
                     }
                 }
@@ -218,47 +258,73 @@ fn groups(app: &App, ui: &mut Ui, bare: bool, click: &mut Option<Click>) {
     let tr = app.tr();
     let mut b = Buttons { app, bare, click };
     use Cmd::*;
-    match app.register {
-        Register::Home => {
+    let step = match open_register(app) {
+        Register::Step(t) => t,
+        Register::View => {
+            group(ui, &tr.t("group-show"), |ui| {
+                b.big(ui, Panel, "properties");
+                b.big(ui, Theme, "ribbon-dark");
+            });
+            group(ui, &tr.t("samples"), |ui| b.column(ui, &[Previous, Next]));
+            group(ui, &tr.t("ribbon-help"), |ui| {
+                b.big(ui, Keys, "ribbon-keys");
+                b.big(ui, File(FilePage::Settings), "settings");
+            });
+            return;
+        }
+    };
+    match step {
+        Tab::Analysis | Tab::Log => {
             group(ui, &tr.t("group-sample"), |ui| {
                 b.big(ui, File(FilePage::New), "ribbon-new");
                 b.big(ui, OpenFolder, "ribbon-open");
+                b.column(ui, &[File(FilePage::Info), Folder]);
             });
             group(ui, &tr.t("group-analysis"), |ui| {
-                b.big(
-                    ui,
-                    Start,
-                    if app.label_of(Start) == "start" {
-                        "ribbon-start"
-                    } else {
-                        "ribbon-continue"
-                    },
-                );
-                b.column(ui, &[Stop, Folder, File(FilePage::Info)]);
+                let again = app.label_of(Start) == "continue";
+                let label = if again {
+                    "ribbon-continue"
+                } else {
+                    "ribbon-start"
+                };
+                b.big(ui, Start, label);
+                b.big(ui, Stop, "ribbon-stop");
             });
-            views(&mut b, ui, tr);
-            group(ui, &tr.t("group-result"), |ui| {
-                b.big(ui, Report, "ribbon-report");
-                b.big(ui, File(FilePage::Reports), "ribbon-reports");
+            group(ui, &tr.t("group-show"), |ui| {
+                b.big(ui, View(Tab::Analysis), "ribbon-steps");
+                b.big(ui, View(Tab::Log), "tab-log");
             });
-            group(ui, &tr.t("group-find"), |ui| b.big(ui, Find, "cmd-open"));
+            group(ui, &tr.t("group-needs"), |ui| {
+                b.big(ui, File(FilePage::Data), "ribbon-data");
+            });
         }
-        Register::Findings => {
+        Tab::Findings => {
             group(ui, &tr.t("group-tools"), |ui| {
                 b.big(ui, AllFindings, "ribbon-all");
                 b.tools(ui, tr);
             });
             group(ui, &tr.t("group-certainty"), |ui| b.certainties(ui, tr));
-            group(ui, &tr.t("group-result"), |ui| {
+            group(ui, &tr.t("group-deeper"), |ui| {
+                b.big(ui, OnMap, "ribbon-on-map");
                 b.big(ui, ToolPage, "ribbon-page");
-                b.big(ui, Report, "ribbon-report");
             });
         }
-        Register::Map => {
+        Tab::Variants => {
+            group(ui, &tr.t("group-filter"), |ui| {
+                let Some(o) = &app.opened else { return };
+                let has = o.variants.list().map(|(v, _)| Has::of(v));
+                if let Some(f) = variants::filters(ui, tr, has, &o.variants.filter) {
+                    *b.click = Some(Click::Variants(f));
+                }
+            });
+            group(ui, &tr.t("group-deeper"), |ui| {
+                b.big(ui, OnMap, "ribbon-on-map");
+            });
+        }
+        Tab::Map => {
             group(ui, &tr.t("group-go"), |ui| {
-                b.big(ui, View(Tab::Map), "tab-map");
-                b.big(ui, Find, "ribbon-gene");
-                b.column(ui, &[MapWhole, MapBack]);
+                b.big(ui, MapWhole, "ribbon-whole");
+                b.big(ui, MapBack, "ribbon-section");
             });
             group(ui, &tr.t("group-width"), |ui| {
                 b.column(ui, &[Span(0), Span(1_000_000)]);
@@ -269,32 +335,36 @@ fn groups(app: &App, ui: &mut Ui, bare: bool, click: &mut Option<Click>) {
                 b.big(ui, ZoomOut, "ribbon-zoom-out");
             });
         }
-        Register::View => {
-            views(&mut b, ui, tr);
-            group(ui, &tr.t("group-show"), |ui| {
-                b.big(ui, Panel, "properties");
-                b.big(ui, Theme, "ribbon-dark");
-                b.column(ui, &[Ribbon]);
+        Tab::Compare => {
+            group(ui, &tr.t("group-sample"), |ui| {
+                if let Some(c) = compare::pickers(app, ui, tr) {
+                    *b.click = Some(Click::Compare(c));
+                }
             });
-            group(ui, &tr.t("samples"), |ui| {
-                b.column(ui, &[Previous, Next]);
+            group(ui, &tr.t("group-content"), |ui| {
+                let icons = [Icon::Findings, Icon::Variants, Icon::Family];
+                for ((mode, key, enabled, on), icon) in compare::modes(app).into_iter().zip(icons) {
+                    if big(ui, icon, &tr.t(key), enabled, on).clicked() {
+                        *b.click = Some(Click::Compare(compare::Change::Mode(mode)));
+                    }
+                }
+            });
+            group(ui, &tr.t("group-filter"), |ui| {
+                if let Some(c) = compare::filters(app, ui, tr) {
+                    *b.click = Some(Click::Compare(c));
+                }
+            });
+            group(ui, &tr.t("group-deeper"), |ui| {
+                b.big(ui, OnMap, "ribbon-on-map");
             });
         }
-        Register::Help => {
-            group(ui, &tr.t("ribbon-help"), |ui| {
-                b.big(ui, Keys, "ribbon-keys");
-                b.big(ui, File(FilePage::Settings), "settings");
+        Tab::Report => {
+            group(ui, &tr.t("tab-report"), |ui| {
+                b.big(ui, Report, "ribbon-report");
+                b.big(ui, Folder, "ribbon-folder");
             });
         }
     }
-}
-
-fn views(b: &mut Buttons, ui: &mut Ui, tr: Tr) {
-    group(ui, &tr.t("group-views"), |ui| {
-        for t in Tab::ALL {
-            b.big(ui, Cmd::View(t), t.label());
-        }
-    });
 }
 
 fn group(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {
@@ -303,6 +373,7 @@ fn group(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {
     let layout = Layout::left_to_right(Align::Min);
     let inner = ui.allocate_ui_with_layout(vec2(0.0, BIG_H + 2.0), layout, |ui| {
         ui.set_min_height(BIG_H + 2.0);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         add(ui);
     });
     let mut r = inner.response.rect;
@@ -331,27 +402,9 @@ struct Buttons<'a> {
 }
 
 impl Buttons<'_> {
-    /// Symbol oben, darunter die Aufschrift, auf Wunsch in zwei Zeilen.
     fn big(&mut self, ui: &mut Ui, c: Cmd, label: &str) {
-        let tr = self.app.tr();
-        let label = tr.t(label);
-        let lines: Vec<&str> = label.split('|').collect();
-        let widest = lines
-            .iter()
-            .map(|l| text_width(ui, l, sans(12.5)))
-            .fold(0.0, f32::max);
         let (enabled, on) = (self.app.gate(c).is_ok(), self.app.is_on(c));
-        let size = vec2((widest + 14.0).max(54.0), BIG_H);
-        let (r, resp) = place(ui, size, enabled, on, &label.replace('|', " "));
-        let p = palette(ui);
-        let ink = color(if enabled { p.text } else { p.disabled });
-        let q = ui.painter();
-        let at = pos2(r.center().x, r.top() + 20.0);
-        icons::paint(q, at, 30.0, c.icon(), ink, !enabled);
-        for (i, l) in lines.iter().enumerate() {
-            let at = pos2(r.center().x, r.top() + 39.0 + i as f32 * 14.0);
-            q.text(at, Align2::CENTER_TOP, l, sans(12.5), ink);
-        }
+        let resp = big(ui, c.icon(), &self.app.tr().t(label), enabled, on);
         self.done(ui, resp, c);
     }
 
@@ -401,24 +454,26 @@ impl Buttons<'_> {
             Certainty::Unstated,
         ];
         for two in all.chunks(2) {
-            column(ui, |ui| {
+            choices(ui, |ui| {
                 for c in two {
                     let mut on = !self.app.hidden.contains(c);
-                    let r = ui
-                        .horizontal(|ui| {
-                            ui.set_height(SMALL_H);
-                            ui.add_space(4.0);
-                            ui.checkbox(&mut on, certainty_name(tr, *c))
-                        })
-                        .inner;
-                    if r.clicked() {
+                    if ui.checkbox(&mut on, certainty_name(tr, *c)).clicked() {
                         *self.click = Some(Click::Certainty(*c));
                     }
                 }
             });
-            ui.add_space(8.0);
         }
     }
+}
+
+/// Spalte aus Kästchen oder Knöpfen mit Text, so hoch wie die kleinen Schaltflächen.
+pub(crate) fn choices(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.add_space(4.0);
+    column(ui, |ui| {
+        ui.spacing_mut().interact_size.y = SMALL_H;
+        add(ui);
+    });
+    ui.add_space(8.0);
 }
 
 fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
@@ -434,6 +489,27 @@ fn place(ui: &mut Ui, size: egui::Vec2, enabled: bool, on: bool, name: &str) -> 
     resp.widget_info(|| egui::WidgetInfo::selected(Role::Button, enabled, on, name));
     w::button_ground(ui, r, &resp, on);
     (r, resp)
+}
+
+/// Symbol oben, darunter die Aufschrift, auf Wunsch in zwei Zeilen.
+fn big(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, on: bool) -> Response {
+    let lines: Vec<&str> = label.split('|').collect();
+    let widest = lines
+        .iter()
+        .map(|l| text_width(ui, l, sans(12.5)))
+        .fold(0.0, f32::max);
+    let size = vec2((widest + 14.0).max(54.0), BIG_H);
+    let (r, resp) = place(ui, size, enabled, on, &label.replace('|', " "));
+    let p = palette(ui);
+    let ink = color(if enabled { p.text } else { p.disabled });
+    let q = ui.painter();
+    let at = pos2(r.center().x, r.top() + 20.0);
+    icons::paint(q, at, 30.0, icon, ink, !enabled);
+    for (i, l) in lines.iter().enumerate() {
+        let at = pos2(r.center().x, r.top() + 39.0 + i as f32 * 14.0);
+        q.text(at, Align2::CENTER_TOP, l, sans(12.5), ink);
+    }
+    resp
 }
 
 fn small(
