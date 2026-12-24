@@ -48,7 +48,7 @@ genome data get all
 | Teil | Inhalt | Platz | braucht der Schritt |
 |---|---|---|---|
 | `ref` | `ref/GRCh38.fa`, `ref/GRCh38.fa.fai` | 3,2 GB | call, anno, loci |
-| `index` | `ref/GRCh38.gcfm` ([Format](../formate/gcfm.md)) | INDEX_GB | fq2bam |
+| `index` | `ref/GRCh38.gcfm` ([Format](../formate/gcfm.md)) | 7,8 GB | fq2bam |
 | `hla` | `hla/`: Datenbank von hla-wgs, Wiederholungsmaske, WMDA-Tabellen | 30 MB | hla |
 | `kir` | `kir/`: Datenbank von kir-wgs | 3,2 MB | kir |
 | `anno` | `anno/`: Datenpaket von anno-wgs | nennt anno-wgs | anno |
@@ -123,11 +123,12 @@ wird in `GENOME_TOOLS`, dann im Ordner `tools` neben `genome`, dann neben `genom
 | Eine veränderte Base bei gleicher Dateigröße | `verify` findet sie (Test) |
 | Andere Referenz (fehlendes Contig, andere Länge, andere Basen) | abgelehnt, mit Ort (Test) |
 
-Gemessen am 24.12.2026 in einem Linux-Container (4 Kerne, 15 GB). HLA und KIR zusammen brauchten dort 2,5 Minuten.
+Gemessen am 24.12.2026 in einem Linux-Container (4 Kerne, 15 GB). HLA und KIR zusammen brauchten dort 2,5 Minuten,
+der Index 26 Minuten.
 
 ## Grenzen
 - Nur GRCh38. GRCh37 ist nicht vorgesehen.
-- Der Index-Bau braucht etwa 9 GB Arbeitsspeicher; unter 12 GB warnt das Programm.
+- Der Index-Bau braucht bis zu 12,3 GB Arbeitsspeicher (gemessen); unter 16 GB warnt das Programm.
 - Der Download braucht einen Prozessor mit AES, AVX2 und ADX (x86-64, etwa seit 2015) oder AES und SHA-2 (arm64).
   Ohne sie geht `ref` nur mit `--from`.
 - Wird `genome data` hart beendet, während ein Programm die HLA- oder KIR-Datenbank baut, kann dieses

@@ -78,7 +78,7 @@ Stufen des Sortierens: `sort.lesen` (lesen, im Speicher sortieren, Teile schreib
 | `DATEN.FORTGESETZT` | info | ein früher begonnener Download geht weiter, mit den vorhandenen Bytes | |
 | `DATEN.NEUER_VERSUCH` | warn | Verbindung abgerissen, neuer Versuch nach der genannten Wartezeit | |
 | `DATEN.QUELLE_AUSGEFALLEN` | warn | eine Quelle der Referenz ist nicht brauchbar, die nächste ist an der Reihe | |
-| `DATEN.WENIG_SPEICHER` | warn | unter 12 GB Arbeitsspeicher; der Index-Bau kann lange dauern | andere Programme schließen |
+| `DATEN.WENIG_SPEICHER` | warn | unter 16 GB Arbeitsspeicher; der Index-Bau kann lange dauern | andere Programme schließen |
 | `DATEN.PROGRAMMZEILE` | debug | eine Zeile aus der Ausgabe eines gestarteten Programms | |
 | `DATEN.GEPRUEFT` | info | `verify`: alle Prüfsummen eines Teils stimmen | |
 | `DATEN.ORDNER` | error | kein Datenordner bekannt | `--data-dir` angeben |

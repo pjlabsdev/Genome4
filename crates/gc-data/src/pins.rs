@@ -40,8 +40,8 @@ pub const REF_SOURCE_BYTES: u64 = 3_263_683_042;
 
 /// Indexformat 2, Variante `standard`. Der Bau ist auf jedem System byte-gleich.
 pub const INDEX_VERSION: &str = "gcfm 2 standard";
-pub const INDEX_BYTES: u64 = 0;
-pub const INDEX_SHA256: &str = "INDEX_SHA";
+pub const INDEX_BYTES: u64 = 7_764_429_866;
+pub const INDEX_SHA256: &str = "dca37bc908b9bd4754980b6f10ad0669c7b3134e3d4e18173fc07db16f9591cf";
 
 pub const HLA_VERSION: &str = "IPD-IMGT/HLA 3.66.0";
 /// ANHIG/IMGTHLA, Zweig 3660
