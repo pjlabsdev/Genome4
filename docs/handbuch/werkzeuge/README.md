@@ -6,6 +6,9 @@ Jedes Werkzeug hat eine Seite nach derselben [Vorlage](vorlage.md).
 
 | Befehl | Aufgabe | Stand | Seite |
 |---|---|---|---|
+| `genome run` | von FASTQ, BAM oder CRAM bis zum Gesamtbericht, mit allen Werkzeugen | gebaut | [run](run.md) |
+| `genome tools` | welche Werkzeuge und Daten da sind | gebaut | [tools](tools.md) |
+| `genome report` | Gesamtbericht eines Laufs neu setzen | gebaut | [report](report.md) |
 | `genome fastq-check` | FASTQ vollständig prüfen, Kennzahlen | gebaut | [fastq-check](fastq-check.md) |
 | `genome bam-roundtrip` | BAM lesen und unverändert neu schreiben | gebaut und geprüft | [bam-roundtrip](bam-roundtrip.md) |
 | `genome sort` | BAM nach Ort sortieren, mit festem Speicher | gebaut und geprüft | [sort](sort.md) |

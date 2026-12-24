@@ -4,6 +4,7 @@
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use flate2::read::MultiGzDecoder;
 
@@ -59,6 +60,26 @@ pub struct Reader<R> {
     buf: Vec<u8>,
 }
 
+/// Bytes, die bisher aus FASTQ-Dateien gelesen wurden (so wie sie auf der Platte liegen).
+static BYTES_READ: AtomicU64 = AtomicU64::new(0);
+
+/// Gelesene Bytes aller mit [`open`] geöffneten Dateien, für die Anzeige des Fortschritts.
+pub fn bytes_read() -> u64 {
+    BYTES_READ.load(Ordering::Relaxed)
+}
+
+/// Zählt mit, was aus der Datei kommt. Darüber liegt ein Puffer von 1 MB, gezählt wird also
+/// selten.
+struct Counted(File);
+
+impl Read for Counted {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.0.read(buf)?;
+        BYTES_READ.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
+    }
+}
+
 /// Öffnet eine FASTQ-Datei und erkennt gzip am Magic `1f 8b`.
 pub fn open(path: impl AsRef<Path>) -> Result<Reader<Box<dyn BufRead + Send>>, FastqError> {
     let path = path.as_ref().to_path_buf();
@@ -66,7 +87,7 @@ pub fn open(path: impl AsRef<Path>) -> Result<Reader<Box<dyn BufRead + Send>>, F
         path: path.clone(),
         source,
     };
-    let mut file = BufReader::with_capacity(1 << 20, File::open(&path).map_err(io_err)?);
+    let mut file = BufReader::with_capacity(1 << 20, Counted(File::open(&path).map_err(io_err)?));
     let (gz, bgzf) = {
         let head = file.fill_buf().map_err(io_err)?;
         let gz = head.len() >= 2 && head[0] == 0x1f && head[1] == 0x8b;
