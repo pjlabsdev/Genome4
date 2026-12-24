@@ -204,6 +204,22 @@ fn relative_paths_find_the_same_run() {
         .unwrap();
     assert_eq!(again.status.code(), Some(0));
     assert_eq!(p.calls("apoe"), 1);
+    // Auch über einen Verweis auf den Ordner.
+    let link = p.root.join("verweis");
+    std::os::unix::fs::symlink(&p.root, &link).unwrap();
+    let linked = Command::new(env!("CARGO_BIN_EXE_genome"))
+        .env("GENOME_TOOLS", link.join("tools"))
+        .args(["run", "--sample", "S1", "--tools", "apoe"])
+        .arg("--bam")
+        .arg(link.join("x.bam"))
+        .arg("--out")
+        .arg(link.join("out"))
+        .arg("--data-dir")
+        .arg(link.join("data"))
+        .output()
+        .unwrap();
+    assert_eq!(linked.status.code(), Some(0));
+    assert_eq!(p.calls("apoe"), 1);
 }
 
 #[test]

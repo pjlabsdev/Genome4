@@ -73,6 +73,30 @@ fn absolute(p: &Path) -> Result<PathBuf> {
     std::path::absolute(p).with_context(|| format!("{}: Pfad nicht auflösbar", p.display()))
 }
 
+/// Für die Kennung: Verweise in der vorhandenen Strecke aufgelöst. Auf dem Mac zeigt etwa
+/// `/var` auf `/private/var`; beide Schreibweisen meinen denselben Ordner.
+fn resolved(p: &Path) -> PathBuf {
+    for a in p.ancestors() {
+        if let Ok(real) = a.canonicalize() {
+            return match p.strip_prefix(a) {
+                Ok(rest) if !rest.as_os_str().is_empty() => real.join(rest),
+                _ => real,
+            };
+        }
+    }
+    p.to_path_buf()
+}
+
+fn same_input(a: &Input, b: &Input) -> bool {
+    a.kind == b.kind
+        && a.files.len() == b.files.len()
+        && a.files.iter().zip(&b.files).all(|(a, b)| {
+            a.role == b.role
+                && a.bytes == b.bytes
+                && resolved(Path::new(&a.path)) == resolved(Path::new(&b.path))
+        })
+}
+
 /// Alle Pfade absolut: Derselbe Lauf, einmal mit relativen und einmal mit absoluten Pfaden
 /// aufgerufen, muss dieselbe Kennung haben, sonst rechnet er stundenlang neu.
 fn with_absolute_paths(o: &Options) -> Result<Options> {
@@ -157,7 +181,8 @@ fn signature(p: &Path) -> String {
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
-    format!("{}:{}:{changed}", p.display(), m.map_or(0, |m| m.len()))
+    let place = resolved(p);
+    format!("{}:{}:{changed}", place.display(), m.map_or(0, |m| m.len()))
 }
 
 /// Pfad relativ zum Ordner des Laufs, mit `/` auf jedem System.
@@ -375,7 +400,7 @@ pub fn run(o: &Options) -> Result<Outcome> {
 
     let previous = Run::load(&dir)
         .ok()
-        .filter(|r| r.schema == SCHEMA && r.sample == o.sample && r.input == input);
+        .filter(|r| r.schema == SCHEMA && r.sample == o.sample && same_input(&r.input, &input));
     let of = |role: &str| {
         input
             .files
@@ -563,6 +588,10 @@ impl Engine<'_> {
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .filter(|a| *a != c.threads.to_string() && *a != "--temp" && Some(a) != temp.as_ref())
+            .map(|a| match Path::new(&a) {
+                p if p.is_absolute() => resolved(p).display().to_string(),
+                _ => a,
+            })
             .collect();
         // Die Programmdatei von `genome` ändert sich mit jedem Bau; dort zählt die Fassung.
         let tool = if spec.bin == "genome" {

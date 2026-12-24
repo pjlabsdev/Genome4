@@ -1486,6 +1486,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "gc-io 0.1.0",
+ "qc-wgs",
 ]
 
 [[package]]
@@ -1625,6 +1626,7 @@ dependencies = [
  "gc-schema",
  "gc-sys",
  "noodles",
+ "qc-wgs",
  "serde_json",
 ]
 
@@ -1680,7 +1682,7 @@ dependencies = [
  "anyhow",
  "clap",
  "flate2",
- "gc-io",
+ "gc-io 0.1.0",
  "gc-schema",
  "serde",
  "serde_json",
@@ -3232,6 +3234,14 @@ name = "pxfm"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
+
+[[package]]
+name = "qc-wgs"
+version = "0.2.0"
+source = "git+https://github.com/pjlabsdev/qc-wgs?rev=63bb206a9c95ed7071de2c221323b5a2424731eb#63bb206a9c95ed7071de2c221323b5a2424731eb"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quick-error"

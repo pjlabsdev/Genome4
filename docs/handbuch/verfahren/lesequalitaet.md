@@ -20,7 +20,8 @@ Trimmen. `bam-bericht` zählt dieselben Reads aus den Hauptzeilen der BAM (jeder
 eine), Reads auf dem Gegenstrang werden dafür zurück umgedreht. Beide Wege ergeben dieselbe
 Datei; ein Test prüft das.
 Erste und zweite Reads eines Paars werden getrennt gezählt. Teilstände werden addiert, das
-Ergebnis hängt nicht von der Zahl der Kerne ab. Quelltext: `crates/gc-bam/src/readqc.rs`.
+Ergebnis hängt nicht von der Zahl der Kerne ab. Quelltext: `src/readqc.rs` der Crate
+[qc-wgs](https://github.com/pjlabsdev/qc-wgs).
 
 | Teil | wie FastQC-Modul | gezählt |
 |---|---|---|

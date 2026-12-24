@@ -78,10 +78,10 @@ anderen Lauf belegt); 3 Bericht fertig, aber Schritte fehlen; 4 abgebrochen.
 ## Fortsetzen
 Ein zweiter Aufruf mit demselben Ordner übernimmt fertige Schritte. Verglichen wird eine Kennung aus
 Eingabe (Pfad, Größe, Änderungszeit), Werkzeug, Fassung, Befehl und Daten; Kernzahl und `--temp`
-zählen nicht dazu, weil sie das Ergebnis nicht ändern. Ob Pfade relativ oder absolut angegeben sind,
-macht keinen Unterschied. Mit `--tools` bleiben auch die fertigen Schritte im
-Bericht, die der neue Aufruf nicht nennt, solange die Eingabe dieselbe ist und kein Schritt, auf dem
-sie beruhen, neu gerechnet wurde.
+zählen nicht dazu, weil sie das Ergebnis nicht ändern. Ob Pfade relativ, absolut oder über einen
+Verweis angegeben sind, macht keinen Unterschied. Mit `--tools` bleiben auch die fertigen Schritte
+im Bericht, die der neue Aufruf nicht nennt, solange die Eingabe dieselbe ist und kein Schritt, auf
+dem sie beruhen, neu gerechnet wurde.
 
 Abbrechen: Strg-C, `SIGTERM` oder eine Datei `run.cancel` im Ordner des Laufs. Das laufende Werkzeug
 wird beendet, fertige Schritte bleiben. Solange gerechnet wird, geht der Rechner nicht in den

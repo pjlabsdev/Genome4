@@ -12,7 +12,7 @@ Drei Fragen an jede Probe, ohne eigenen Lauf über die BAM:
   mit passenden Frequenzen rechnet.
 
 ## Stellen
-Feste Liste im Programm (`crates/gc-bam/daten/fingerabdruck_gnomad41.tsv`), gebaut mit
+Feste Liste in der Crate [qc-wgs](https://github.com/pjlabsdev/qc-wgs) (`data/sites_gnomad41.tsv`), gebaut mit
 `bench/m20/fingerabdruck_panel.py` aus gnomAD v4.1 Genome (CC0):
 - je Fenster von 10 kb alle 500 kb (ab 1 Mb) bis zu 3 SNVs, mindestens 1 kb auseinander
 - nur PASS, biallelisch, Allelfrequenz gesamt 0,25 bis 0,75 und in jeder der fünf Gruppen
@@ -28,7 +28,7 @@ Herkunft. Spalten: Contig, Position (1-basiert), Ref, Alt, Frequenz gesamt, Freq
 Beim Schreiben des Index (`fq2bam`) oder beim Lesen (`bam-bericht`) läuft jede Zeile an einem
 Zeiger je Contig vorbei. Gezählt werden Basen mit Ausrichtungsqualität ab 20 und Basenqualität
 ab 20, ohne Duplikate, Neben-, Zusatz- und QC-Fehlzeilen. Stellen in einer Deletion zählen
-nicht. Quelltext: `crates/gc-bam/src/fingerprint.rs`.
+nicht. Quelltext: `src/fingerprint.rs` in qc-wgs.
 
 | Teil | wie | Regel |
 |---|---|---|

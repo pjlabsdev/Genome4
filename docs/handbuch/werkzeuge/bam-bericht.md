@@ -72,7 +72,7 @@ HG002 chr20:10–12 Mb (GIAB, novoalign, 844.606 Datensätze) gegen samtools 1.2
 | `stats`: average quality | 35,6 | 35,6 |
 | `flagstat` | | gleich (gleiche Zählung wie [flagstat](flagstat.md)) |
 
-Unit-Tests in `crates/gc-bam/src/qc.rs`: Abdeckung je Stelle mit Deletion, Duplikat und leerem
+Unit-Tests in `src/qc.rs` der Crate [qc-wgs](https://github.com/pjlabsdev/qc-wgs): Abdeckung je Stelle mit Deletion, Duplikat und leerem
 Contig, Fehlpaarungen aus NM, Tags, Insertgröße, Erkennung unsortierter Eingaben.
 
 Laufzeit: auf 844.606 Datensätzen braucht der Überblick rund 0,15 s Rechenzeit mehr als der
