@@ -13,7 +13,7 @@ use eframe::egui::{self, RichText, ScrollArea, Ui, vec2};
 use genome_engine::genes::{Region, thousands};
 use genome_engine::library::Sample;
 use genome_engine::report::{Alike, Finding, Part};
-use genome_engine::variants::{Pair, Variant, pairs};
+use genome_engine::variants::{Inherited, Origin, Pair, Variant, both_copies, family, pairs};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -27,13 +27,44 @@ enum Side {
     Both,
 }
 
-/// Ende der beiden Annotationen: daran ist zu erkennen, ob die Paare noch gelten.
-type Stamp = [Option<String>; 2];
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Mode {
+    #[default]
+    Findings,
+    Variants,
+    Family,
+}
+
+/// Welche Varianten des Kindes zu sehen sind.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Group {
+    #[default]
+    All,
+    Neither,
+    First,
+    Second,
+    BothCopies,
+    Conflict,
+}
+
+/// Ende der Annotationen: daran ist zu erkennen, ob der Vergleich noch gilt.
+type Stamp = Vec<Option<String>>;
+
+/// Das zweite Elternteil und die Herkunft der Varianten; das erste ist die zweite Probe.
+#[derive(Default)]
+struct Family {
+    parent: Option<Box<Opened>>,
+    from: Group,
+    origins: Option<(Stamp, Vec<Inherited>)>,
+    shown: Option<(Group, Filter, Vec<usize>)>,
+    picked: Option<usize>,
+}
 
 #[derive(Default)]
 pub(crate) struct CompareState {
     other: Option<Box<Opened>>,
-    show_variants: bool,
+    family: Family,
+    mode: Mode,
     /// Auch gleiche Aussagen zeigen.
     all_findings: bool,
     side: Side,
@@ -58,12 +89,36 @@ impl CompareState {
             self.pairs = None;
             self.shown = None;
             self.picked = None;
+            // Dieselbe Probe kann nicht beide Elternteile sein.
+            let parent = self.family.parent.take().filter(|p| p.dir != dir);
+            self.family = Family {
+                parent,
+                from: self.family.from,
+                ..Family::default()
+            };
+        }
+        self.sync(samples);
+    }
+
+    fn choose_parent(&mut self, dir: &Path, samples: &[Rc<Sample>]) {
+        if self.family.parent.as_ref().is_none_or(|o| o.dir != dir) {
+            self.family = Family {
+                parent: Some(Box::new(Opened::new(dir))),
+                from: self.family.from,
+                ..Family::default()
+            };
         }
         self.sync(samples);
     }
 
     /// Liest neue Berichte der zweiten Probe; ist sie nicht mehr in der Liste, endet der Vergleich.
     pub fn sync(&mut self, samples: &[Rc<Sample>]) {
+        if let Some(o) = &mut self.family.parent {
+            match samples.iter().find(|s| s.dir == o.dir) {
+                Some(s) => o.sync(s),
+                None => self.family = Family::default(),
+            }
+        }
         let Some(o) = &mut self.other else { return };
         match samples.iter().find(|s| s.dir == o.dir) {
             Some(s) => o.sync(s),
@@ -72,12 +127,15 @@ impl CompareState {
     }
 
     pub fn shows_variants(&self) -> bool {
-        self.show_variants && self.other.is_some()
+        self.mode != Mode::Findings && self.other.is_some()
     }
 
     /// Gewählte Variante, aus der Probe, die sie hat.
     pub fn picked<'a>(&'a self, first: &'a VariantsState) -> Option<&'a Variant> {
         let list = |s: &'a VariantsState, i: usize| s.list()?.0.list.get(i);
+        if self.mode == Mode::Family {
+            return list(first, self.family.picked?);
+        }
         match *self.pairs.as_ref()?.1.get(self.picked?)? {
             Pair::First(i) | Pair::Both(i, _) => list(first, i),
             Pair::Second(i) => list(&self.other.as_ref()?.variants, i),
@@ -85,45 +143,78 @@ impl CompareState {
     }
 }
 
+/// Auswahl einer weiteren Probe; gibt den Ordner zurück, wenn eine andere gewählt wurde.
+fn choice(
+    ui: &mut Ui,
+    label: String,
+    empty: String,
+    samples: &[&Rc<Sample>],
+    current: Option<&Path>,
+) -> Option<PathBuf> {
+    let mut chosen = None;
+    ui.label(&label);
+    let now = samples.iter().find(|x| Some(&*x.dir) == current);
+    let r = egui::ComboBox::from_id_salt(&label)
+        .selected_text(now.map_or(empty, |x| x.name.clone()))
+        .width(200.0)
+        .show_ui(ui, |ui| {
+            for x in samples {
+                let on = Some(&*x.dir) == current;
+                if ui.selectable_label(on, &x.name).clicked() {
+                    chosen = Some(x.dir.clone());
+                }
+            }
+        });
+    r.response.accessible_name(label);
+    chosen
+}
+
 pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     let samples = &app.samples;
     let Some(o) = &mut app.opened else { return };
     w::title(ui, &tr.t("tab-compare"), "");
-    let mut chosen: Option<PathBuf> = None;
-    let other = o.compare.other.as_ref().map(|x| x.dir.clone());
-    let second = samples.iter().find(|x| Some(&x.dir) == other.as_ref());
+    let find = |dir: &Option<PathBuf>| samples.iter().find(|x| Some(&x.dir) == dir.as_ref());
+    let dir = |x: &Option<Box<Opened>>| x.as_ref().map(|x| x.dir.clone());
+    let (other, parent) = (dir(&o.compare.other), dir(&o.compare.family.parent));
+    let (second, third) = (find(&other).cloned(), find(&parent).cloned());
+    let others: Vec<&Rc<Sample>> = samples.iter().filter(|x| x.dir != s.dir).collect();
+    let mut chosen = None;
+    let mut chosen_parent = None;
     ui.horizontal_wrapped(|ui| {
-        let label = tr.t("compare-other");
-        ui.label(&label);
-        let text = second.map_or_else(|| tr.t("compare-choose"), |x| x.name.clone());
-        let r = egui::ComboBox::from_id_salt("zweite-probe")
-            .selected_text(text)
-            .width(200.0)
-            .show_ui(ui, |ui| {
-                for x in samples.iter().filter(|x| x.dir != s.dir) {
-                    let on = Some(&x.dir) == other.as_ref();
-                    if ui.selectable_label(on, &x.name).clicked() {
-                        chosen = Some(x.dir.clone());
-                    }
-                }
-            });
-        r.response.accessible_name(label);
+        let (label, empty) = (tr.t("compare-other"), tr.t("compare-choose"));
+        chosen = choice(ui, label, empty, &others, other.as_deref());
         if second.is_some() {
-            let c = &mut o.compare;
-            ui.radio_value(&mut c.show_variants, false, tr.t("tab-findings"));
-            ui.radio_value(&mut c.show_variants, true, tr.t("tab-variants"));
+            for (mode, key) in [
+                (Mode::Findings, "tab-findings"),
+                (Mode::Variants, "tab-variants"),
+                (Mode::Family, "compare-family"),
+            ] {
+                ui.radio_value(&mut o.compare.mode, mode, tr.t(key));
+            }
         }
     });
     let jump = match second {
-        Some(b) if o.compare.show_variants => {
-            let b = b.clone();
-            variants_view(ui, tr, o, s, &b)
-        }
-        Some(b) => {
-            let names = [&*s.name, &*b.name];
-            findings_view(ui, tr, o, s, names);
-            None
-        }
+        Some(b) => match o.compare.mode {
+            Mode::Findings => {
+                findings_view(ui, tr, o, s, [&s.name, &b.name]);
+                None
+            }
+            Mode::Variants => variants_view(ui, tr, o, s, &b),
+            Mode::Family => {
+                let rest: Vec<_> = others.into_iter().filter(|x| x.dir != b.dir).collect();
+                ui.horizontal_wrapped(|ui| {
+                    let (label, empty) = (tr.t("family-parent"), tr.t("compare-choose"));
+                    chosen_parent = choice(ui, label, empty, &rest, parent.as_deref());
+                });
+                if let Some(c) = third {
+                    family_view(ui, tr, o, [s, &b, &c])
+                } else {
+                    let args = [("child", &*s.name), ("name", &*b.name)];
+                    w::muted(ui, &tr.f("family-text", &args));
+                    None
+                }
+            }
+        },
         None => {
             w::muted(ui, &tr.t("compare-text"));
             None
@@ -131,6 +222,9 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     };
     if let Some(dir) = chosen {
         o.compare.choose(&dir, &app.samples);
+    }
+    if let Some(dir) = chosen_parent {
+        o.compare.choose_parent(&dir, &app.samples);
     }
     if let Some(r) = jump {
         crate::map::jump(o, r);
@@ -267,6 +361,14 @@ fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 
     });
 }
 
+/// Warnt, wenn die Proben mit verschiedenen Versionen annotiert sind.
+fn versions(ui: &mut Ui, tr: Tr, samples: &[&Sample]) {
+    let version = |s: &Sample| Some(s.run.as_ref()?.step("anno")?.version.clone());
+    if samples.windows(2).any(|x| version(x[0]) != version(x[1])) {
+        w::banner(ui, Tone::Warn, |ui| ui.label(tr.t("compare-versions")));
+    }
+}
+
 fn variants_view(
     ui: &mut Ui,
     tr: Tr,
@@ -283,17 +385,14 @@ fn variants_view(
         return None;
     }
     let ((a, done_a), (b, done_b)) = (o.variants.list()?, other.variants.list()?);
-    let stamp = [done_a.clone(), done_b.clone()];
+    let stamp = vec![done_a.clone(), done_b.clone()];
     if c.pairs.as_ref().is_none_or(|p| p.0 != stamp) {
         c.pairs = Some((stamp, pairs(a, b)));
         c.shown = None;
         c.picked = None;
     }
     let list = &c.pairs.as_ref()?.1;
-    let version = |s: &Sample| Some(s.run.as_ref()?.step("anno")?.version.clone());
-    if version(first) != version(second) {
-        w::banner(ui, Tone::Warn, |ui| ui.label(tr.t("compare-versions")));
-    }
+    versions(ui, tr, &[first, second]);
     ui.horizontal_wrapped(|ui| {
         for (side, text) in [
             (Side::Differences, tr.t("compare-any")),
@@ -367,5 +466,101 @@ fn variants_view(
             Pair::First(i) => (&a.list[i], vec![copies(&a.list[i]), none()]),
             Pair::Second(i) => (&b.list[i], vec![none(), copies(&b.list[i])]),
         }
+    })
+}
+
+/// Ab diesem Anteil von Varianten, die bei keinem Elternteil stehen, warnt die Ansicht: dann ist
+/// eher eine Probe vertauscht. Messung: docs/handbuch/verfahren/varianten-in-der-app.md.
+const STRANGER: f64 = 0.06;
+
+/// Varianten des Kindes `samples[0]` mit ihrer Herkunft von den Eltern `samples[1]` und `[2]`.
+fn family_view(ui: &mut Ui, tr: Tr, o: &mut Opened, samples: [&Sample; 3]) -> Option<Region> {
+    let [child, first, second] = samples;
+    let f = &mut o.compare.family;
+    let (one, two) = (o.compare.other.as_mut()?, f.parent.as_mut()?);
+    let ready = [
+        variants::ready(ui, tr, &mut o.variants, child),
+        variants::ready(ui, tr, &mut one.variants, first),
+        variants::ready(ui, tr, &mut two.variants, second),
+    ];
+    if ready.contains(&false) {
+        return None;
+    }
+    let (c, done) = o.variants.list()?;
+    let (a, done_a) = one.variants.list()?;
+    let (b, done_b) = two.variants.list()?;
+    let stamp = vec![done.clone(), done_a.clone(), done_b.clone()];
+    if f.origins.as_ref().is_none_or(|x| x.0 != stamp) {
+        f.origins = Some((stamp, family(c, a, b)));
+        f.shown = None;
+        f.picked = None;
+    }
+    let origins = &f.origins.as_ref()?.1;
+    versions(ui, tr, &samples);
+    let strange = origins.iter().filter(|x| x.origin == Origin::Neither);
+    let strange = strange.count() as f64 / origins.len().max(1) as f64;
+    if strange > STRANGER {
+        let share = tr.number(strange * 100.0, 0);
+        let text = tr.f("family-stranger", &[("share", &*share)]);
+        w::banner(ui, Tone::Warn, |ui| ui.label(text));
+    }
+    ui.horizontal_wrapped(|ui| {
+        let from = |s: &Sample| tr.f("family-from", &[("name", &s.name)]);
+        for (value, text, hint) in [
+            (Group::All, tr.t("family-all"), ""),
+            (
+                Group::Neither,
+                tr.t("family-neither"),
+                "family-neither-hint",
+            ),
+            (Group::First, from(first), ""),
+            (Group::Second, from(second), ""),
+            (Group::BothCopies, tr.t("family-both"), "family-both-hint"),
+            (
+                Group::Conflict,
+                tr.t("family-conflict"),
+                "family-conflict-hint",
+            ),
+        ] {
+            let r = ui.radio_value(&mut f.from, value, text);
+            if !hint.is_empty() {
+                r.on_hover_text(tr.t(hint));
+            }
+        }
+    });
+    let filter = &mut o.compare.filter;
+    variants::filters(ui, tr, c, filter);
+    let known = f.shown.as_ref();
+    if known.is_none_or(|(from, x, _)| *from != f.from || x != filter) {
+        let wanted = variants::wanted(filter, c.has_frequency);
+        let mut list: Vec<usize> = (0..c.list.len()).filter(|&i| wanted(&c.list[i])).collect();
+        match f.from {
+            Group::All => {}
+            Group::Neither => list.retain(|&i| origins[i].origin == Origin::Neither),
+            Group::First => list.retain(|&i| origins[i].origin == Origin::First),
+            Group::Second => list.retain(|&i| origins[i].origin == Origin::Second),
+            Group::BothCopies => list = both_copies(c, origins, &list),
+            Group::Conflict => list.retain(|&i| origins[i].conflict),
+        }
+        f.shown = Some((f.from, filter.clone(), list));
+    }
+    let shown = &f.shown.as_ref()?.2;
+    let count = tr.f(
+        "family-count",
+        &[("shown", &*thousands(shown.len() as u64))],
+    );
+    w::small(ui, &format!("{count} {}", tr.t("compare-caution")));
+    let columns = samples.map(|s| (s.name.clone(), 0.13));
+    variants::table(ui, tr, &columns, shown, &mut f.picked, |i| {
+        let v = &c.list[i];
+        let copies = |parent: &genome_engine::variants::Variants, at: Option<usize>| match at {
+            Some(j) => variants::zygosity(tr, &parent.list[j]),
+            None => tr.t("compare-not-found"),
+        };
+        let [x, y] = origins[i].parents;
+        (
+            v,
+            vec![variants::zygosity(tr, v), copies(a, x), copies(b, y)],
+        )
     })
 }

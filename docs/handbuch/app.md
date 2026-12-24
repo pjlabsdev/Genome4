@@ -41,7 +41,7 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 | Befunde | Tafel mit den Kernaussagen, je Werkzeug eine farbige Gruppe. Ein Klick auf eine Karte zeigt rechts Sicherheit, Alternativen, Quelle und Gen. Ein Klick auf den Gruppennamen öffnet das ganze Ergebnis: Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur. Im Register Befunde lassen sich Sicherheitsstufen ausblenden; die Zahl der ausgeblendeten steht oben |
 | Varianten | alle Varianten mit Wirkung auf ein Gen oder Eintrag in ClinVar als Tabelle. Auswahl nach ClinVar, Wirkung und Häufigkeit, Suche nach Gen, rsID oder Stelle. Ein Klick zeigt rechts Folge, Genotyp, Reads und bekannte Angaben, ein Doppelklick die Stelle auf der Karte; Pfeiltasten wandern durch die Liste. Regeln: [Varianten in der App](verfahren/varianten-in-der-app.md) |
 | Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
-| Vergleich | eine zweite Probe neben der offenen. Befunde: jede Aussage beider Proben, Unterschiede mit Farbstreifen, dazu eigens genannt, wo nur Zahlen wie die Zahl der Reads abweichen. Varianten: nur in einer Probe, in beiden oder mit anderer Kopienzahl ([Regeln](verfahren/varianten-in-der-app.md)). Öffnen auch mit Cmd+K und dem Namen der Probe |
+| Vergleich | eine zweite Probe neben der offenen. Befunde: jede Aussage beider Proben, Unterschiede mit Farbstreifen, dazu eigens genannt, wo nur Zahlen wie die Zahl der Reads abweichen. Varianten: nur in einer Probe, in beiden oder mit anderer Kopienzahl. Familie: von welchem Elternteil jede Variante des Kindes kommt ([Regeln](verfahren/varianten-in-der-app.md)). Öffnen auch mit Cmd+K und dem Namen der Probe |
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
 | Referenzdaten | zeigt je Teil (Referenz, Index, HLA, KIR, Annotation, Zielregionen), ob er da ist, und lädt Fehlendes mit einem Knopf. Ein Balken für alles; das Laden läuft als eigener Prozess weiter, auch wenn die App geschlossen wird, und setzt nach einem Abbruch fort. Dahinter steht [`genome data`](werkzeuge/data.md) |
@@ -100,7 +100,7 @@ dabei keine eigenen Daten. Verweise auf Literatur öffnet der Browser des System
 
 `crates/genome-ui/tests/app.rs` bedient die App ohne Bildschirm: Probe anlegen, Analyse starten und
 anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Menüband, Datei-Bereich,
-Fehler beim Start, Referenzdaten laden, Varianten, Karte, Vergleich und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
+Fehler beim Start, Referenzdaten laden, Varianten, Karte, Vergleich, Familie und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
 Bedienelement einen Namen für Bildschirmleser hat.
 Mit `GENOME_APP_BILDER=ORDNER` entstehen Bilder aller Ansichten.
 Ein weiterer Test (`a_real_run_from_file_to_findings`, von Hand) führt mit dem echten `genome run` von der BAM bis zum

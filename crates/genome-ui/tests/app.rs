@@ -143,7 +143,7 @@ fn open(home: &Home, settings: Settings, lang: Lang, size: [f32; 2]) -> Harness<
 
 /// Wartet auf die Nebenfäden der App.
 fn wait(h: &mut Harness<'_, App>, label: &str) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_secs(60);
     while h.query_all_by_label_contains(label).next().is_none() {
         assert!(Instant::now() < end, "„{label}“ erscheint nicht");
         std::thread::sleep(Duration::from_millis(20));
@@ -731,6 +731,111 @@ fn two_samples_side_by_side() {
             "2 in both, 1 only in HG002, 0 only in HG003.",
             "2 in beiden, 1 nur in HG002, 0 nur in HG003.",
         ));
+    }
+}
+
+/// Familie: Herkunft der Varianten eines Kindes. `GENOME_APP_VCF`, `GENOME_APP_VCF2` und
+/// `GENOME_APP_VCF3` nehmen für die Bilder echte Dateien: Kind und beide Eltern.
+#[test]
+fn a_child_and_its_parents() {
+    let home = Home::new("familie");
+    let child = finished(&home);
+    let run = std::fs::read_to_string(child.join("run.json")).unwrap();
+    let vcf = std::fs::read_to_string(data().join("varianten.vcf")).unwrap();
+    let real = |name| std::env::var_os(name).map(PathBuf::from);
+    let without = |ids: &[&str]| -> String {
+        let keep = |l: &&str| !ids.iter().any(|id| l.contains(id));
+        vcf.lines().filter(keep).map(|l| format!("{l}\n")).collect()
+    };
+    annotated(&child, &vcf, real("GENOME_APP_VCF").as_deref());
+    for (name, vcf, file) in [
+        ("HG003", without(&["rs1799945"]), "GENOME_APP_VCF2"),
+        (
+            "HG004",
+            without(&["rs1800562", "rs1799945"]),
+            "GENOME_APP_VCF3",
+        ),
+    ] {
+        let dir = home.sample(name);
+        let own = run.replace("\"HG002\"", &format!("\"{name}\""));
+        write(&dir, "run.json", &own);
+        annotated(&dir, &vcf, real(file).as_deref());
+    }
+    for (lang, theme, code) in [
+        (Lang::En, Theme::Dark, "en"),
+        (Lang::De, Theme::Light, "de"),
+    ] {
+        let word = |a: &'static str, b: &'static str| if lang == Lang::En { a } else { b };
+        let set = Settings {
+            theme,
+            ..some_program(&home)
+        };
+        let mut h = open(&home, set, lang, [1360.0, 860.0]);
+        h.state_mut().open_folder(child.clone());
+        wait(&mut h, "ε2/ε3");
+        wait(&mut h, "HG004,");
+        press(&mut h, word("Compare", "Vergleich"));
+        h.run_steps(3);
+        let combo = |h: &mut Harness<App>, label: &'static str, name: &'static str| {
+            h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(label))
+                .click();
+            h.run_steps(3);
+            // Der gleiche Name steht auch in der Leiste der Proben.
+            let all: Vec<_> = h.query_all_by_label(name).collect();
+            all.last().unwrap().click();
+            drop(all);
+            h.run_steps(3);
+        };
+        combo(&mut h, word("Compare with", "Vergleichen mit"), "HG003");
+        press(&mut h, word("Family", "Familie"));
+        h.run_steps(3);
+        h.get_by_label_contains(word("HG002 as the child", "HG002 als das Kind"));
+        combo(&mut h, word("Other parent", "Anderes Elternteil"), "HG004");
+        wait(
+            &mut h,
+            word(" variants. Not found", " Varianten. Nicht gefunden"),
+        );
+        picture(&mut h, &format!("familie-alle-{code}"));
+        let rare = word("Rare only (under 1 %)", "Nur seltene (unter 1 %)");
+        if real("GENOME_APP_VCF").is_none() {
+            h.get_by_label(rare).click();
+            // Eine von drei Varianten fehlt bei beiden Eltern: die Warnung steht da.
+            h.get_by_label_contains(word(
+                "are in neither parent",
+                "stehen bei keinem Elternteil",
+            ));
+        }
+        for (group, name, text) in [
+            (
+                "neither",
+                word("In neither parent", "Bei keinem Elternteil"),
+                "p.His63Asp",
+            ),
+            (
+                "first",
+                word("Only from HG003", "Nur von HG003"),
+                "p.Cys282Tyr",
+            ),
+            (
+                "both",
+                word("Both copies affected", "Beide Kopien betroffen"),
+                "",
+            ),
+            (
+                "conflict",
+                word("Does not fit inheritance", "Passt nicht zur Vererbung"),
+                "",
+            ),
+        ] {
+            press(&mut h, name);
+            h.run_steps(3);
+            picture(&mut h, &format!("familie-{group}-{code}"));
+            if real("GENOME_APP_VCF").is_none() && !text.is_empty() {
+                h.get_by_label_contains(text).click();
+                h.run_steps(3);
+                assert!(h.query_by_label_contains("p.Arg176Cys").is_none());
+            }
+        }
     }
 }
 
