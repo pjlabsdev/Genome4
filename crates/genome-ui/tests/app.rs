@@ -1490,7 +1490,11 @@ fn what_is_uncertain_says_so() {
     lines.push(&out);
     // rs1799945: genug Reads, aber von der Variantensuche selbst als unsicher gekennzeichnet.
     let at = lines.iter().position(|l| l.contains("rs1799945")).unwrap();
-    let marked = lines[at].replacen("PASS\t", "PASS\tPV=0.9812;PG=0.9990;UNSURE;", 1);
+    let marked = lines[at].replacen(
+        "PASS\t",
+        "PASS\tPV=0.9812;PG=0.9990;UNSURE;DOUBT=OVERLAP;",
+        1,
+    );
     lines[at] = &marked;
     annotated(&dir, &(lines.join("\n") + "\n"), None);
     let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
@@ -1525,7 +1529,10 @@ fn what_is_uncertain_says_so() {
         .click();
     h.run_steps(3);
     h.get_by_label("98.12 %");
-    h.get_by_label("Marked as unsure by the variant caller. Check before any use.");
+    h.get_by_label(
+        "A single-base change under a possible deletion. \
+         Marked as unsure by the variant caller. Check before any use.",
+    );
     picture(&mut h, "variante-unsure-en");
 }
 

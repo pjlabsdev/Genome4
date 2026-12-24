@@ -7,7 +7,7 @@ use crate::sample::Opened;
 use crate::theme::{color, mono, palette, sans};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{
-    self, Align2, Color32, Context, CornerRadius, FontId, Key, Rect, ScrollArea, Sense, Ui,
+    self, Color32, Context, CornerRadius, FontId, Key, Rect, ScrollArea, Sense, Ui,
     accesskit::Role, pos2, vec2,
 };
 use genome_engine::genes::{Genome, Hit, Region, thousands};
@@ -509,11 +509,11 @@ pub(crate) fn filters(ui: &mut Ui, tr: Tr, has: Option<Has>, f: &Filter) -> Opti
 
 /// Spalten der Variante: Überschrift und Breite; die Genotypen der Proben folgen.
 const COLUMNS: [(&str, f32); 6] = [
-    ("variants-col-gene", 0.12),
-    ("variants-col-place", 0.18),
+    ("variants-col-gene", 0.13),
+    ("variants-col-place", 0.16),
     ("variants-col-change", 0.16),
     ("variant-effect", 0.20),
-    ("variant-frequency", 0.11),
+    ("variant-frequency", 0.13),
     ("ClinVar", 0.13),
 ];
 
@@ -550,15 +550,18 @@ fn rows<'a>(
         .chain(genotypes.iter().map(|c| c.1))
         .collect();
     let whole: f32 = widths.iter().sum();
-    // Schreibt in eine Spalte und schneidet an deren Ende ab.
+    // Schreibt in eine Spalte; was nicht hineinpasst, endet mit „…“.
     let cell = |ui: &Ui, row: Rect, column: usize, text: &str, font: FontId, c: Color32| {
         let unit = (row.width() - 8.0) / whole;
         let left = row.left() + 8.0 + widths[..column].iter().sum::<f32>() * unit;
         let right = left + widths[column] * unit - 8.0;
         let area = Rect::from_x_y_ranges(left..=right, row.y_range());
         let q = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
-        let at = pos2(left, row.center().y);
-        q.text(at, Align2::LEFT_CENTER, text, font, c);
+        let mut job = egui::text::LayoutJob::simple_singleline(text.into(), font, c);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(area.width());
+        let line = ui.painter().layout_job(job);
+        let at = pos2(left, row.center().y - line.size().y / 2.0);
+        q.galley(at, line, c);
     };
     ui.spacing_mut().item_spacing.y = 0.0;
     let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
