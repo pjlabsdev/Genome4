@@ -499,3 +499,4 @@ family-conflict = Does not fit inheritance
 family-conflict-hint = Both copies in the child, but only one parent has it. Or one copy in the child although both parents have it on both. The cause can be an error or a missing piece. Applies to chromosomes 1 to 22.
 family-count = { $shown } variants.
 family-stranger = { $share } % of the variants are in neither parent. That is more than expected for a child and its parents. Check whether the samples are right.
+table-map = Show on the map

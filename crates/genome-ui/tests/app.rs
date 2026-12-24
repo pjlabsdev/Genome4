@@ -923,10 +923,11 @@ fn pictures_of_a_real_sample() {
             .query_all_by_label_contains(full)
             .filter_map(|n| n.accesskit_node().label())
             .collect();
-        for (i, t) in tools.iter().enumerate() {
+        for t in &tools {
             press(&mut h, t);
             h.run_steps(3);
-            picture(&mut h, &format!("probe-{i}-{code}"));
+            let name = t.trim_end_matches(full).replace(' ', "-");
+            picture(&mut h, &format!("probe-{name}-{code}"));
             press(&mut h, if en { "All findings" } else { "Alle Befunde" });
             h.run_steps(3);
         }

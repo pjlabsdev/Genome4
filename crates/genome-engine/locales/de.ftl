@@ -499,3 +499,4 @@ family-conflict = Passt nicht zur Vererbung
 family-conflict-hint = Beide Kopien beim Kind, aber nur ein Elternteil hat sie. Oder eine Kopie beim Kind, obwohl beide Eltern sie auf beiden haben. Der Grund kann ein Fehler oder ein fehlendes Stück sein. Gilt für Chromosom 1 bis 22.
 family-count = { $shown } Varianten.
 family-stranger = { $share } % der Varianten stehen bei keinem Elternteil. Das ist mehr, als bei Kind und Eltern zu erwarten ist. Prüfe, ob die Proben stimmen.
+table-map = Auf der Karte zeigen
