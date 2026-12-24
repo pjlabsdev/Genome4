@@ -1,0 +1,44 @@
+//! genome-engine: alles, was die App weiß und tut, ohne Oberfläche.
+//!
+//! - [`library`]: Proben (Ordner mit `sample.json`), Einstellungen.
+//! - [`input`]: Eingabedateien erkennen und zu einer Eingabe zusammenstellen.
+//! - [`tools`]: Werkzeugliste von `genome tools --json`.
+//! - [`launch`]: `genome run` starten, abbrechen, wiederfinden.
+//! - [`run`]: Zustand eines Laufs (`run.json`, Schema `genome.run.v1`).
+//! - [`journal`]: Laufprotokoll (`run.log.jsonl`, Schema `genome.log.v1`) mitlesen.
+//! - [`report`]: Berichtsbausteine der Werkzeuge (`genome.report.v1`).
+//! - [`genes`]: Chromosomen, Banden und Gene von GRCh38, Suche.
+//! - [`reads`]: Abdeckung und Lesungen einer BAM für die Karte.
+//! - [`text`]: Texte der App in Englisch und Deutsch (Fluent).
+//!
+//! Die Crate rechnet keine Befunde. Jede Zahl, die sie weitergibt, steht in einer Datei des Laufs.
+
+pub mod genes;
+pub mod input;
+pub mod journal;
+pub mod launch;
+pub mod library;
+pub mod reads;
+pub mod report;
+pub mod run;
+pub mod text;
+pub mod tools;
+
+use std::io;
+use std::path::Path;
+
+/// Schreibt eine Datei ganz oder gar nicht: erst unter vorläufigem Namen, dann umbenennen.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let tmp = path.with_file_name(name);
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+/// Dateifehler immer mit Pfad.
+pub(crate) fn at(path: &Path, e: io::Error) -> io::Error {
+    io::Error::new(e.kind(), format!("{}: {e}", path.display()))
+}

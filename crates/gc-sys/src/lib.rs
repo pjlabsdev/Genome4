@@ -133,3 +133,93 @@ mod memory_tests {
         }
     }
 }
+
+/// Ordner für Einstellungen und Daten der App nach der Regel des Betriebssystems. Der Name ist
+/// `Genome 4`, damit Genome 3.x auf demselben Rechner (Ordner `Genome`) unberührt bleibt.
+pub fn app_data_dir() -> Option<std::path::PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    if cfg!(target_os = "macos") {
+        var("HOME").map(|h| {
+            std::path::PathBuf::from(h)
+                .join("Library")
+                .join("Application Support")
+                .join("Genome 4")
+        })
+    } else if cfg!(windows) {
+        var("APPDATA").map(|d| std::path::PathBuf::from(d).join("Genome 4"))
+    } else {
+        var("XDG_DATA_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                var("HOME").map(|h| std::path::PathBuf::from(h).join(".local").join("share"))
+            })
+            .map(|d| d.join("genome-4"))
+    }
+}
+
+/// Freier Platz in Bytes auf dem Datenträger von `path`, soweit ihn dieser Benutzer nutzen darf.
+/// Gibt es den Pfad noch nicht, zählt der nächste vorhandene Ordner darüber.
+pub fn free_disk_bytes(path: &std::path::Path) -> Option<u64> {
+    let dir = path.ancestors().find(|p| p.is_dir())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+        // SAFETY: `statvfs` füllt nur die übergebene, vollständig angelegte Struktur; der Pfad ist
+        // eine gültige, mit Null beendete Zeichenkette.
+        let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+            return None;
+        }
+        #[allow(clippy::unnecessary_cast)] // Breite der Felder ist je System verschieden
+        Some(s.f_bavail as u64 * s.f_frsize as u64)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetDiskFreeSpaceExW(
+                dir: *const u16,
+                available: *mut u64,
+                total: *mut u64,
+                free: *mut u64,
+            ) -> i32;
+        }
+        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+        let mut available = 0u64;
+        // SAFETY: gültiger, mit Null beendeter Pfad; die beiden letzten Zeiger dürfen null sein.
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                wide.as_ptr(),
+                &mut available,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(available)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = dir;
+        None
+    }
+}
+
+#[cfg(test)]
+mod app_tests {
+    #[test]
+    fn free_space_also_for_a_path_that_does_not_exist_yet() {
+        let dir = std::env::temp_dir();
+        let bytes = super::free_disk_bytes(&dir.join("gibt es nicht").join("tief"));
+        assert!(bytes.is_some_and(|b| b > 0), "{bytes:?}");
+    }
+
+    #[test]
+    fn data_folder_is_not_the_one_of_genome_3() {
+        if let Some(dir) = super::app_data_dir() {
+            let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+            assert!(name == "Genome 4" || name == "genome-4", "{name}");
+        }
+    }
+}

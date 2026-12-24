@@ -64,6 +64,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [Duplikate markieren](verfahren/duplikate-markieren.md)
 - [BAM-Index](verfahren/bam-index.md)
 - [Überblick über eine BAM: Zahlen und Abdeckung in einem Durchlauf](verfahren/bam-ueberblick.md)
+- [Daten der Genom-Karte](verfahren/karte.md)
 - [Panel-Alignment: Reads gegen viele ähnliche Sequenzen einer Genfamilie](verfahren/panel-alignment.md)
 
 ### Formate
@@ -72,6 +73,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [Indexdatei `*.gcfm`](formate/gcfm.md)
 - [Sortier-Teil `*.gcsort`](formate/gcsort.md)
 - [Überblick über eine BAM `genome.bamqc.v1`](formate/genome-bamqc-v1.md)
+- [Probe der App `genome.sample.v1`](formate/genome-sample-v1.md)
 
 ### Messungen
 - [Verzeichnis der Messungen](messungen.md)
