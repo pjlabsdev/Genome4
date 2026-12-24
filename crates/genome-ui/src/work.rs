@@ -2,9 +2,11 @@
 //! Dateien auswählen, auf das Ende eines Laufs warten.
 
 use eframe::egui::Context;
+use genome_engine::data::{self, Follower, Job, Status};
 use genome_engine::library::{Library, Sample, Settings};
 use genome_engine::tools::{self, Tool};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -23,6 +25,9 @@ pub enum Msg {
     Samples(Vec<Sample>),
     Tools(Result<Vec<Tool>, String>),
     Picked(Pick, Vec<PathBuf>),
+    Data(Result<Status, String>),
+    /// Stand des Ladens; `false`: es ist zu Ende.
+    DataJob(Job, bool),
     /// Der gestartete Prozess ist zu Ende; `None`: durch ein Signal.
     Ended(PathBuf, Option<i32>),
 }
@@ -71,7 +76,20 @@ impl Work {
         });
     }
 
-    pub fn wait(&self, dir: PathBuf, mut child: std::process::Child) {
+    pub fn query_data(&self, program: PathBuf, data_dir: Option<PathBuf>) {
+        self.spawn(move || Some(Msg::Data(data::query(&program, data_dir.as_deref()))));
+    }
+
+    /// Verfolgt ein laufendes `genome data`, bis es endet. Mit `child` lässt es sich über den
+    /// zurückgegebenen Sender anhalten; sonst hat es eine frühere Sitzung gestartet.
+    pub fn follow_data(&self, dir: PathBuf, child: Option<Child>) -> Sender<()> {
+        let (stop, asked) = channel();
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || follow_data(&dir, child, &asked, &tx, &ctx));
+        stop
+    }
+
+    pub fn wait(&self, dir: PathBuf, mut child: Child) {
         self.spawn(move || {
             let code = child.wait().ok().and_then(|s| s.code());
             Some(Msg::Ended(dir, code))
@@ -98,6 +116,46 @@ impl Work {
                 let f = d.pick_folder();
                 self.spawn(move || Some(Msg::Picked(what, paths(vec![pollster::block_on(f)?]))));
             }
+        }
+    }
+}
+
+fn follow_data(
+    dir: &Path,
+    mut child: Option<Child>,
+    asked: &Receiver<()>,
+    tx: &Sender<Msg>,
+    ctx: &Context,
+) {
+    let mut log = Follower::new(dir);
+    let mut last = None;
+    loop {
+        // Erst das Ende feststellen, dann lesen: so fehlt keine letzte Zeile.
+        let active = match &mut child {
+            Some(c) => matches!(c.try_wait(), Ok(None)),
+            None => data::is_busy(dir),
+        };
+        // Vor dem ersten Eintrag steht im Protokoll noch der vorige Lauf.
+        let _ = log.poll();
+        if last.as_ref() != Some(&log.job) || !active {
+            last = Some(log.job.clone());
+            if tx.send(Msg::DataJob(log.job.clone(), active)).is_err() {
+                return;
+            }
+            ctx.request_repaint();
+        }
+        if !active {
+            return;
+        }
+        match asked.recv_timeout(Duration::from_millis(500)) {
+            Ok(()) => {
+                if let Some(c) = &mut child {
+                    let _ = c.kill();
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            // Die App schließt; das Laden geht weiter.
+            Err(RecvTimeoutError::Disconnected) => return,
         }
     }
 }

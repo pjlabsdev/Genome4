@@ -8,7 +8,7 @@ use crate::icons::{self, Icon};
 use crate::sample::{input_rows, step_name};
 use crate::theme::{bold, color, palette, sans};
 use crate::widgets as w;
-use crate::{new_sample, settings};
+use crate::{data, new_sample, settings};
 use eframe::egui::{
     self, Align, Align2, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Response, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui, accesskit::Role, vec2,
@@ -26,6 +26,7 @@ impl FilePage {
             FilePage::Open => Icon::Open,
             FilePage::Info => Icon::Info,
             FilePage::Reports => Icon::Report,
+            FilePage::Data => Icon::Data,
             FilePage::Settings => Icon::Settings,
         }
     }
@@ -37,6 +38,7 @@ impl FilePage {
             FilePage::Open => "file-open",
             FilePage::Info => "file-info",
             FilePage::Reports => "file-reports",
+            FilePage::Data => "data-folder",
             FilePage::Settings => "settings",
         }
     }
@@ -82,9 +84,10 @@ pub(crate) fn show(app: &mut App, root: &mut Ui, page: FilePage) {
                 if item(ui, Icon::Close, &tr.t("quit"), None, true).clicked() {
                     run = Some(Cmd::Quit);
                 }
-                let f = FilePage::Settings;
-                if item(ui, f.icon(), &tr.t(f.label()), Some(page == f), true).clicked() {
-                    to = Some(f);
+                for f in [FilePage::Settings, FilePage::Data] {
+                    if item(ui, f.icon(), &tr.t(f.label()), Some(page == f), true).clicked() {
+                        to = Some(f);
+                    }
                 }
             });
         });
@@ -116,6 +119,7 @@ pub(crate) fn show(app: &mut App, root: &mut Ui, page: FilePage) {
                             FilePage::Open => open(app, ui, tr, &mut run),
                             FilePage::Info => info(app, ui, tr, &mut run),
                             FilePage::Reports => reports(app, ui, tr, &mut run),
+                            FilePage::Data => data::show(app, ui),
                             FilePage::Settings => settings::show(app, ui),
                         }
                     });

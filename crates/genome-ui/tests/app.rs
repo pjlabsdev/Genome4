@@ -373,6 +373,7 @@ exit 4
     wait(&mut h, "HLA typing");
     h.get_by_label_contains("Missing: Annotation cache (27.6 GB)");
     picture(&mut h, "werkzeuge-en");
+    h.get_by_label("Get reference data");
     press(&mut h, "Create and start");
     let dir = home.0.join("samples").join("probe");
     let end = Instant::now() + Duration::from_secs(20);
@@ -395,6 +396,67 @@ exit 4
     h.run_steps(3);
     press(&mut h, "Create and start");
     wait(&mut h, "error: no reference data");
+}
+
+/// Mit einem Ersatzprogramm: Zustand, Laden mit Fortschritt, Anhalten, Fehler, Fertig.
+#[cfg(unix)]
+#[test]
+fn reference_data_from_missing_to_ready() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new("daten");
+    let dir = home.0.join("daten");
+    std::fs::create_dir_all(&dir).unwrap();
+    let program = home.0.join("genome");
+    let script = r#"#!/bin/sh
+D="$(dirname "$0")/daten"
+if [ "$1" = tools ]; then echo '[]'; exit 0; fi
+if [ "$2" = status ]; then
+  if [ -e "$D/fertig" ]; then A=ready; R=true; else A=missing; R=false; fi
+  echo '{"schema":"genome.data.v1","result":{"data_dir":"'"$D"'","free_bytes":900000000000,"ready":'$R',"parts":[
+  {"id":"ref","state":"'$A'","bytes_needed":3157546955,"bytes_present":0,"version":"GCA_000001405.15","license":"frei"},
+  {"id":"index","state":"'$A'","bytes_needed":7764429866,"bytes_present":0,"version":"gcfm 2 standard","license":"frei"},
+  {"id":"hla","state":"'$A'","bytes_needed":30000000,"bytes_present":0,"version":"IPD-IMGT/HLA 3.66.0","license":"CC BY-ND"}]}}'
+  exit 0
+fi
+echo "$@" >> "$D/args.txt"
+L="$D/genome-data.log.jsonl"
+echo '{"code":"LAUF.START","fields":{"parameter":{"teile":["ref","index","hla"]}}}' > "$L"
+echo '{"code":"DATEN.TEIL_BEGINNT","fields":{"teil":"ref"}}' >> "$L"
+echo '{"code":"DATEN.TEIL_FERTIG","fields":{"teil":"ref"}}' >> "$L"
+echo '{"code":"DATEN.TEIL_BEGINNT","fields":{"teil":"index"}}' >> "$L"
+echo '{"code":"STUFE.LEBT","msg":"index.bloecke","fields":{"done":1,"total":2}}' >> "$L"
+case $(wc -l < "$D/args.txt" | tr -d ' ') in
+  1) exec sleep 60 ;;
+  2) echo '{"code":"DATEN.NETZ","level":"error","msg":"weg","fields":{}}' >> "$L"
+     echo '{"code":"LAUF.FEHLGESCHLAGEN","level":"error","fields":{}}' >> "$L"; exit 3 ;;
+esac
+touch "$D/fertig"
+"#;
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let set = Settings {
+        program: Some(program),
+        ..Settings::default()
+    };
+    let mut h = open(&home, set, Lang::En, [1100.0, 860.0]);
+    wait(&mut h, "No samples yet.");
+    press(&mut h, "Reference data");
+    wait(&mut h, "About 11.0 GB on the disk");
+    picture(&mut h, "daten-en");
+    press(&mut h, "Download what is missing");
+    wait(&mut h, "Working on: Alignment index");
+    picture(&mut h, "daten-laedt-en");
+    press(&mut h, "Stop download");
+    wait(&mut h, "Download what is missing");
+    let args = std::fs::read_to_string(dir.join("args.txt")).unwrap();
+    let all = format!("data get ref index hla --data-dir {}", dir.display());
+    assert_eq!(args.trim(), all);
+    press(&mut h, "Download what is missing");
+    wait(&mut h, "Not finished: Alignment index");
+    h.get_by_label_contains("The source could not be reached.");
+    picture(&mut h, "daten-fehler-en");
+    press(&mut h, "Download what is missing");
+    wait(&mut h, "Everything is there. All analyses can run.");
 }
 
 /// Mit dem echten Programm: `GENOME_ECHT` nennt `genome`, `GENOME_TOOLS` den Ordner mit `apoe-wgs`.

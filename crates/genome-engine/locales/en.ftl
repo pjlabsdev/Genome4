@@ -354,3 +354,43 @@ genes-more = { $n ->
     [one] { $n } more gene
    *[other] { $n } more genes
 }
+
+### Reference data
+
+data-text = Genome 4 compares your reads with these files. They are downloaded once, checked and stay on this computer. Your own data is never sent anywhere.
+data-open = Get reference data
+data-asking = Checking what is there
+data-unknown = The state of the reference data could not be read.
+data-ready = Everything is there. All analyses can run.
+data-load-all = Download what is missing
+data-load = Download
+data-size = About { $size } on the disk
+data-free = Free space
+data-loading = Downloading reference data
+data-loading-part = Working on: { $part }
+data-background = You can keep working. The download continues when you close the app.
+data-stop = Stop download
+data-state-ready = Ready
+data-state-missing = Missing
+data-state-partial = Incomplete
+data-state-outdated = Outdated
+data-state-loading = In progress
+data-failed = Not finished: { $part }
+data-error-net = The source could not be reached. Check the connection and try again. What has been downloaded is kept.
+data-error-space = There is not enough free space. Free some space or choose another folder.
+data-error-checksum = A downloaded file was damaged twice. Try again later or on another network.
+data-error-program = A program that builds this part is missing. Install the complete package.
+data-error-reference = The reference genome is needed first.
+data-error-processor = This processor cannot compute the encryption of the download. The handbook describes how to use a file from another computer.
+data-ref = Reference genome
+data-ref-text = GRCh38. Needed for variants, annotation and target regions.
+data-index = Alignment index
+data-index-text = Built here from the reference genome. Takes about half an hour and up to 12.3 GB of memory. Only needed for FASTQ files.
+data-hla = HLA database
+data-hla-text = Known HLA alleles
+data-kir = KIR database
+data-kir-text = Known KIR alleles
+data-anno = Annotation
+data-anno-text = Genes, effects and known variants
+data-loci = Target regions
+data-loci-text = Pharmacogenes, repeats, mitochondrial and Y haplogroups

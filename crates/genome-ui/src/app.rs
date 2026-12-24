@@ -30,6 +30,7 @@ pub(crate) enum FilePage {
     Open,
     Info,
     Reports,
+    Data,
     Settings,
 }
 
@@ -62,6 +63,7 @@ pub struct App {
     pub(crate) opened: Option<Opened>,
     pub(crate) program: Option<PathBuf>,
     pub(crate) tools: Tools,
+    pub(crate) data: crate::data::Data,
     pub(crate) work: Work,
     pub(crate) command: Option<Command>,
     notice: Option<(Tone, String)>,
@@ -87,6 +89,7 @@ impl App {
             opened: None,
             program: None,
             tools: Tools::Asking,
+            data: Default::default(),
             command: None,
             notice: None,
         };
@@ -109,6 +112,7 @@ impl App {
             Some(p) => {
                 self.tools = Tools::Asking;
                 self.work.query_tools(p.clone(), s.data_dir.clone());
+                self.work.query_data(p.clone(), s.data_dir.clone());
             }
             None => self.tools = Tools::Unknown(String::new()),
         }
@@ -261,6 +265,8 @@ impl App {
             }
             Msg::Tools(Ok(t)) => self.tools = Tools::Known(t),
             Msg::Tools(Err(e)) => self.tools = Tools::Unknown(e),
+            Msg::Data(r) => self.data_status(r),
+            Msg::DataJob(job, active) => self.data_job(job, active),
             Msg::Ended(dir, code) => {
                 self.work.refresh(&self.library.settings);
                 if let Some(o) = self.opened.as_mut().filter(|o| o.dir == dir) {
