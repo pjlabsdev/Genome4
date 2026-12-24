@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/gc-align", "crates/gc-bam", "crates/gc-gpu", "crates/gc-index", "crates/gc-io", "crates/gc-log", "crates/gc-panel", "crates/gc-report", "crates/gc-run", "crates/gc-schema", "crates/gc-sys", "crates/genome", "crates/genome-paket"]
+members = ["crates/gc-align", "crates/gc-bam", "crates/gc-data", "crates/gc-gpu", "crates/gc-index", "crates/gc-io", "crates/gc-log", "crates/gc-panel", "crates/gc-report", "crates/gc-run", "crates/gc-schema", "crates/gc-sys", "crates/genome", "crates/genome-paket"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,6 +19,7 @@ thiserror = "2"
 anyhow = "1"
 gc-align = { path = "crates/gc-align" }
 gc-bam = { path = "crates/gc-bam" }
+gc-data = { path = "crates/gc-data" }
 gc-gpu = { path = "crates/gc-gpu" }
 gc-index = { path = "crates/gc-index" }
 gc-io = { path = "crates/gc-io" }

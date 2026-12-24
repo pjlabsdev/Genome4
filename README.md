@@ -17,6 +17,7 @@ Repositories mit DOI veröffentlicht (wie hla-wgs und brca12-wgs).
 | `gc-index` | Suffix-Array (SA-IS) und FM-Index über das Referenzgenom |
 | `gc-io` | FASTQ, FASTA, BAM, BGZF lesen und schreiben |
 | `gc-log` | Ereignisstrom und Lauf-Protokoll für alle Werkzeuge |
+| `gc-data` | Referenz, Index und Datenbanken beim Nutzer laden, prüfen, bauen (`genome data`) |
 | `gc-schema` | versionierte JSON-Ausgaben (`genome.<werkzeug>.vN`) |
 | `genome` | ein Programm: Werkzeuge, Arbeitsprozesse, später die Oberfläche |
 
