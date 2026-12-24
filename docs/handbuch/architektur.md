@@ -8,7 +8,7 @@ Stand: gebaut (Grundgerüst), Erweiterung nach Plan Abschnitt 4 und 12.
 |---|---|---|
 | `gc-io` | FASTQ, FASTA, BAM, BGZF lesen und schreiben, CRAM lesen | gc-io (pjlabsdev/gc-io), noodles, flate2 (zlib-rs) |
 | `gc-index` | Referenz als 2-Bit-Folge, Suffix-Array, FM-Index | `gc-log`, flate2 (nur CRC-32) |
-| `gc-bam` | BAM-Datensätze nach Ort sortieren, Duplikate markieren, Index `.bai` bauen, nach Flags zählen, Kopf anpassen | flate2 |
+| `gc-bam` | BAM-Datensätze nach Ort sortieren, Duplikate markieren, Index `.bai` bauen, Kopf anpassen; Zählen der Probenqualität aus der Crate qc-wgs | flate2, qc-wgs |
 | `gc-align` | Seeds sammeln und orten, Ketten; später Alignment | `gc-index` |
 | `gc-panel` | Panel-Aligner: Reads und Allele gegen viele ähnliche Sequenzen einer Genfamilie, aus hla-wgs ([Verfahren](verfahren/panel-alignment.md)) | `gc-sys`, ahash |
 | `gc-data` | Datenordner: Referenz, Index und Datenbanken laden, prüfen, bauen ([`genome data`](werkzeuge/data.md)) | `gc-io`, `gc-log`, `gc-run`, `gc-schema`, `gc-sys`, ureq, rustls, graviola, sha2, clap |

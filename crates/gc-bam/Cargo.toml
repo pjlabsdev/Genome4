@@ -9,3 +9,4 @@ publish.workspace = true
 [dependencies]
 gc-io.workspace = true
 flate2.workspace = true
+qc-wgs.workspace = true

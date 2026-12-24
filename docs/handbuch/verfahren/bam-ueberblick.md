@@ -1,6 +1,6 @@
 # Überblick über eine BAM
 
-Stand: gebaut (`gc-bam`, Modul `qc`).
+Stand: gebaut (Crate [qc-wgs](https://github.com/pjlabsdev/qc-wgs), Modul `qc`).
 
 Alle Zahlen des Überblicks entstehen in einem Durchlauf über die rohen Datensätze einer nach Ort
 sortierten BAM. In `fq2bam` ist das der Durchlauf, der ohnehin den Index schreibt; es kommt kein

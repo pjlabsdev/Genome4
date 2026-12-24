@@ -523,6 +523,11 @@ fn index_sam(
     out.finish()
 }
 
+/// Zählt einen Read aus der FASTQ; der Name bestimmt Kachel und Stichprobe.
+fn count_read(q: &mut gc_bam::ReadCounter, mate: usize, r: &Record) {
+    q.add_named(mate, r.pair_key(), &r.seq, &r.qual);
+}
+
 /// Richtet aus und gibt die Zeilen Block für Block an `out`. Liefert die Zahl der Reads und
 /// der Zeilen.
 fn align_into(
@@ -623,13 +628,13 @@ fn align_into(
         let (qc_tx, qc_handle) = if readqc.is_some() && !per_block {
             let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<Record>>(2);
             let h = scope.spawn(move || {
-                let mut q = gc_bam::ReadQc::default();
+                let mut q = gc_bam::ReadCounter::default();
                 for records in rx {
                     for (i, r) in records.iter().enumerate() {
-                        q.add(if paired { i & 1 } else { 0 }, &r.seq, &r.qual);
+                        count_read(&mut q, if paired { i & 1 } else { 0 }, r);
                     }
                 }
-                q
+                q.finish()
             });
             (Some(tx), Some(h))
         } else {
@@ -664,11 +669,11 @@ fn align_into(
                 let counting = (readqc.is_some() && qc_tx.is_none()).then(|| {
                     let records = &records;
                     inner.spawn(move || {
-                        let mut q = gc_bam::ReadQc::default();
+                        let mut q = gc_bam::ReadCounter::default();
                         for (i, r) in records.iter().enumerate() {
-                            q.add(if paired { i & 1 } else { 0 }, &r.seq, &r.qual);
+                            count_read(&mut q, if paired { i & 1 } else { 0 }, r);
                         }
-                        q
+                        q.finish()
                     })
                 });
                 let lines = if paired {
@@ -1649,9 +1654,7 @@ fn qc_bam(bam: &std::path::Path, kerne: usize) -> Result<gc_bam::BamQc> {
     let (mut reader, header, _) =
         gc_io::bam::open_raw(bam, kerne).with_context(|| format!("{} öffnen", bam.display()))?;
     let mut qc = gc_bam::BamQc::new(gc_io::bam::contigs(&header));
-    if lesequalitaet_an() {
-        qc.reads = Some(Box::default());
-    }
+    let mut reads = lesequalitaet_an().then(gc_bam::ReadCounter::default);
     attach_fingerprint(&mut qc);
     let mut st = gc_log::stage("bericht.lesen", json!({}));
     let mut record = Vec::new();
@@ -1663,9 +1666,13 @@ fn qc_bam(bam: &std::path::Path, kerne: usize) -> Result<gc_bam::BamQc> {
             break;
         }
         qc.push(&record[4..])?;
+        if let Some(reads) = reads.as_mut() {
+            reads.add_record(&record[4..]);
+        }
         st.heartbeat(30, || json!({ "saetze": qc.records }));
     }
     qc.finish();
+    qc.reads = reads.map(|r| Box::new(r.finish()));
     st.finish(json!({ "saetze": qc.records }));
     Ok(qc)
 }

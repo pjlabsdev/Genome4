@@ -11,6 +11,7 @@ gc-align.workspace = true
 gc-data.workspace = true
 gc-gpu.workspace = true
 gc-bam.workspace = true
+qc-wgs = { workspace = true, features = ["facts"] }
 gc-index.workspace = true
 gc-sys.workspace = true
 gc-io.workspace = true
