@@ -9,8 +9,8 @@ use crate::ribbon::{self, Register};
 use crate::sample::{self, Opened, Tab};
 use crate::theme::{self, bold, color, palette};
 use crate::widgets::{self as w, Tone};
-use crate::work::{Msg, Pick, Work};
-use crate::{file, panel, window, work};
+use crate::work::{Desktop, Msg, Pick, Work};
+use crate::{file, panel, window};
 use eframe::egui::{self, Context, CornerRadius, Frame, Key, Margin, Stroke, Ui};
 use genome_engine::input;
 use genome_engine::launch::{self, Launch};
@@ -79,11 +79,16 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(ctx: &Context, library: Library, system_lang: Lang) -> App {
+    pub fn new(
+        ctx: &Context,
+        library: Library,
+        system_lang: Lang,
+        desktop: Box<dyn Desktop>,
+    ) -> App {
         theme::install(ctx, true);
         theme::choose(ctx, library.settings.theme);
         let mut app = App {
-            work: Work::new(ctx, library.home.clone(), library.settings.clone()),
+            work: Work::new(ctx, library.home.clone(), library.settings.clone(), desktop),
             library,
             system_lang,
             samples: Vec::new(),
@@ -277,7 +282,7 @@ impl App {
     }
 
     pub(crate) fn open_external(&mut self, target: impl AsRef<std::ffi::OsStr>) {
-        if let Err(e) = work::open_with_system(target) {
+        if let Err(e) = self.work.open(target.as_ref()) {
             self.error(e);
         }
     }

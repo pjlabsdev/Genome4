@@ -5,7 +5,9 @@ use eframe::egui::Context;
 use genome_engine::data::{self, Follower, Job, Status};
 use genome_engine::library::{Library, Sample, Settings};
 use genome_engine::tools::{self, Tool};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::Child;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
@@ -38,10 +40,16 @@ pub struct Work {
     tx: Sender<Msg>,
     pub rx: Receiver<Msg>,
     watch: Sender<Settings>,
+    desktop: Box<dyn Desktop>,
 }
 
 impl Work {
-    pub fn new(ctx: &Context, home: PathBuf, settings: Settings) -> Work {
+    pub fn new(
+        ctx: &Context,
+        home: PathBuf,
+        settings: Settings,
+        desktop: Box<dyn Desktop>,
+    ) -> Work {
         let (tx, rx) = channel();
         let (watch, changed) = channel();
         let w = Work {
@@ -49,6 +57,7 @@ impl Work {
             tx,
             rx,
             watch,
+            desktop,
         };
         let (tx, ctx) = (w.tx.clone(), w.ctx.clone());
         std::thread::spawn(move || watch_samples(home, settings, changed, tx, ctx));
@@ -97,27 +106,58 @@ impl Work {
         });
     }
 
-    /// Zeigt den Dateidialog des Systems. Er muss im Hauptfaden entstehen, gewartet wird daneben.
+    /// Zeigt den Dateidialog; die Antwort kommt als [`Msg::Picked`].
     pub fn pick(&self, what: Pick, title: &str, filter: Option<(&str, &[&str])>) {
+        let answer = self.desktop.pick(what, title, filter);
+        self.spawn(move || Some(Msg::Picked(what, pollster::block_on(answer)?)));
+    }
+
+    /// Öffnet eine Datei, einen Ordner oder eine Adresse mit dem Programm des Systems.
+    pub fn open(&self, target: &OsStr) -> Result<(), String> {
+        self.desktop.open(target)
+    }
+}
+
+/// Gewählte Pfade; `None`: abgebrochen.
+pub type Answer = Pin<Box<dyn Future<Output = Option<Vec<PathBuf>>> + Send>>;
+
+/// Was die App außerhalb ihres Fensters auslöst. Austauschbar, damit Tests auf jedem System
+/// denselben Weg gehen und nichts auf dem Bildschirm öffnen.
+pub trait Desktop {
+    /// Wird im Hauptfaden aufgerufen; gewartet wird daneben.
+    fn pick(&self, what: Pick, title: &str, filter: Option<(&str, &[&str])>) -> Answer;
+    fn open(&self, target: &OsStr) -> Result<(), String>;
+}
+
+/// Dialoge und Programme des Systems.
+pub struct System;
+
+impl Desktop for System {
+    fn pick(&self, what: Pick, title: &str, filter: Option<(&str, &[&str])>) -> Answer {
         let mut d = rfd::AsyncFileDialog::new().set_title(title);
         if let Some((name, ext)) = filter {
             d = d.add_filter(name, ext);
         }
-        let paths = |f: Vec<rfd::FileHandle>| f.iter().map(|h| h.path().to_path_buf()).collect();
+        let path = |h: rfd::FileHandle| h.path().to_path_buf();
+        // Der Dialog muss schon hier entstehen, im Hauptfaden, nicht erst beim Warten.
         match what {
             Pick::Input => {
                 let f = d.pick_files();
-                self.spawn(move || Some(Msg::Picked(what, paths(pollster::block_on(f)?))));
+                Box::pin(async move { Some(f.await?.into_iter().map(path).collect()) })
             }
             Pick::Reference | Pick::Program => {
                 let f = d.pick_file();
-                self.spawn(move || Some(Msg::Picked(what, paths(vec![pollster::block_on(f)?]))));
+                Box::pin(async move { Some(vec![path(f.await?)]) })
             }
             Pick::SampleFolder | Pick::SamplesDir | Pick::DataDir => {
                 let f = d.pick_folder();
-                self.spawn(move || Some(Msg::Picked(what, paths(vec![pollster::block_on(f)?]))));
+                Box::pin(async move { Some(vec![path(f.await?)]) })
             }
         }
+    }
+
+    fn open(&self, target: &OsStr) -> Result<(), String> {
+        open::that_detached(target).map_err(|e| e.to_string())
     }
 }
 
@@ -202,9 +242,4 @@ fn watch_samples(
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
-}
-
-/// Öffnet eine Datei, einen Ordner oder eine Adresse mit dem Programm des Systems.
-pub fn open_with_system(target: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
-    open::that_detached(target).map_err(|e| e.to_string())
 }

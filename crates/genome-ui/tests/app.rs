@@ -9,6 +9,9 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use genome_engine::library::{Library, Settings, Theme};
 use genome_engine::text::Lang;
 use genome_ui::App;
+use genome_ui::work::{Answer, Desktop, Pick};
+use std::cell::Cell;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -132,6 +135,30 @@ fn pictures() -> Option<PathBuf> {
     std::env::var_os("GENOME_APP_BILDER").map(PathBuf::from)
 }
 
+/// Steht für Dateidialoge und fremde Programme: antwortet reihum mit Abbruch, einem Pfad, den es
+/// nicht gibt, und dem Ordner des Tests. So gehen alle Systeme denselben Weg.
+struct NoDesktop {
+    home: PathBuf,
+    asked: Cell<usize>,
+}
+
+impl Desktop for NoDesktop {
+    fn pick(&self, _: Pick, title: &str, _: Option<(&str, &[&str])>) -> Answer {
+        assert!(!title.is_empty());
+        let n = self.asked.replace(self.asked.get() + 1);
+        let answer = match n % 3 {
+            0 => None,
+            1 => Some(vec![self.home.join("gibt es nicht")]),
+            _ => Some(vec![self.home.clone()]),
+        };
+        Box::pin(async move { answer })
+    }
+
+    fn open(&self, target: &OsStr) -> Result<(), String> {
+        Err(format!("{} not opened", target.to_string_lossy()))
+    }
+}
+
 fn open(home: &Home, settings: Settings, lang: Lang, size: [f32; 2]) -> Harness<'static, App> {
     let mut lib = Library::open(home.0.clone());
     let settings_theme = settings.theme;
@@ -146,7 +173,11 @@ fn open(home: &Home, settings: Settings, lang: Lang, size: [f32; 2]) -> Harness<
     if pictures().is_some() {
         b = b.wgpu().with_pixels_per_point(2.0);
     }
-    b.build_eframe(move |cc| App::new(&cc.egui_ctx, lib, lang))
+    let desktop = NoDesktop {
+        home: home.0.clone(),
+        asked: Cell::new(0),
+    };
+    b.build_eframe(move |cc| App::new(&cc.egui_ctx, lib, lang, Box::new(desktop)))
 }
 
 /// Wartet auf die Nebenfäden der App.
@@ -1444,6 +1475,29 @@ fn what_is_uncertain_says_so() {
     h.get_by_label("98.12 %");
     h.get_by_label("Marked as unsure by the variant caller. Check before any use.");
     picture(&mut h, "variante-unsure-en");
+}
+
+/// Abbruch im Dateidialog ändert nichts, ein gewählter Ordner gilt sofort.
+#[test]
+fn a_folder_from_the_dialog() {
+    let home = Home::new("dialog");
+    let mut h = open(&home, some_program(&home), Lang::En, [1100.0, 860.0]);
+    h.run_steps(2);
+    tab(&mut h, "Settings");
+    h.run_steps(2);
+    let mut answers = Vec::new();
+    for _ in 0..3 {
+        press(&mut h, "Reference data: Choose");
+        for _ in 0..5 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let text = std::fs::read_to_string(home.0.join("settings.json")).unwrap_or_default();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        answers.push(v["data_dir"].as_str().map(PathBuf::from));
+    }
+    let missing = home.0.join("gibt es nicht");
+    assert_eq!(answers, [None, Some(missing), Some(home.0.clone())]);
 }
 
 /// Solange eine Probe rechnet, startet keine zweite.

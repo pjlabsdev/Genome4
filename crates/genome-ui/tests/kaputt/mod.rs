@@ -138,13 +138,10 @@ fn spoil(path: &Path, d: &mut Dice) -> String {
     format!("{name}, Art {kind}")
 }
 
-/// Klickt und tippt wahllos, außer auf das, was ein anderes Programm oder einen Dialog öffnet.
+/// Klickt und tippt wahllos. Dialoge und fremde Programme ersetzt [`NoDesktop`].
 fn use_at_random(h: &mut Harness<'_, App>, d: &mut Dice, clicks: usize) -> String {
     use eframe::egui::accesskit::Action;
     use eframe::egui::{Key, Modifiers};
-    const OUTSIDE: [&str; 9] = [
-        "open", "folder", "choose", "quit", "close", "report", "page", "http", "browse",
-    ];
     let mut done = String::new();
     for _ in 0..clicks {
         let nodes: Vec<_> = h
@@ -152,13 +149,12 @@ fn use_at_random(h: &mut Harness<'_, App>, d: &mut Dice, clicks: usize) -> Strin
             .children_recursive()
             .filter(|n| {
                 let a = n.accesskit_node();
-                let name = a.label().unwrap_or_default().to_lowercase();
+                let name = a.label().unwrap_or_default();
                 a.role() != Role::Label
                     && a.role() != Role::Link
                     && !a.is_disabled()
                     && a.data().supports_action(Action::Click)
                     && !name.is_empty()
-                    && !OUTSIDE.iter().any(|o| name.contains(o))
             })
             .collect();
         if nodes.is_empty() {
