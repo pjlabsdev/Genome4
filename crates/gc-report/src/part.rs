@@ -138,6 +138,15 @@ fn plain(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
+        // Rohwerte wie 1.0320754716981133 liest niemand; der genaue Wert steht im Berichtsteil.
+        Value::Number(n) if n.to_string().split('.').nth(1).is_some_and(|d| d.len() > 4) => {
+            let x = n.as_f64().unwrap_or_default();
+            if x.abs() >= 0.001 {
+                format!("{x:.3}")
+            } else {
+                format!("{x:.2e}")
+            }
+        }
         other => other.to_string(),
     }
 }

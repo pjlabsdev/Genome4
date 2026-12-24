@@ -236,7 +236,7 @@ fn quality(p: &Part, l: &Lang) -> String {
             };
             let unit = str_of(&q["unit"]);
             format!(
-                "<tr><td>{}</td><td class=\"n\">{}{}</td><td class=\"note\">{}</td><td>{mark}</td></tr>",
+                "<tr><td>{}</td><td class=\"n\">{}{}</td><td class=\"note\">{}</td><td class=\"nw\">{mark}</td></tr>",
                 esc(&resolve(m, &q["label"])),
                 cell(p, &q["value"], l),
                 esc(unit),
@@ -278,7 +278,8 @@ fn anchor(c: &Chapter, l: &Lang) -> String {
 
 fn chapter(r: &Report, c: &Chapter, l: &Lang) -> String {
     let mut o = format!(
-        "<section class=\"chap\" id=\"{}\"><h2 class=\"t\">{}</h2>",
+        "<section class=\"chap{}\" id=\"{}\"><h2 class=\"t\">{}</h2>",
+        if c.part.is_some() { "" } else { " none" },
         anchor(c, l),
         esc(l.b(&c.name))
     );
@@ -289,11 +290,14 @@ fn chapter(r: &Report, c: &Chapter, l: &Lang) -> String {
     ))];
     if let Some(p) = &c.part {
         for d in items(&p.value["head"]["data"]) {
-            info.push(esc(&format!(
-                "{} {}",
-                resolve(p.messages(l.de), &d["name"]),
-                resolve(p.messages(l.de), &d["version"])
-            )));
+            let name = resolve(p.messages(l.de), &d["name"]);
+            let version = resolve(p.messages(l.de), &d["version"]);
+            // Manche Werkzeuge nennen den Namen in der Fassung noch einmal.
+            info.push(esc(&if version.starts_with(&name) {
+                version
+            } else {
+                format!("{name} {version}")
+            }));
         }
     }
     if let Some(h) = c.step["files"]["html"].as_str() {

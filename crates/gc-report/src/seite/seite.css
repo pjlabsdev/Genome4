@@ -75,4 +75,6 @@ footer p{margin:6px 0}
 svg .bar1{fill:var(--acc)}svg .bar2{fill:var(--f4)}svg .bar3{fill:var(--line)}svg .iv{stroke:var(--fg);stroke-width:2}
 td{overflow-wrap:anywhere}td.g{white-space:normal}
 @media print{.chap{break-before:page;margin-top:0;border-top:0}}
-td .nw{white-space:nowrap}.panel+details{margin-top:12px}ul.find li{padding-left:18px;text-indent:-18px}
+td .nw,td.nw{white-space:nowrap}.panel+details{margin-top:12px}ul.find li{padding-left:18px;text-indent:-18px}
+/* Im Druck: nicht gelaufene Kapitel ohne eigene Seite, Aufklappbares offen, Tabellenköpfe dürfen umbrechen. */
+@media print{.chap.none{break-before:auto;margin-top:24px;break-inside:avoid}h3{break-after:avoid}details::details-content{content-visibility:visible;block-size:auto}th,th.n{white-space:normal}td{font-size:9.5px;padding-right:8px}.panel{overflow:visible}}
