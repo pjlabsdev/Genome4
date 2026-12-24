@@ -99,6 +99,7 @@ fn execute(args: &DataArgs, build_index: IndexBuilder<'_>) -> Result<i32> {
                     return Ok(2);
                 }
             }
+            let lock = crate::lock(&dir)?;
             start_log(&dir, "data.get", log)?;
             gc_log::run_header(json!({
                 "ordner": dir.display().to_string(),
@@ -111,12 +112,13 @@ fn execute(args: &DataArgs, build_index: IndexBuilder<'_>) -> Result<i32> {
                 from: from.clone(),
                 build_index,
             };
-            (n, crate::get(&dir, &options)?)
+            (n, crate::get(&dir, &lock, &options)?)
         }
         DataCommand::Verify { log } => {
+            let lock = crate::lock(&dir)?;
             start_log(&dir, "data.verify", log)?;
             gc_log::run_header(json!({ "ordner": dir.display().to_string() }));
-            (1, crate::verify(&dir)?)
+            (1, crate::verify(&dir, &lock)?)
         }
     };
     let status = crate::status(&dir);
@@ -148,7 +150,6 @@ fn execute(args: &DataArgs, build_index: IndexBuilder<'_>) -> Result<i32> {
 }
 
 fn start_log(dir: &std::path::Path, tool: &str, log: &Option<PathBuf>) -> Result<()> {
-    std::fs::create_dir_all(dir).map_err(|e| crate::error::io(dir, &e))?;
     let path = log
         .clone()
         .unwrap_or_else(|| dir.join("genome-data.log.jsonl"));

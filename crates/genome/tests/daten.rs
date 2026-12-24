@@ -75,3 +75,22 @@ fn eine_andere_referenz_wird_abgelehnt_und_der_index_wartet_auf_sie() {
     assert!(!d.join("ref/GRCh38.fa").exists());
     std::fs::remove_dir_all(d).unwrap();
 }
+
+/// Die Sperre kommt vor dem Protokoll, sonst leert ein zweiter Aufruf das des laufenden.
+#[test]
+fn ein_zweiter_lauf_laesst_das_protokoll_des_ersten_stehen() {
+    let d = folder("sperre");
+    std::fs::create_dir_all(&d).unwrap();
+    let held = std::fs::File::create(d.join("genome-data.lock")).unwrap();
+    held.lock().unwrap();
+    let log = d.join("genome-data.log.jsonl");
+    std::fs::write(&log, "laufender Lauf\n").unwrap();
+    for args in [&["get", "kir"][..], &["verify"]] {
+        let out = data(&d, args);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("DATEN.GESPERRT"));
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "laufender Lauf\n");
+    }
+    drop(held);
+    std::fs::remove_dir_all(d).unwrap();
+}

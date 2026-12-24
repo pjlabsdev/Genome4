@@ -104,9 +104,7 @@ pub struct GetOptions<'a> {
 
 /// Lädt und baut, was fehlt. Ein gescheiterter Teil hält die übrigen nicht auf, außer sie
 /// brauchen ihn (der Index die Referenz). Liefert die Fehler je Teil.
-pub fn get(dir: &Path, options: &GetOptions<'_>) -> Result<Vec<(Part, DataError)>> {
-    std::fs::create_dir_all(dir).map_err(|e| error::io(dir, &e))?;
-    let _lock = lock(dir)?;
+pub fn get(dir: &Path, _lock: &Lock, options: &GetOptions<'_>) -> Result<Vec<(Part, DataError)>> {
     let mut state = state::load(dir);
     let mut open = Vec::new();
     let mut keep = 0;
@@ -148,11 +146,7 @@ pub fn get(dir: &Path, options: &GetOptions<'_>) -> Result<Vec<(Part, DataError)
 
 /// Rechnet alle Prüfsummen nach. Ein beschädigter Teil gilt danach als unvollständig, `get`
 /// stellt ihn wieder her.
-pub fn verify(dir: &Path) -> Result<Vec<(Part, DataError)>> {
-    if !dir.is_dir() {
-        return Ok(Vec::new());
-    }
-    let _lock = lock(dir)?;
+pub fn verify(dir: &Path, _lock: &Lock) -> Result<Vec<(Part, DataError)>> {
     let mut state = state::load(dir);
     let mut failed = Vec::new();
     for &part in Part::ALL {
@@ -196,9 +190,14 @@ fn check_space(dir: &Path, parts: &[Part], keep: u64) -> Result<()> {
     }
 }
 
+/// Beleg dafür, dass dieser Lauf den Datenordner allein ändert.
+#[derive(Debug)]
+pub struct Lock(#[allow(dead_code)] std::fs::File);
+
 /// Nur ein Lauf darf den Datenordner ändern. Die Sperre endet mit dem Programm, auch nach einem
-/// Absturz.
-fn lock(dir: &Path) -> Result<std::fs::File> {
+/// Absturz. Sie kommt vor dem Protokoll: ein zweiter Aufruf leert sonst das des laufenden.
+pub fn lock(dir: &Path) -> Result<Lock> {
+    std::fs::create_dir_all(dir).map_err(|e| error::io(dir, &e))?;
     let path = dir.join("genome-data.lock");
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -217,7 +216,7 @@ fn lock(dir: &Path) -> Result<std::fs::File> {
             "Warten, bis der andere Lauf fertig ist, oder ihn beenden",
         )),
         // Manche Netzlaufwerke kennen keine Sperren; dann geht es ohne.
-        Err(std::fs::TryLockError::Error(_)) | Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::Error(_)) | Ok(()) => Ok(Lock(file)),
     }
 }
 
