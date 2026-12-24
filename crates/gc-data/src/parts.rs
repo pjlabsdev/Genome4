@@ -95,7 +95,7 @@ impl Part {
 
     fn needed_by(self) -> &'static [&'static str] {
         match self {
-            Part::Ref => &["call", "anno", "loci"],
+            Part::Ref => &["call", "anno", "cnv", "sv", "loci"],
             Part::Index => &["fq2bam"],
             Part::Hla => &["hla"],
             Part::Kir => &["kir"],

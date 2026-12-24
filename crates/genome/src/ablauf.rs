@@ -101,7 +101,8 @@ pub fn tools(a: ToolsArgs) -> Result<()> {
         .iter()
         .filter(|s| s.id != "index")
         .map(|s| {
-            let pin = pins.iter().find(|p| p.id == s.id);
+            // Ein Werkzeug kann mehrere Schritte rechnen (call-wgs: call, cnv, sv).
+            let pin = pins.iter().find(|p| p.bin == s.bin);
             let program = if s.bin == "genome" {
                 std::env::current_exe().ok()
             } else {
