@@ -6,7 +6,7 @@ Stand: gebaut. Geschrieben von den Werkzeugen (`NAME.report.json`), gelesen von 
 |---|---|
 | `head` | Titel, Werkzeug, Fassung, Commit, Probe, Eingaben, Referenz, Daten, Laufzeit, Prüfsumme des Ergebnisses |
 | `findings[]` | Kernaussagen: `id`, `text`, `certainty.level`, `source` |
-| `results[]` | Tabellen (`table`), Grafiken (`chart`: `bar`, `stacked_bar`, `interval`) und Werte (`value`) |
+| `results[]` | Tabellen (`table`), Grafiken (`chart`: `bar`, `stacked_bar`, `interval`, `line`) und Werte (`value`) |
 | `quality` | `ok` und die einzelnen Prüfungen `items[]` |
 | `meaning`, `method`, `validation`, `limits`, `references` | Texte |
 | `messages.en`, `messages.de` | alle Texte als Zeilen `schlüssel = Text mit { $wert }` |

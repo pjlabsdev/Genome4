@@ -1,4 +1,5 @@
-//! Diagramme aus Daten eines Berichtsteils als SVG. Arten: `bar`, `stacked_bar`, `interval`.
+//! Diagramme aus Daten eines Berichtsteils als SVG. Arten: `bar`, `stacked_bar`, `interval`,
+//! `line`.
 
 use serde_json::Value;
 
@@ -46,6 +47,7 @@ pub fn svg(chart: &Value, x_label: &str, y_label: &str) -> Option<String> {
         "bar" => bars(xs, ys, x_label, y_label),
         "stacked_bar" => stacked(xs, ys, x_label),
         "interval" => interval(xs, x_label),
+        "line" => line(xs, ys, x_label, y_label),
         _ => None,
     }
 }
@@ -108,6 +110,73 @@ fn bars(xs: &[Value], ys: &[Value], x_label: &str, y_label: &str) -> Option<Stri
     }
     o.push_str(&format!(
         "<text class=\"axt\" x=\"{W}\" y=\"{:.1}\" text-anchor=\"end\">{}</text></svg>",
+        total - 4.0,
+        esc(x_label)
+    ));
+    Some(o)
+}
+
+/// Verlauf über einer Achse aus aufsteigenden Zahlen; wo ein Wert fehlt, bricht die Linie ab.
+fn line(xs: &[Value], ys: &[Value], x_label: &str, y_label: &str) -> Option<String> {
+    if xs.len() != ys.len() || xs.len() < 2 {
+        return None;
+    }
+    let x: Vec<f64> = xs.iter().map(Value::as_f64).collect::<Option<_>>()?;
+    let (first, last) = (x[0], x[x.len() - 1]);
+    if last <= first || x.windows(2).any(|w| w[1] < w[0]) {
+        return None;
+    }
+    let top = nice(ys.iter().filter_map(Value::as_f64).fold(0.0, f64::max));
+    let (left, y0, h) = (56.0, 24.0, 180.0);
+    let total = y0 + h + 46.0;
+    let px = |v: f64| left + (W - left - 10.0) * (v - first) / (last - first);
+    let mut o = format!(
+        "<svg viewBox=\"0 0 {W} {total}\" role=\"img\"><title>{} / {}</title>\
+         <text class=\"axt\" x=\"0\" y=\"12\">{}</text>",
+        esc(y_label),
+        esc(x_label),
+        esc(y_label)
+    );
+    for t in [0.0, 0.5, 1.0] {
+        let y = y0 + h - h * t;
+        o.push_str(&format!(
+            "<line class=\"grid\" x1=\"{left}\" x2=\"{W}\" y1=\"{y:.1}\" y2=\"{y:.1}\"/>\
+             <text class=\"ax\" x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\">{}</text>",
+            left - 8.0,
+            y + 4.0,
+            number(top * t)
+        ));
+    }
+    // Marken auf runden Werten
+    let step = nice((last - first) / 8.0);
+    let mut tick = (first / step).ceil() * step;
+    while tick <= last {
+        o.push_str(&format!(
+            "<text class=\"ax\" x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text>",
+            px(tick),
+            y0 + h + 16.0,
+            number(tick)
+        ));
+        tick += step;
+    }
+    let mut path = String::new();
+    let mut pen = false;
+    for (x, y) in x.iter().zip(ys) {
+        let Some(y) = y.as_f64() else {
+            pen = false;
+            continue;
+        };
+        path.push_str(&format!(
+            "{}{:.1} {:.1}",
+            if pen { "L" } else { "M" },
+            px(*x),
+            y0 + h - h * y.max(0.0) / top
+        ));
+        pen = true;
+    }
+    o.push_str(&format!(
+        "<path class=\"ln\" d=\"{path}\"/>\
+         <text class=\"axt\" x=\"{W}\" y=\"{:.1}\" text-anchor=\"end\">{}</text></svg>",
         total - 4.0,
         esc(x_label)
     ));
@@ -228,6 +297,16 @@ mod tests {
         assert!(svg(&c("interval", json!([1, 2, 3]), json!([0])), "x", "y").is_some());
         assert!(svg(&c("interval", json!([1, null, 3]), json!([0])), "x", "y").is_none());
         assert!(svg(&c("stacked_bar", json!([[1, 2]]), json!(["s"])), "x", "y").is_some());
+        assert!(
+            svg(
+                &c("line", json!([1, 101, 201]), json!([5, null, 9])),
+                "x",
+                "y"
+            )
+            .is_some()
+        );
+        assert!(svg(&c("line", json!([1, 101]), json!([5])), "x", "y").is_none());
+        assert!(svg(&c("line", json!([101, 1]), json!([5, 6])), "x", "y").is_none());
         assert!(svg(&c("kreis", json!([1]), json!([1])), "x", "y").is_none());
     }
 }

@@ -77,8 +77,8 @@ pub fn translate(line: &Value) -> Option<Event> {
                 stage: text(&line["step"]),
                 done: line["done"].as_f64(),
                 total: line["total"].as_f64(),
-                // Die Werkzeuge zählen in MB der Eingabe, wenn sie nichts anderes sagen.
-                unit: Some(line["unit"].as_str().unwrap_or("MB").to_string()),
+                // Ohne Angabe zählt jedes Werkzeug etwas anderes: MB, Gene oder Teile.
+                unit: line["unit"].as_str().map(str::to_string),
                 eta_s: line["eta_s"].as_f64(),
             })),
             "error" => Some(Event::Error(RunError {
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn both_spellings_give_the_same_event() {
         let tool = json!({"schema": "genome.log.v1", "seq": 4, "t": 1.0, "kind": "progress",
-            "step": "reads", "done": 10, "total": 40, "eta_s": 3.5});
+            "step": "reads", "done": 10, "total": 40, "unit": "MB", "eta_s": 3.5});
         let own = json!({"code": "STUFE.LEBT", "level": "info", "msg": "reads",
             "fields": {"done": 10, "total": 40, "unit": "MB", "eta_s": 3.5}});
         assert_eq!(translate(&tool), translate(&own));

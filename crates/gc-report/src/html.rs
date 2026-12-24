@@ -152,7 +152,14 @@ fn table(p: &Part, t: &Value, l: &Lang) -> String {
             ""
         }
     };
-    let mut o = String::from("<div class=\"panel\"><table><thead><tr>");
+    let mut o = format!(
+        "<div class=\"panel\"><table{}><thead><tr>",
+        if columns.len() > 5 {
+            " class=\"wide\""
+        } else {
+            ""
+        }
+    );
     for (i, c) in columns.iter().enumerate() {
         o.push_str(&format!("<th{}>{}</th>", class(i), cell(p, c, l)));
     }
