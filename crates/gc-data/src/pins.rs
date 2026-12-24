@@ -53,11 +53,11 @@ macro_rules! imgt {
         )
     };
 }
-/// pjlabsdev/hla-wgs, Version 1.4.0
+/// pjlabsdev/hla-wgs, derselbe Stand wie in `tools.json`
 macro_rules! hla_wgs {
     ($file:literal) => {
         concat!(
-            "https://raw.githubusercontent.com/pjlabsdev/hla-wgs/3b1c097b65e2c6fa214e79148b0b820ec2f36e45/data/",
+            "https://raw.githubusercontent.com/pjlabsdev/hla-wgs/0c1f500fbb095e2ca87320f8cbe9303a6f159a6e/data/",
             $file
         )
     };
@@ -74,14 +74,9 @@ pub const HLA_FREQ: FilePin = FilePin {
     bytes: 12_821,
     sha256: "6ef0bca282f7ad893233736b878f7c21c6d20059456f3572b98c376c612d6deb",
 };
-/// Dateien, die unverändert neben die gebaute Datenbank gehören.
+/// Dateien, die unverändert neben die gebaute Datenbank gehören. Die Maske schreibt hla-wgs ab Format 3
+/// selbst; eine beigelegte alte würde sie überschreiben.
 pub const HLA_BESIDE: &[FilePin] = &[
-    FilePin {
-        name: "panel.fa.mask.bed",
-        url: hla_wgs!("panel_mask_3.66.bed"),
-        bytes: 67_912,
-        sha256: "460aa01dd6ab14d21400a236e1f13533138759365c8a9af299fe96e1b17a29ce",
-    },
     FilePin {
         name: "hla_nom_g.txt",
         url: imgt!("wmda/hla_nom_g.txt"),

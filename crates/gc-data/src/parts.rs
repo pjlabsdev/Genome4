@@ -640,7 +640,11 @@ fn get_hla(dir: &Path) -> Result<PartEntry> {
         &dir.join("hla-wgs.ausgabe.txt"),
         None,
     )?;
-    expect_files("hla-wgs", &part, &["hladb.json.gz", "panel.fa", "format"])?;
+    expect_files(
+        "hla-wgs",
+        &part,
+        &["hladb.json.gz", "panel.fa", "panel.fa.mask.bed", "format"],
+    )?;
     for pin in pins::HLA_BESIDE {
         rename(&loads.join(pin.name), &part.join(pin.name))?;
     }
