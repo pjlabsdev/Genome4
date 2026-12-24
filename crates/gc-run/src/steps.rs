@@ -318,6 +318,8 @@ pub fn required(id: &str) -> Option<&'static str> {
         "fq2bam" => Some(".bam"),
         "index" => None,
         "call" | "anno" => Some(".vcf.gz"),
+        // Nach fq2bam ist dessen `.bamqc.json` das Ergebnis; qc-wgs schreibt nur den Bericht dazu.
+        "qc" => Some(".report.json"),
         _ => Some(".json"),
     }
 }

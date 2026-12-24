@@ -628,6 +628,7 @@ impl Engine<'_> {
                     .env("LPA_WGS_NO_UPDATE", "1")
                     .env("BRCA12_NO_UPDATE", "1")
                     .env("APOE_WGS_NO_UPDATE", "1")
+                    .env("LOCI_NO_UPDATE", "1")
                     .stdin(Stdio::null())
                     .stdout(out)
                     .stderr(err)

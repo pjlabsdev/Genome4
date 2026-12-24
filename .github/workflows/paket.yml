@@ -1,0 +1,108 @@
+name: paket
+# Baut Genome 4 mit allen Werkzeugen aus tools.json zu je einem Installationspaket für macOS,
+# Linux und Windows. Veröffentlicht nichts: die Pakete liegen nur als Artefakt am Lauf.
+#
+# Läuft nur auf Abruf, nie bei einem Push (macOS-Minuten zählen in privaten Repos zehnfach):
+# von Hand mit Auswahl des Systems, oder am Pull Request über das Etikett "paket".
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: "Für welches System"
+        type: choice
+        default: alle
+        options: [alle, macos, linux, linux-arm, windows]
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: paket-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  auswahl:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'paket'
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.liste.outputs.runner }}
+    steps:
+      - id: liste
+        env:
+          SYSTEM: ${{ inputs.system || 'alle' }}
+        # Linux auf 22.04, damit die Programme auch mit älterer glibc laufen (ab 2.35)
+        run: |
+          case "$SYSTEM" in
+            macos) r='["macos-latest"]' ;;
+            linux) r='["ubuntu-22.04"]' ;;
+            linux-arm) r='["ubuntu-22.04-arm"]' ;;
+            windows) r='["windows-latest"]' ;;
+            *) r='["macos-latest","ubuntu-22.04","ubuntu-22.04-arm","windows-latest"]' ;;
+          esac
+          echo "runner=$r" >> "$GITHUB_OUTPUT"
+  paket:
+    needs: auswahl
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.auswahl.outputs.runner) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Sonst bekämen eingebaute Dateien unter Windows andere Zeilenenden
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Fertige Werkzeuge holen
+        id: speicher
+        uses: actions/cache/restore@v5
+        with:
+          path: paket-speicher
+          key: paket-${{ matrix.os }}-${{ hashFiles('tools.json') }}
+          restore-keys: paket-${{ matrix.os }}-
+      - name: Zertifikat für die Signatur
+        if: runner.os == 'macOS'
+        env:
+          CERT: ${{ secrets.APPLE_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+        run: |
+          if [ -z "$CERT" ]; then echo "Kein Zertifikat hinterlegt, Signatur nur ad hoc"; exit 0; fi
+          kette="$RUNNER_TEMP/paket.keychain-db"
+          pass="$(uuidgen)"
+          printf '%s' "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$pass" "$kette"
+          security set-keychain-settings -lut 7200 "$kette"
+          security unlock-keychain -p "$pass" "$kette"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kette" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$kette" > /dev/null
+          security list-keychains -d user -s "$kette" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "GENOME_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_KEY" ]; then
+            printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notar.p8"
+            echo "GENOME_NOTARY_KEY=$RUNNER_TEMP/notar.p8" >> "$GITHUB_ENV"
+          fi
+      - name: Paket bauen
+        env:
+          GENOME_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          GENOME_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: cargo run --locked -p genome-paket -- bauen --speicher paket-speicher --aufraeumen
+      - name: Fertige Werkzeuge ablegen
+        # auch wenn ein anderes Werkzeug scheitert: der nächste Lauf baut nur das Fehlende
+        if: always() && steps.speicher.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: paket-speicher
+          key: paket-${{ matrix.os }}-${{ hashFiles('tools.json') }}${{ job.status != 'success' && format('-teil-{0}', github.run_id) || '' }}
+      - name: Paket prüfen
+        run: cargo run --locked -p genome-paket -- pruefen target/paket/genome-*.*
+      - uses: actions/upload-artifact@v7
+        with:
+          path: target/paket/genome-*.*
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
