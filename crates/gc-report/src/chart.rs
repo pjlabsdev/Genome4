@@ -95,6 +95,10 @@ fn bars(xs: &[Value], ys: &[Value], x_label: &str, y_label: &str) -> Option<Stri
                 number(*y)
             ));
         }
+        // Bei vielen Balken nur jede n-te Beschriftung, sonst liegen sie übereinander.
+        if i % xs.len().div_ceil(34) != 0 {
+            continue;
+        }
         let name = esc(&label(x));
         let ly = y0 + h + 16.0;
         o.push_str(&if slanted {
