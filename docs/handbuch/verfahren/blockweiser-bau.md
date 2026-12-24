@@ -55,29 +55,43 @@ wie viele seiner Positionen in jedes Fach fallen; daraus bekommt er feste Plätz
 schreibt dann ohne Abstimmung. Das Ergebnis hängt nicht von der Kernzahl ab, weil alle Suffixe
 verschieden sind und die Sortierung deshalb eindeutig ist.
 
-## RAM-Bedarf (Humangenom, Variante kompakt)
+## Schreiben während des Baus
+Die BWT entsteht fortlaufend, also wächst auch der Index von vorn nach hinten. Er liegt nie im
+Arbeitsspeicher: Zählblöcke und Stichproben gehen sofort an ihren Platz in der
+[Indexdatei](../formate/gcfm.md). Die Größe beider Tabellen steht vorab fest. Primärzeile und
+`c_before` sind erst am Ende bekannt, deshalb kommt der Kopf zuletzt. Die Prüfsumme der ganzen Datei
+wird aus den Prüfsummen der drei Teile zusammengesetzt. Die Datei ist Byte für Byte dieselbe wie die
+des direkten Baus.
+
+## RAM-Bedarf (Humangenom, jede Variante)
 
 | Teil | Größe |
 |---|---|
 | Text | 1,55 GB |
 | Rangliste der Stichprobe | 0,97 GB (beim Sortieren kurzzeitig das Doppelte) |
 | Block | 16 MB je Million Suffixe, bei `--block-mio 96` 1,5 GB |
-| Index im Aufbau | bis 4,8 GB |
 | Referenz (gepackt) | 0,78 GB |
 
-Mit der Vorgabe `standard` wächst der Index im Aufbau auf bis zu 7,7 GB, der Bedarf steigt also
-um 2,9 GB (gerechnet, nicht eigens gemessen).
+Gemessen am 24.12.2026 (GRCh38 mit hs38d1, 3,1 Mrd. Basen, Variante `standard`, Linux, 4 Kerne):
 
-Gemessener Spitzenwert: siehe Messdokument. Der Index wird noch im RAM aufgebaut; ein Bau, der
-fortlaufend auf die Platte schreibt, würde den Bedarf weiter senken (offen).
+| | Spitze | Lauf | Datei |
+|---|---|---|---|
+| Index im Arbeitsspeicher aufgebaut (bis 24.12.2026) | 12,3 GB | 27 min | SHA-256 `dca37bc9…91cf` |
+| Index fortlaufend in die Datei | **5,3 GB** | 26 min | dieselbe SHA-256 |
+
+Je ein Lauf; der Unterschied der Laufzeit liegt im Bereich der Schwankung. Mit `--vollpruefung` kommt der
+ganze Index in den Arbeitsspeicher, bei `standard` also 7,8 GB.
 
 ## Prüfung
 
 - **Tests:** in 60 Zufallsfällen (bis drei Contigs, exakte Wiederholungen auch als reverses
-  Komplement, Tandems mit kurzer Periode, Homopolymere, N) liefert der blockweise Bau denselben
-  Index wie der direkte, mit kleinen Stellgrößen (v ab 4, Präfix ab 1 Base, Blöcke ab 1 Suffix,
+  Komplement, Tandems mit kurzer Periode, Homopolymere, N) liefert der blockweise Bau dieselbe
+  Datei wie der direkte, mit kleinen Stellgrößen (v ab 4, Präfix ab 1 Base, Blöcke ab 1 Suffix,
   1 bis 4 Kerne), damit jeder Weg durchlaufen wird. Die Überdeckung wird für v von 4 bis 2048 geprüft.
 - **chr20:** blockweise und direkt gebaute Datei sind Byte für Byte gleich.
+- **Zurücklesen:** die fertige Datei wird samt Prüfsumme geladen, aber nur mit jeder 32. Zeile des
+  Suffix-Arrays (spart rund 3 GB). Die übrigen Stichproben prüft ein Vergleich von bis zu 20.000 zufälligen
+  Einträgen der Datei mit dem Weg durch die BWT. Die Vollprüfung lädt alle Stichproben.
 - **Ganzes Genom:** Stichprobenprüfung und Vollprüfung, siehe Messdokument.
 
 ## Literatur
