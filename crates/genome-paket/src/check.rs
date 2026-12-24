@@ -3,7 +3,7 @@
 
 use crate::layout::{FOLDER, Layout};
 use crate::lock::{self, Lock};
-use crate::{archive, system};
+use crate::{archive, calls, system};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::fs;
@@ -77,6 +77,8 @@ pub fn folder(root: &Path) -> Result<()> {
     } else {
         println!("--  genome kennt den Befehl tools noch nicht, Suche der Werkzeuge ungeprüft");
     }
+    calls::check(&l, &root.with_file_name("Probelauf"))?;
+    println!("ok  genome run und alle Werkzeuge verstehen sich");
     if system::MACOS {
         for path in l.bundle.iter().cloned().chain([l.genome()]) {
             system::run(

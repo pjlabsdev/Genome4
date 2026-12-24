@@ -63,7 +63,23 @@ das Etikett `paket`. Er veröffentlicht nichts.
 4. Jedes Programm startet mit leerem `PATH` und meldet die eingetragene Version.
 5. `genome tools --json` findet jedes Werkzeug im Paket selbst und liest die eingetragene Version,
    sobald `genome` diesen Befehl hat. Fehlende Daten sind hier kein Fehler.
-6. Unter macOS: gültige Signaturen, und die Oberfläche läuft fünf Sekunden nach dem Start noch.
+6. `genome run` startet jedes Werkzeug im Paket, einmal ab BAM und einmal ab FASTQ (siehe unten).
+7. Unter macOS: gültige Signaturen, und die Oberfläche läuft fünf Sekunden nach dem Start noch.
+
+### Verstehen sich `genome run` und die Werkzeuge?
+
+Die Versionsnummer allein genügt nicht: Zwei Commits von `brca12-wgs` hießen beide 2.0.0, aber nur
+der neuere lief ohne `--reference`. Deshalb rechnet der Bau vor dem Packen, und `pruefen` noch
+einmal, eine erfundene Probe aus 2.000 Read-Paaren auf chr1. Referenz und Datenbanken sind
+Attrappen, es wird nichts geladen. Dauer: etwa 25 Sekunden.
+
+- `index`, `qc`, `call`, `cnv`, `sv` und ab FASTQ auch `fq2bam` müssen fertig werden.
+- `apoe`, `lpa`, `brca12`, `hla`, `kir`, `loci` und `anno` dürfen am Fehlen ihrer Reads oder
+  Daten scheitern, aber nur mit dem einen Fehlercode, der in `crates/genome-paket/src/calls.rs`
+  steht. Jeder andere Fehler bricht den Bau ab und zeigt die Ausgabe des Werkzeugs.
+
+Ändert ein Werkzeug diesen Fehlercode, wird er dort nachgezogen. Nicht erkannt wird ein
+Widerspruch, der erst nach dem Lesen der echten Datenbank auffiele, und ein Lauf ab CRAM.
 
 Das belegt, dass alles startet, nicht dass die Ergebnisse stimmen. Dafür gilt die
 [Validierung](validierung.md) jedes Werkzeugs.

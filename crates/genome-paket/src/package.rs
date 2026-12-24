@@ -3,7 +3,7 @@
 use crate::layout::{FOLDER, GUI, Layout};
 use crate::lock::{self, Entry, Lock};
 use crate::pins::Pins;
-use crate::{archive, build, licenses, system};
+use crate::{archive, build, calls, licenses, system};
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -149,6 +149,9 @@ pub fn make(options: &Options) -> Result<PathBuf> {
         sign(app, &identity)?;
         notarize(app, &work)?;
     }
+
+    // Vor dem Packen: Ein Paket, dessen Werkzeuge `genome run` nicht versteht, soll es nicht geben.
+    calls::check(&l, &work.join("probelauf"))?;
 
     let archive = out.join(format!(
         "genome-{}-{}.{}",

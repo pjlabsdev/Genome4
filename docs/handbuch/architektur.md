@@ -21,7 +21,7 @@ Stand: gebaut (Grundgerüst), Erweiterung nach Plan Abschnitt 4 und 12.
 | `genome-ui` | [Die App](app.md) (`genome-app`): Fenster, Eingaben, Darstellung; rechnet nichts | `genome-engine`, `pj-design`, `gc-sys`, eframe (egui), rfd |
 | `pj-design` | Farben, Maße und Schriften von PJ Labs, ohne Bindung an eine Oberfläche | keine |
 | `genome` | das Programm mit allen Unterbefehlen | alle oben, clap, anyhow |
-| `genome-paket` | baut und prüft die [Installationspakete](pakete.md), wird nicht ausgeliefert | clap, serde, sha2, tar, zip |
+| `genome-paket` | baut und prüft die [Installationspakete](pakete.md), wird nicht ausgeliefert | `gc-io`, `gc-run`, clap, serde, sha2, tar, zip |
 
 Geplant: `gc-ref`, `gc-stats`, `gc-bench` und die Werkzeug-
 Crates aus Plan Abschnitt 4.1.
