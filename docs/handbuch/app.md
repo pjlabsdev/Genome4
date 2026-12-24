@@ -45,7 +45,7 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
 | Referenzdaten | zeigt je Teil (Referenz, Index, HLA, KIR, Annotation, Zielregionen), ob er da ist, und lädt Fehlendes mit einem Knopf. Ein Balken für alles; das Laden läuft als eigener Prozess weiter, auch wenn die App geschlossen wird, und setzt nach einem Abbruch fort. Dahinter steht [`genome data`](werkzeuge/data.md) |
-| Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Ordner, Programm, Prozessorkerne |
+| Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Schriftgröße, Ordner, Programm, Prozessorkerne |
 
 ## Woher ein Befund kommt
 Ein Klick auf einen Befund zeigt rechts, worauf er beruht:
@@ -77,6 +77,7 @@ Cmd+K oder Cmd+F (Windows und Linux: Strg) öffnet ein Feld für alles: Gen (`BR
 (`chr19:44.9M`, `6p21.3`), Befund (`rs429358`, `HLA-B`), Probe oder jede Handlung des Menübands.
 Zu Genen und rsIDs führt ein Treffer auch in die Varianten.
 Pfeiltasten wählen, Eingabe springt hin. Alle Tastenkürzel zeigt F1.
+Cmd mit `+`, `-` und `0` ändert die Größe von Schrift und Bedienelementen; die App merkt sie sich.
 
 ## Karte bedienen
 
@@ -93,6 +94,14 @@ Ein Ring auf der Karte steht für alle Befunde eines Werkzeugs an diesem Ort und
 schwächste Sicherheit darunter. Farbige Säulen in der Abdeckung stehen dort, wo mindestens 15 % der
 Reads von der Referenz abweichen und mindestens 4 Reads liegen. Das ist eine Darstellung der rohen
 Reads, kein Varianten-Befund.
+
+## Tempo
+
+Gemessen am 24.12.2026 mit HG002 (ganzes Genom, 2,4x) auf 4 Kernen in der Cloud, Fenster 1920 mal 1080,
+Zeit des Prozessors ohne Grafikkarte: Die Befunde stehen 0,04 s nach dem Öffnen der Probe, die Varianten
+0,2 s nach dem Wechsel dorthin (aus der Zwischenablage). Ein Bild der Ansichten und des Zooms braucht
+rund 1 ms, das längste 7 ms, ein Buchstabe in einem Suchfeld höchstens 6 ms. Nachmessen:
+`GENOME_APP_PROBE=ORDNER cargo test --release -p genome-ui -- --ignored --nocapture how_fast`.
 
 ## Woher die Angaben kommen
 

@@ -30,6 +30,8 @@ pub struct Settings {
     /// `None`: Sprache des Systems.
     pub lang: Option<Lang>,
     pub theme: Theme,
+    /// Größe von Schrift und Bedienelementen in Prozent; `None`: 100.
+    pub size: Option<u16>,
     /// Ordner für neue Proben; `None`: im Datenordner der App.
     pub samples_dir: Option<PathBuf>,
     /// Ordner mit Referenz, Index und Datenbanken; `None`: Vorgabe von `genome`.

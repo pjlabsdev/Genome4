@@ -61,6 +61,11 @@ fn look(app: &mut App, ui: &mut Ui, tr: Tr) {
         ];
         choice(ui, &mut s.theme, &all);
     });
+    w::control_row(ui, &tr.t("text-size"), |ui| {
+        let all = [90, 100, 110, 120, 150, 200];
+        let all = all.map(|n| (Some(n).filter(|n| *n != 100), format!("{n} %")));
+        choice(ui, &mut s.size, &all);
+    });
 }
 
 fn folders(app: &mut App, ui: &mut Ui, tr: Tr) {

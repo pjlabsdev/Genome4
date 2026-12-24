@@ -943,6 +943,10 @@ fn steer(o: &mut Opened, ui: &Ui, r: &Response, s: &Scale, reads_top: f32, lengt
             }
             v.start += by;
             v.end += by;
+            // Mit Cmd ändert dieselbe Taste die Schriftgröße.
+            if i.modifiers.command {
+                return;
+            }
             if i.key_pressed(Key::Plus) || i.key_pressed(Key::Equals) {
                 v = v.zoom(0.5, mid, length);
             }
