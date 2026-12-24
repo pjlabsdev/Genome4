@@ -41,6 +41,9 @@ enum Cmd {
         /// So viele Werkzeuge zugleich bauen
         #[arg(long, default_value_t = 2)]
         zugleich: usize,
+        /// Danach alles aus dem Speicher löschen, was dieses Paket nicht braucht (für die CI)
+        #[arg(long)]
+        aufraeumen: bool,
     },
     /// Fertiges Archiv auspacken, Prüfsummen vergleichen und jedes Programm starten
     Pruefen { archiv: PathBuf },
@@ -53,12 +56,14 @@ fn main() -> Result<()> {
             ausgabe,
             speicher,
             zugleich,
+            aufraeumen,
         } => {
             let archive = package::make(&package::Options {
                 root: quelle,
                 out: ausgabe,
                 cache: speicher,
                 parallel: zugleich,
+                prune: aufraeumen,
             })?;
             println!("{}", archive.display());
         }

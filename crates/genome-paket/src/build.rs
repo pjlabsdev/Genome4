@@ -96,6 +96,15 @@ fn tool(t: &Tool, cache: &Path, work: &Path) -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// Trägt der Ordner den Namen eines Eintrags im Zwischenspeicher (`…-r<Nummer>`)?
+pub fn is_entry(path: &Path) -> bool {
+    path.join("THIRD-PARTY.txt").is_file()
+        && path
+            .file_name()
+            .and_then(|n| n.to_str()?.rsplit_once("-r"))
+            .is_some_and(|(_, n)| n.parse::<u32>().is_ok())
+}
+
 pub struct Package {
     pub name: String,
     pub version: String,

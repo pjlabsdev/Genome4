@@ -64,6 +64,10 @@ pub fn collect(meta: &Value, root: &str) -> Result<String> {
     let mut table = BTreeSet::new();
     for id in &seen {
         let p = &packages[id];
+        // Eigene Crates ohne Lizenzangabe sind kein fremder Teil.
+        if p["source"].is_null() && p["license"].is_null() {
+            continue;
+        }
         let label = format!(
             "{} {}",
             p["name"].as_str().unwrap_or("?"),

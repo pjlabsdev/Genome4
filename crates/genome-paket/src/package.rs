@@ -16,6 +16,8 @@ pub struct Options {
     pub cache: PathBuf,
     /// So viele Werkzeuge werden gleichzeitig gebaut.
     pub parallel: usize,
+    /// Nicht mehr gebrauchte Einträge im Zwischenspeicher löschen.
+    pub prune: bool,
 }
 
 pub fn make(options: &Options) -> Result<PathBuf> {
@@ -24,7 +26,8 @@ pub fn make(options: &Options) -> Result<PathBuf> {
     fs::create_dir_all(&options.cache)?;
     let out = std::path::absolute(&options.out)?;
     let cache = std::path::absolute(&options.cache)?;
-    let work = out.join("bau");
+    // Außerhalb des Repos: cargo rechnet die Werkzeuge sonst zum Arbeitsbereich von Genome 4.
+    let work = std::env::temp_dir().join(format!("genome-paket-bau-{}", std::process::id()));
     fs::create_dir_all(&work)?;
 
     let (triple, rustc) = system::rustc()?;
@@ -74,6 +77,15 @@ pub fn make(options: &Options) -> Result<PathBuf> {
     }
 
     let built = build::tools(&pins.tools, &cache, &work, options.parallel)?;
+    if options.prune {
+        for entry in fs::read_dir(&cache)? {
+            let path = entry?.path();
+            // Nur eigene Einträge: der Ordner ist frei wählbar und könnte anderes enthalten.
+            if build::is_entry(&path) && !built.contains(&path) {
+                fs::remove_dir_all(&path)?;
+            }
+        }
+    }
     for (t, built) in pins.tools.iter().zip(&built) {
         let exe = system::exe(&t.bin);
         fs::copy(built.join(&exe), l.tools.join(&exe))?;
@@ -127,6 +139,7 @@ pub fn make(options: &Options) -> Result<PathBuf> {
         fs::write(app.join("Contents").join("Info.plist"), plist)?;
         // Zuletzt die Hülle: ihre Signatur schließt Programme, Liste und Info.plist ein.
         sign(app, &identity)?;
+        notarize(app, &work)?;
     }
 
     let archive = out.join(format!(
@@ -151,6 +164,34 @@ fn sign(path: &Path, identity: &str) -> Result<()> {
         cmd.args(["--sign", identity, "--options", "runtime", "--timestamp"]);
     }
     system::run(cmd.arg(path))
+}
+
+/// Bei Apple anmelden, wenn Zugangsdaten gesetzt sind: `GENOME_NOTARY_KEY` (Pfad der
+/// .p8-Datei), `GENOME_NOTARY_KEY_ID`, `GENOME_NOTARY_ISSUER`. Lehnt Apple ab, gibt es keine
+/// Marke zum Anheften und `stapler` bricht den Bau ab.
+fn notarize(app: &Path, work: &Path) -> Result<()> {
+    let value = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let (Some(key), Some(id), Some(issuer)) = (
+        value("GENOME_NOTARY_KEY"),
+        value("GENOME_NOTARY_KEY_ID"),
+        value("GENOME_NOTARY_ISSUER"),
+    ) else {
+        eprintln!("Ohne Notarisierung: keine Zugangsdaten gesetzt");
+        return Ok(());
+    };
+    let zip = work.join("notar.zip");
+    system::run(
+        Command::new("ditto")
+            .args(["-c", "-k", "--keepParent"])
+            .args([app, &zip]),
+    )?;
+    system::run(
+        Command::new("xcrun")
+            .args(["notarytool", "submit", "--wait"])
+            .args(["--key", &key, "--key-id", &id, "--issuer", &issuer])
+            .arg(&zip),
+    )?;
+    system::run(Command::new("xcrun").args(["stapler", "staple"]).arg(app))
 }
 
 fn write_texts(root: &Path, version: &str, app: bool, gui: bool) -> Result<()> {
