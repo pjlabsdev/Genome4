@@ -1,0 +1,22 @@
+[package]
+name = "gc-data"
+description = "Genome 4.0: Referenz, Index und Datenbanken beim Nutzer laden, prüfen und bauen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gc-io.workspace = true
+gc-log.workspace = true
+gc-run.workspace = true
+gc-schema.workspace = true
+gc-sys.workspace = true
+clap.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+# HTTPS ohne C: rustls mit graviola (Rust und Assembler) statt ring oder aws-lc
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls-graviola = "0.4"

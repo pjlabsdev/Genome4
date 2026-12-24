@@ -6,6 +6,9 @@ Jedes Werkzeug hat eine Seite nach derselben [Vorlage](vorlage.md).
 
 | Befehl | Aufgabe | Stand | Seite |
 |---|---|---|---|
+| `genome run` | von FASTQ, BAM oder CRAM bis zum Gesamtbericht, mit allen Werkzeugen | gebaut | [run](run.md) |
+| `genome tools` | welche Werkzeuge und Daten da sind | gebaut | [tools](tools.md) |
+| `genome report` | Gesamtbericht eines Laufs neu setzen | gebaut | [report](report.md) |
 | `genome fastq-check` | FASTQ vollständig prüfen, Kennzahlen | gebaut | [fastq-check](fastq-check.md) |
 | `genome bam-roundtrip` | BAM lesen und unverändert neu schreiben | gebaut und geprüft | [bam-roundtrip](bam-roundtrip.md) |
 | `genome sort` | BAM nach Ort sortieren, mit festem Speicher | gebaut und geprüft | [sort](sort.md) |
@@ -15,6 +18,7 @@ Jedes Werkzeug hat eine Seite nach derselben [Vorlage](vorlage.md).
 | `genome bam-bericht` | Überblick über eine BAM als HTML (Deutsch/Englisch) und JSON | gebaut und geprüft | [bam-bericht](bam-bericht.md) |
 | `genome fq2bam` | FASTQ zur sortierten, duplikatmarkierten, indizierten BAM in einem Lauf | erste Fassung, auf chr20 geprüft | [fq2bam](fq2bam.md) |
 | `genome trim` | Paare trimmen wie fastp 1.4.0, als FASTQ (für den Vergleich) | gebaut und geprüft | [trim](trim.md) |
+| `genome data` | Referenz, Index und Datenbanken laden, prüfen und bauen | gebaut | [data](data.md) |
 | `genome index` | FM-Index bauen, prüfen, abfragen | gebaut und geprüft | [index](index.md) |
 
 ## Geplant

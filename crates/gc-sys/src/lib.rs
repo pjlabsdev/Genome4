@@ -133,3 +133,191 @@ mod memory_tests {
         }
     }
 }
+
+/// Freier Platz in Bytes auf dem Datenträger, auf dem `path` liegt (für den angemeldeten Nutzer).
+/// `path` muss vorhanden sein. `None`, wenn das Betriebssystem keine Auskunft gibt.
+pub fn free_disk_bytes(path: &std::path::Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // SAFETY: `statvfs` füllt nur die übergebene, vollständig angelegte Struktur; der Pfad
+        // endet mit Null.
+        let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+            return None;
+        }
+        // Die Feldbreiten unterscheiden sich je System.
+        #[allow(clippy::unnecessary_cast)]
+        Some(s.f_bavail as u64 * s.f_frsize as u64)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetDiskFreeSpaceExW(
+                dir: *const u16,
+                available: *mut u64,
+                total: *mut u64,
+                free: *mut u64,
+            ) -> i32;
+        }
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let mut available = 0u64;
+        // SAFETY: der Pfad endet mit Null, `available` ist gültig, die übrigen Zeiger dürfen
+        // laut Schnittstelle Null sein.
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                wide.as_ptr(),
+                &mut available,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(available)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// Hat der Prozessor die Befehle, die die Verschlüsselung in `gc-data` (graviola) voraussetzt?
+pub fn has_crypto_extensions() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::is_x86_feature_detected as has;
+        has!("aes")
+            && has!("pclmulqdq")
+            && has!("bmi1")
+            && has!("bmi2")
+            && has!("adx")
+            && has!("avx")
+            && has!("avx2")
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        use std::arch::is_aarch64_feature_detected as has;
+        has!("neon") && has!("aes") && has!("pmull") && has!("sha2")
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        false
+    }
+}
+
+/// Wurde das Programm von außen gebeten aufzuhören (SIGTERM, SIGINT, SIGHUP)?
+static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// SIGTERM, SIGINT und SIGHUP beenden das Programm nicht mehr sofort, sondern setzen nur ein
+/// Zeichen, das [`stop_requested`] liest. So kann ein Ablauf erst sein laufendes Kindprogramm
+/// beenden. Unter Windows ohne Wirkung.
+pub fn catch_stop_signals() {
+    #[cfg(unix)]
+    {
+        extern "C" fn note(_: libc::c_int) {
+            STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        // SAFETY: Der Handler schreibt nur ein atomares Zeichen, das ist in Signalen erlaubt.
+        unsafe {
+            let handler = note as extern "C" fn(libc::c_int) as libc::sighandler_t;
+            libc::signal(libc::SIGTERM, handler);
+            libc::signal(libc::SIGINT, handler);
+            libc::signal(libc::SIGHUP, handler);
+        }
+    }
+}
+
+pub fn stop_requested() -> bool {
+    STOP.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Hält den Rechner wach, solange dieser Wert lebt (macOS und Windows). Der Bildschirm darf
+/// ausgehen. Unter Linux ohne Wirkung.
+pub struct Awake {
+    #[cfg(target_os = "macos")]
+    helper: Option<std::process::Child>,
+}
+
+pub fn keep_awake() -> Awake {
+    #[cfg(target_os = "macos")]
+    {
+        // `caffeinate` gehört zu macOS und endet mit -w von selbst, auch nach einem Absturz.
+        let helper = std::process::Command::new("/usr/bin/caffeinate")
+            .args(["-i", "-w", &std::process::id().to_string()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .ok();
+        Awake { helper }
+    }
+    #[cfg(windows)]
+    {
+        windows_awake(true);
+        Awake {}
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        Awake {}
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        #[cfg(target_os = "macos")]
+        if let Some(mut h) = self.helper.take() {
+            let _ = h.kill();
+            let _ = h.wait();
+        }
+        #[cfg(windows)]
+        windows_awake(false);
+    }
+}
+
+#[cfg(windows)]
+fn windows_awake(on: bool) {
+    const ES_CONTINUOUS: u32 = 0x8000_0000;
+    const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetThreadExecutionState(flags: u32) -> u32;
+    }
+    let flags = if on {
+        ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    } else {
+        ES_CONTINUOUS
+    };
+    // SAFETY: Der Aufruf nimmt nur einen Zahlenwert und gibt den vorigen zurück.
+    unsafe {
+        SetThreadExecutionState(flags);
+    }
+}
+
+/// Bittet ein anderes Programm, aufzuhören (SIGTERM). Unter Windows ohne Wirkung, dort beendet
+/// der Aufrufer es hart.
+pub fn terminate(pid: u32) {
+    #[cfg(unix)]
+    if let Ok(pid) = libc::pid_t::try_from(pid)
+        && pid > 1
+    {
+        // SAFETY: `kill` mit einer festen Prozessnummer und einem gültigen Signal.
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = pid;
+}
+
+#[cfg(test)]
+mod disk_tests {
+    #[test]
+    fn free_space_is_known_for_an_existing_folder_only() {
+        let free = super::free_disk_bytes(&std::env::temp_dir()).expect("freier Platz");
+        assert!(free > 0);
+        assert!(super::free_disk_bytes(std::path::Path::new("gibt/es/nicht")).is_none());
+    }
+}

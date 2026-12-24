@@ -8,12 +8,15 @@ publish.workspace = true
 
 [dependencies]
 gc-align.workspace = true
+gc-data.workspace = true
 gc-gpu.workspace = true
 gc-bam.workspace = true
 gc-index.workspace = true
 gc-sys.workspace = true
 gc-io.workspace = true
 gc-log.workspace = true
+gc-report.workspace = true
+gc-run.workspace = true
 gc-schema.workspace = true
 clap.workspace = true
 anyhow.workspace = true
