@@ -4,6 +4,7 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleExecutable</key><string>genome-app</string>
+	<key>CFBundleIconFile</key><string>Genome</string>
 	<key>CFBundleIdentifier</key><string>dev.pjlabs.genome4</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Genome</string>

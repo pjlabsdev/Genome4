@@ -63,7 +63,7 @@ pub fn folder(root: &Path) -> Result<()> {
         libraries(&l.gui())?;
         // Nur dort hat jeder Rechner der CI einen Bildschirm mit Grafiktreiber.
         if system::MACOS {
-            gui_starts(&l.gui())?;
+            gui_starts(&l.gui(), &root.with_file_name("Heimordner"))?;
             println!("ok  Oberfläche startet");
         } else {
             println!("ok  Oberfläche vorhanden, Start hier nicht geprüft");
@@ -129,9 +129,11 @@ fn tools_found(l: &Layout, lock: &Lock) -> Result<()> {
     Ok(())
 }
 
-/// Startet die Oberfläche und beendet sie nach fünf Sekunden wieder.
-fn gui_starts(path: &Path) -> Result<()> {
-    let mut child = isolated(path).spawn()?;
+/// Startet die Oberfläche und beendet sie nach fünf Sekunden wieder. Mit eigenem Heimordner,
+/// damit die Prüfung auf einem Arbeitsrechner nie an vorhandene Proben kommt.
+fn gui_starts(path: &Path, home: &Path) -> Result<()> {
+    fs::create_dir_all(home)?;
+    let mut child = isolated(path).env("HOME", home).spawn()?;
     std::thread::sleep(std::time::Duration::from_secs(5));
     if let Some(status) = child.try_wait()? {
         bail!("Oberfläche hat sich gleich beendet: {status}");
