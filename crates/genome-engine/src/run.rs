@@ -239,8 +239,17 @@ pub fn is_alive(dir: &Path) -> bool {
     let Ok(file) = File::options().read(true).write(true).open(dir.join(LOCK)) else {
         return false;
     };
-    // Eine erhaltene Sperre fällt mit `file` am Ende der Funktion.
-    matches!(file.try_lock(), Err(TryLockError::WouldBlock))
+    is_locked(&file)
+}
+
+/// Hält ein anderes Programm die Sperre? Eine dabei erhaltene wird ausdrücklich gelöst: Beim
+/// Schließen allein bliebe sie unter Unix, solange ein gerade gestarteter Prozess die Datei erbt.
+pub(crate) fn is_locked(file: &File) -> bool {
+    let taken = matches!(file.try_lock(), Err(TryLockError::WouldBlock));
+    if !taken {
+        let _ = file.unlock();
+    }
+    taken
 }
 
 /// Zeitangabe `2026-12-24T09:01:03[.5]Z` (UTC) als Sekunden seit 1970.
