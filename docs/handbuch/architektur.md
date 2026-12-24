@@ -16,7 +16,10 @@ Stand: gebaut (Grundgerüst), Erweiterung nach Plan Abschnitt 4 und 12.
 | `gc-run` | Ablauf: Werkzeuge finden, starten, Stand festhalten, fortsetzen ([run](werkzeuge/run.md)) | `gc-io`, `gc-log`, `gc-report`, `gc-sys`, serde, serde_json |
 | `gc-report` | Gesamtbericht aus den Berichtsteilen der Werkzeuge ([Berichte](berichte.md)) | serde_json |
 | `gc-schema` | Ergebnis-Hülle | serde, serde_json |
-| `gc-sys` | Systemnahes je Prozessor und Betriebssystem: Vorab-Laden in den Cache (`prefetch`) für x86_64 und aarch64, Code mit AVX2 übersetzen, wenn der Prozessor es kann (`with_avx2`), freier Platz auf dem Datenträger; Abbruchsignale annehmen, Ruhezustand verhindern, ein Kind beenden | libc (nur Unix) |
+| `gc-sys` | Systemnahes je Prozessor und Betriebssystem: Vorab-Laden in den Cache (`prefetch`) für x86_64 und aarch64, Code mit AVX2 übersetzen, wenn der Prozessor es kann (`with_avx2`), freier Speicherplatz, Datenordner der App; Abbruchsignale annehmen, Ruhezustand verhindern, ein Kind beenden | libc (nur Unix) |
+| `genome-engine` | Kern der App ohne Oberfläche: Proben, `genome run` starten und wiederfinden, Berichte lesen, Suche, Lesungen für die [Karte](verfahren/karte.md), Texte in Englisch und Deutsch | `gc-sys`, noodles, fluent-bundle |
+| `genome-ui` | [Die App](app.md) (`genome-app`): Fenster, Eingaben, Darstellung; rechnet nichts | `genome-engine`, `pj-design`, `gc-sys`, eframe (egui), rfd |
+| `pj-design` | Farben, Maße und Schriften von PJ Labs, ohne Bindung an eine Oberfläche | keine |
 | `genome` | das Programm mit allen Unterbefehlen | alle oben, clap, anyhow |
 | `genome-paket` | baut und prüft die [Installationspakete](pakete.md), wird nicht ausgeliefert | clap, serde, sha2, tar, zip |
 

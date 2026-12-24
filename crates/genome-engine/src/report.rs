@@ -1,0 +1,465 @@
+//! Berichtsbausteine der Werkzeuge (`NAME.report.json`, Schema `genome.report.v1`).
+//!
+//! Der Baustein bringt seine Texte in beiden Sprachen mit. Die App setzt sie ein und zeigt den
+//! Inhalt; sie rechnet und deutet nichts.
+
+use crate::text::Lang;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+pub const SCHEMA: &str = "genome.report.v1";
+
+/// Sicherheit einer Kernaussage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Certainty {
+    Certain,
+    Partial,
+    None,
+    /// Der Baustein macht keine Angabe.
+    Unstated,
+}
+
+/// Text des Bausteins: Schlüssel mit Werten oder ein fertiger Wert.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Msg(Value);
+
+#[derive(Clone, Debug)]
+pub struct Finding {
+    pub id: String,
+    pub text: Msg,
+    pub certainty: Certainty,
+    /// Zusatz zur Sicherheit, z. B. gestützte Felder eines HLA-Namens.
+    pub certainty_text: Option<Msg>,
+    pub alternatives: Vec<Msg>,
+    /// Stelle im Ergebnis, aus der die Aussage stammt (`Datei`, `Pfad`).
+    pub source: Option<(String, String)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Series {
+    /// Beschriftung der Zeile.
+    pub label: Msg,
+    pub values: Vec<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChartKind {
+    Bar,
+    StackedBar,
+    /// Je Zeile Untergrenze, Wert, Obergrenze.
+    Interval,
+}
+
+#[derive(Clone, Debug)]
+pub enum Content {
+    Table {
+        columns: Vec<Msg>,
+        rows: Vec<Vec<Msg>>,
+    },
+    Chart {
+        kind: ChartKind,
+        value_label: Msg,
+        row_label: Msg,
+        rows: Vec<Series>,
+    },
+    Value(Msg),
+    /// Art, die diese Version nicht zeichnen kann; sie wird genannt statt verschwiegen.
+    Other(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct Block {
+    pub id: String,
+    pub title: Msg,
+    pub content: Content,
+}
+
+#[derive(Clone, Debug)]
+pub struct Quality {
+    pub label: Msg,
+    pub value: Msg,
+    pub requirement: Option<Msg>,
+    /// `None`: nur zur Kenntnis.
+    pub ok: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Reference {
+    pub apa: String,
+    pub url: Option<String>,
+}
+
+/// Prüfsumme des Bausteins (CRC-32 des kompakten JSON ohne das Feld `checksum`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checksum {
+    Ok,
+    Wrong,
+    Missing,
+}
+
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub path: PathBuf,
+    pub tool: String,
+    pub version: String,
+    pub commit: String,
+    pub sample: String,
+    pub assembly: Option<String>,
+    pub runtime_s: Option<f64>,
+    /// Datenstände, z. B. `IPD-IMGT/HLA 3.62.0`.
+    pub data: Vec<(String, String)>,
+    pub title: Msg,
+    pub notice: Option<Msg>,
+    pub findings: Vec<Finding>,
+    pub results: Vec<Block>,
+    pub quality_ok: Option<bool>,
+    pub quality: Vec<Quality>,
+    pub meaning: Vec<Msg>,
+    pub method: Vec<Msg>,
+    pub paper: Option<String>,
+    pub validation: Vec<Msg>,
+    /// Text und ob die Grenze nur diese Probe betrifft.
+    pub limits: Vec<(Msg, bool)>,
+    pub references: Vec<Reference>,
+    pub checksum: Checksum,
+    messages: [HashMap<String, String>; 2],
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReportError {
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    #[error("{path}: {source}")]
+    Json {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    #[error("{path}: schema {found}, expected {SCHEMA}")]
+    Schema { path: PathBuf, found: String },
+}
+
+fn string(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+fn list(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+fn some(v: &Value) -> Option<Msg> {
+    (!v.is_null()).then(|| Msg(v.clone()))
+}
+
+/// Text oder Liste von Texten, auch als `{"text": …}`.
+fn texts(v: &Value) -> Vec<Msg> {
+    match v {
+        Value::Null => Vec::new(),
+        Value::Array(a) => a.iter().flat_map(texts).collect(),
+        Value::Object(o) if o.contains_key("text") => texts(&o["text"]),
+        _ => vec![Msg(v.clone())],
+    }
+}
+
+fn messages(v: &Value) -> HashMap<String, String> {
+    v.as_str()
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once(" = "))
+        .map(|(k, t)| (k.trim().to_string(), t.to_string()))
+        .collect()
+}
+
+/// Zahlen einer Zeile; ein einzelner Wert zählt als Zeile mit einem Wert.
+fn numbers(v: &Value) -> Vec<f64> {
+    match v {
+        Value::Array(a) => a.iter().filter_map(Value::as_f64).collect(),
+        _ => v.as_f64().into_iter().collect(),
+    }
+}
+
+fn chart(v: &Value) -> Content {
+    let kind = match v["type"].as_str() {
+        Some("bar") => ChartKind::Bar,
+        Some("stacked_bar") => ChartKind::StackedBar,
+        Some("interval") => ChartKind::Interval,
+        other => return Content::Other(other.unwrap_or("?").to_string()),
+    };
+    // Die Seite mit Zahlen sind die Werte, die andere beschriftet die Zeilen. Beim einfachen
+    // Balken von hla-wgs und kir-wgs stehen die Werte auf y, sonst auf x.
+    let (x, y) = (&v["x"], &v["y"]);
+    let (value, row) = if kind == ChartKind::Bar {
+        (y, x)
+    } else {
+        (x, y)
+    };
+    let labels = list(&row["values"]);
+    let rows = if kind == ChartKind::Interval && !list(&value["values"]).iter().any(Value::is_array)
+    {
+        vec![Series {
+            label: Msg(row["label"].clone()),
+            values: numbers(&value["values"]),
+        }]
+    } else {
+        list(&value["values"])
+            .iter()
+            .enumerate()
+            .map(|(i, n)| Series {
+                label: Msg(labels.get(i).cloned().unwrap_or(Value::Null)),
+                values: numbers(n),
+            })
+            .collect()
+    };
+    Content::Chart {
+        kind,
+        value_label: Msg(value["label"].clone()),
+        row_label: Msg(row["label"].clone()),
+        rows,
+    }
+}
+
+fn block(v: &Value) -> Block {
+    let content = match v["kind"].as_str() {
+        Some("table") => Content::Table {
+            columns: list(&v["columns"]).iter().cloned().map(Msg).collect(),
+            rows: list(&v["rows"])
+                .iter()
+                .map(|r| list(r).iter().cloned().map(Msg).collect())
+                .collect(),
+        },
+        Some("chart") => chart(&v["chart"]),
+        Some("value") => Content::Value(Msg(v["value"].clone())),
+        other => Content::Other(other.unwrap_or("?").to_string()),
+    };
+    Block {
+        id: string(&v["id"]),
+        title: Msg(v["title"].clone()),
+        content,
+    }
+}
+
+/// Entfernt Leerraum außerhalb von Zeichenketten: die kompakte Form desselben JSON, ohne Zahlen
+/// oder Reihenfolge der Felder anzufassen.
+fn compact(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    let (mut inside, mut escaped) = (false, false);
+    for c in json.chars() {
+        if inside {
+            out.push(c);
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => inside = false,
+                _ => {}
+            }
+        } else if !c.is_whitespace() {
+            inside = c == '"';
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn check(json: &str, checksum: &Value) -> Checksum {
+    let Some(expected) = checksum["value"].as_str() else {
+        return Checksum::Missing;
+    };
+    let mut body = compact(json);
+    let Some(cut) = body.rfind(",\"checksum\":{") else {
+        return Checksum::Missing;
+    };
+    body.truncate(cut);
+    body.push('}');
+    let mut crc = flate2::Crc::new();
+    crc.update(body.as_bytes());
+    if expected.eq_ignore_ascii_case(&format!("{:08x}", crc.sum())) {
+        Checksum::Ok
+    } else {
+        Checksum::Wrong
+    }
+}
+
+impl Part {
+    pub fn load(path: &Path) -> Result<Part, ReportError> {
+        let text = std::fs::read_to_string(path).map_err(|e| crate::at(path, e))?;
+        Self::parse(path, &text)
+    }
+
+    pub fn parse(path: &Path, text: &str) -> Result<Part, ReportError> {
+        let v: Value = serde_json::from_str(text).map_err(|source| ReportError::Json {
+            path: path.into(),
+            source,
+        })?;
+        if v["schema"] != SCHEMA {
+            return Err(ReportError::Schema {
+                path: path.into(),
+                found: string(&v["schema"]),
+            });
+        }
+        let h = &v["head"];
+        let method = &v["method"];
+        let paper = &method["paper"];
+        Ok(Part {
+            path: path.into(),
+            tool: string(&h["tool"]),
+            version: string(&h["version"]),
+            commit: string(&h["commit"]),
+            sample: string(&h["sample"]),
+            assembly: h["assembly"].as_str().map(str::to_string),
+            runtime_s: h["runtime_s"].as_f64(),
+            data: match &h["data"] {
+                Value::Array(a) => a
+                    .iter()
+                    .map(|d| (string(&d["name"]), string(&d["version"])))
+                    .collect(),
+                d @ Value::Object(_) => vec![(string(&d["name"]), string(&d["version"]))],
+                _ => Vec::new(),
+            },
+            title: Msg(h["title"].clone()),
+            notice: some(&h["notice"]),
+            findings: list(&v["findings"])
+                .iter()
+                .map(|f| {
+                    let c = &f["certainty"];
+                    Finding {
+                        id: string(&f["id"]),
+                        text: Msg(f["text"].clone()),
+                        certainty: match c["level"].as_str() {
+                            Some("certain") => Certainty::Certain,
+                            Some("partial") => Certainty::Partial,
+                            Some("none") => Certainty::None,
+                            _ => Certainty::Unstated,
+                        },
+                        certainty_text: some(&c["text"]).or_else(|| some(&c["per_copy"])),
+                        alternatives: texts(&f["alternatives"]),
+                        source: f["source"]["path"]
+                            .as_str()
+                            .map(|p| (string(&f["source"]["file"]), p.to_string())),
+                    }
+                })
+                .collect(),
+            results: list(&v["results"]).iter().map(block).collect(),
+            quality_ok: v["quality"]["ok"].as_bool(),
+            quality: list(&v["quality"]["items"])
+                .iter()
+                .map(|q| Quality {
+                    label: Msg(q["label"].clone()),
+                    value: Msg(q["value"].clone()),
+                    requirement: some(&q["requirement"]),
+                    ok: q["ok"].as_bool(),
+                })
+                .collect(),
+            meaning: texts(&v["meaning"]),
+            method: texts(&method["text"]),
+            paper: link(paper).or_else(|| link(method)),
+            validation: texts(&v["validation"]),
+            limits: list(&v["limits"])
+                .iter()
+                .map(|l| (Msg(l["text"].clone()), l["sample"] == true))
+                .collect(),
+            references: list(&v["references"])
+                .iter()
+                .map(|r| Reference {
+                    apa: string(&r["apa"]),
+                    url: link(r),
+                })
+                .collect(),
+            checksum: check(text, &v["checksum"]),
+            messages: [
+                messages(&v["messages"]["en"]),
+                messages(&v["messages"]["de"]),
+            ],
+        })
+    }
+
+    /// Setzt einen Text in der gewählten Sprache.
+    pub fn text(&self, msg: &Msg, lang: Lang) -> String {
+        self.render(&msg.0, lang)
+    }
+
+    fn render(&self, v: &Value, lang: Lang) -> String {
+        match v {
+            Value::Null => String::new(),
+            Value::String(s) => s.clone(),
+            Value::Bool(b) => crate::text::text(lang, if *b { "yes" } else { "no" }),
+            Value::Array(a) => a
+                .iter()
+                .map(|x| self.render(x, lang))
+                .collect::<Vec<_>>()
+                .join(", "),
+            Value::Object(o) => {
+                let Some(key) = o.get("key").and_then(Value::as_str) else {
+                    return v.to_string();
+                };
+                let map = &self.messages[lang as usize];
+                let Some(pattern) = map.get(key).or_else(|| self.messages[0].get(key)) else {
+                    return key.to_string();
+                };
+                self.fill(pattern, o.get("args").unwrap_or(&Value::Null), lang)
+            }
+            n => n.to_string(),
+        }
+    }
+
+    /// Ersetzt `{ $name }` in einem Durchgang, damit ein eingesetzter Wert nie selbst als
+    /// Platzhalter gelesen wird.
+    fn fill(&self, pattern: &str, args: &Value, lang: Lang) -> String {
+        let mut out = String::new();
+        let mut rest = pattern;
+        while let Some(at) = rest.find("{ $") {
+            out.push_str(&rest[..at]);
+            let tail = &rest[at + 3..];
+            let Some(end) = tail.find(" }") else {
+                out.push_str(&rest[at..]);
+                return out;
+            };
+            match args.get(&tail[..end]) {
+                Some(v) => out.push_str(&self.render(v, lang)),
+                None => out.push_str(&rest[at..at + 3 + end + 2]),
+            }
+            rest = &tail[end + 2..];
+        }
+        out + rest
+    }
+}
+
+fn link(v: &Value) -> Option<String> {
+    let doi = v["doi"].as_str().filter(|d| !d.is_empty());
+    doi.map(|d| {
+        format!(
+            "https://doi.org/{}",
+            d.trim_start_matches("https://doi.org/")
+        )
+    })
+    .or_else(|| v["url"].as_str().map(str::to_string))
+    // nur Netzadressen: ein Baustein darf keine lokalen Programme öffnen lassen
+    .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_are_never_read_as_placeholders() {
+        let part = Part::parse(
+            Path::new("x"),
+            r#"{"schema":"genome.report.v1","messages":{"en":"a = { $x } and { $y }, { $z }","de":""}}"#,
+        )
+        .unwrap();
+        let m = Msg(serde_json::json!({"key":"a","args":{"x":"{ $y }","y":2}}));
+        assert_eq!(part.text(&m, Lang::En), "{ $y } and 2, { $z }");
+        // fehlt der deutsche Text, erscheint der englische
+        assert_eq!(part.text(&m, Lang::De), "{ $y } and 2, { $z }");
+        assert_eq!(part.checksum, Checksum::Missing);
+    }
+
+    #[test]
+    fn only_web_addresses_become_links() {
+        assert_eq!(link(&serde_json::json!({"url":"file:///bin/sh"})), None);
+        assert_eq!(
+            link(&serde_json::json!({"doi":"10.1/x","url":"https://a"})).as_deref(),
+            Some("https://doi.org/10.1/x")
+        );
+    }
+}

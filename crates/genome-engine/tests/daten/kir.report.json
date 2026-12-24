@@ -1,0 +1,1090 @@
+{
+  "schema": "genome.report.v1",
+  "head": {
+    "title": {
+      "key": "title"
+    },
+    "tool": "kir-wgs",
+    "version": "1.0.0",
+    "commit": "unknown",
+    "sample": "HG002",
+    "inputs": [
+      {
+        "name": "HG002.bam",
+        "bytes": 306798180,
+        "crc32": "d6d0471d",
+        "crc32_scope": "whole file"
+      }
+    ],
+    "data": [
+      {
+        "name": "IPD-KIR",
+        "version": "2.15.0"
+      }
+    ],
+    "runtime_s": 46.3,
+    "result": {
+      "file": "HG002.json",
+      "schema": "genome.kir.v1",
+      "crc32": "1ae16793"
+    },
+    "notice": {
+      "key": "ruo"
+    }
+  },
+  "findings": [
+    {
+      "id": "kir-genotype",
+      "text": {
+        "key": "kir-genotype-bx",
+        "args": {
+          "genes": "KIR2DS1, KIR2DS2, KIR2DS5, KIR3DS1"
+        }
+      },
+      "certainty": {
+        "level": "partial"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number"
+      }
+    },
+    {
+      "id": "kir-KIR2DL1",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR2DL1",
+          "copies": 2,
+          "alleles": "KIR2DL1*00401, KIR2DL1*00302"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[0]"
+      }
+    },
+    {
+      "id": "kir-KIR2DL2",
+      "text": {
+        "key": "kir-gene-absent",
+        "args": {
+          "gene": "KIR2DL2"
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[1]"
+      }
+    },
+    {
+      "id": "kir-KIR2DL3",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR2DL3",
+          "copies": 1,
+          "alleles": "KIR2DL3*00101"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[2]"
+      }
+    },
+    {
+      "id": "kir-KIR2DL4",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR2DL4",
+          "copies": 3,
+          "alleles": "KIR2DL4*00501, KIR2DL4*00501, KIR2DL4*00501"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[3]"
+      }
+    },
+    {
+      "id": "kir-KIR2DL5",
+      "text": {
+        "key": "kir-gene-absent",
+        "args": {
+          "gene": "KIR2DL5"
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[4]"
+      }
+    },
+    {
+      "id": "kir-KIR2DP1",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR2DP1",
+          "copies": 2,
+          "alleles": "KIR2DP1*00201, KIR2DP1*00106"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-7"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[5]"
+      }
+    },
+    {
+      "id": "kir-KIR2DS1",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR2DS1",
+          "copies": 2,
+          "alleles": "KIR2DS1*00201, KIR2DS1*00201"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[6]"
+      }
+    },
+    {
+      "id": "kir-KIR2DS2",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR2DS2",
+          "copies": 1,
+          "alleles": "KIR2DS2"
+        }
+      },
+      "certainty": {
+        "level": "none",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-gene"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[7]"
+      }
+    },
+    {
+      "id": "kir-KIR2DS3",
+      "text": {
+        "key": "kir-gene-absent",
+        "args": {
+          "gene": "KIR2DS3"
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[8]"
+      }
+    },
+    {
+      "id": "kir-KIR2DS4",
+      "text": {
+        "key": "kir-gene-absent",
+        "args": {
+          "gene": "KIR2DS4"
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[9]"
+      }
+    },
+    {
+      "id": "cn-KIR2DS5",
+      "text": {
+        "key": "kir-cn-uncertain",
+        "args": {
+          "gene": "KIR2DS5",
+          "ratio": "1.59"
+        }
+      },
+      "certainty": {
+        "level": "partial"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[10]"
+      }
+    },
+    {
+      "id": "kir-KIR2DS5",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR2DS5",
+          "copies": 2,
+          "alleles": "KIR2DS5*00201, KIR2DS5*00201"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[10]"
+      }
+    },
+    {
+      "id": "kir-KIR3DL1",
+      "text": {
+        "key": "kir-gene-absent",
+        "args": {
+          "gene": "KIR3DL1"
+        }
+      },
+      "certainty": {
+        "level": "certain"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[11]"
+      }
+    },
+    {
+      "id": "kir-KIR3DL2",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR3DL2",
+          "copies": 2,
+          "alleles": "KIR3DL2*00701, KIR3DL2*00701"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[12]"
+      }
+    },
+    {
+      "id": "kir-KIR3DL3",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR3DL3",
+          "copies": 2,
+          "alleles": "KIR3DL3*00301, KIR3DL3*00101"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[13]"
+      }
+    },
+    {
+      "id": "kir-KIR3DP1",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR3DP1",
+          "copies": 3,
+          "alleles": "KIR3DP1, KIR3DP1, KIR3DP1"
+        }
+      },
+      "certainty": {
+        "level": "none",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-gene"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-gene"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-gene"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[14]"
+      }
+    },
+    {
+      "id": "cn-KIR3DS1",
+      "text": {
+        "key": "kir-cn-uncertain",
+        "args": {
+          "gene": "KIR3DS1",
+          "ratio": "2.45"
+        }
+      },
+      "certainty": {
+        "level": "partial"
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[15]"
+      }
+    },
+    {
+      "id": "kir-KIR3DS1",
+      "text": {
+        "key": "kir-gene",
+        "args": {
+          "gene": "KIR3DS1",
+          "copies": 2,
+          "alleles": "KIR3DS1*01301, KIR3DS1*01301"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "per_copy": [
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          },
+          {
+            "key": "certainty-res",
+            "args": {
+              "res": {
+                "key": "res-5"
+              }
+            }
+          }
+        ]
+      },
+      "source": {
+        "file": "HG002.json",
+        "path": "copy_number[15]"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "copy_number",
+      "kind": "table",
+      "title": {
+        "key": "table-cn"
+      },
+      "columns": [
+        {
+          "key": "col-gene"
+        },
+        {
+          "key": "col-copies"
+        },
+        {
+          "key": "col-ratio"
+        },
+        {
+          "key": "col-cn-certain"
+        }
+      ],
+      "rows": [
+        [
+          "KIR2DL1",
+          2,
+          1.91,
+          true
+        ],
+        [
+          "KIR2DL2",
+          0,
+          0.0,
+          true
+        ],
+        [
+          "KIR2DL3",
+          1,
+          1.09,
+          true
+        ],
+        [
+          "KIR2DL4",
+          3,
+          2.91,
+          true
+        ],
+        [
+          "KIR2DL5",
+          0,
+          0.14,
+          true
+        ],
+        [
+          "KIR2DP1",
+          2,
+          1.82,
+          true
+        ],
+        [
+          "KIR2DS1",
+          2,
+          1.86,
+          true
+        ],
+        [
+          "KIR2DS2",
+          1,
+          0.77,
+          true
+        ],
+        [
+          "KIR2DS3",
+          0,
+          0.0,
+          true
+        ],
+        [
+          "KIR2DS4",
+          0,
+          0.0,
+          true
+        ],
+        [
+          "KIR2DS5",
+          2,
+          1.59,
+          false
+        ],
+        [
+          "KIR3DL1",
+          0,
+          0.0,
+          true
+        ],
+        [
+          "KIR3DL2",
+          2,
+          1.82,
+          true
+        ],
+        [
+          "KIR3DL3",
+          2,
+          1.91,
+          true
+        ],
+        [
+          "KIR3DP1",
+          3,
+          2.82,
+          true
+        ],
+        [
+          "KIR3DS1",
+          2,
+          2.45,
+          false
+        ]
+      ]
+    },
+    {
+      "id": "copies",
+      "kind": "table",
+      "title": {
+        "key": "table-copies"
+      },
+      "columns": [
+        {
+          "key": "col-gene"
+        },
+        {
+          "key": "col-allele"
+        },
+        {
+          "key": "col-certain"
+        },
+        {
+          "key": "col-resolution"
+        },
+        {
+          "key": "col-equal"
+        }
+      ],
+      "rows": [
+        [
+          "KIR2DL1",
+          "KIR2DL1*0040107",
+          "KIR2DL1*00401",
+          "5",
+          "KIR2DL1*0040101, KIR2DL1*0040103, KIR2DL1*0040104, KIR2DL1*0040105, KIR2DL1*0040106, KIR2DL1*0040108, KIR2DL1*0040109, KIR2DL1*0040110, KIR2DL1*0040112, KIR2DL1*0040113, KIR2DL1*0040114, KIR2DL1*0040115, KIR2DL1*0040116, KIR2DL1*0040117, KIR2DL1*0040118, KIR2DL1*0040120, KIR2DL1*0040121, KIR2DL1*0040123, KIR2DL1*0040125, KIR2DL1*0040127, KIR2DL1*0040130, KIR2DL1*0040131, KIR2DL1*0040133, KIR2DL1*0040134, KIR2DL1*0040135, KIR2DL1*0040136"
+        ],
+        [
+          "KIR2DL1",
+          "KIR2DL1*0030245",
+          "KIR2DL1*00302",
+          "5",
+          "KIR2DL1*0030203, KIR2DL1*0030221, KIR2DL1*0030244, KIR2DL1*0030246, KIR2DL1*0030247, KIR2DL1*0030265, KIR2DL1*0030283"
+        ],
+        [
+          "KIR2DL3",
+          "KIR2DL3*0010113",
+          "KIR2DL3*00101",
+          "5",
+          "KIR2DL3*0010103, KIR2DL3*0010104, KIR2DL3*0010105, KIR2DL3*0010106, KIR2DL3*0010107, KIR2DL3*0010108, KIR2DL3*0010109, KIR2DL3*0010112, KIR2DL3*0010115"
+        ],
+        [
+          "KIR2DL4",
+          "KIR2DL4*0050101",
+          "KIR2DL4*00501",
+          "5",
+          "KIR2DL4*0050104, KIR2DL4*0050105, KIR2DL4*0050106"
+        ],
+        [
+          "KIR2DL4",
+          "KIR2DL4*0050101",
+          "KIR2DL4*00501",
+          "5",
+          "KIR2DL4*0050104, KIR2DL4*0050105, KIR2DL4*0050106"
+        ],
+        [
+          "KIR2DL4",
+          "KIR2DL4*0050101",
+          "KIR2DL4*00501",
+          "5",
+          "KIR2DL4*0050104, KIR2DL4*0050105, KIR2DL4*0050106"
+        ],
+        [
+          "KIR2DP1",
+          "KIR2DP1*0020120",
+          "KIR2DP1*00201",
+          "5",
+          "KIR2DP1*0020101, KIR2DP1*0020102, KIR2DP1*0020103, KIR2DP1*0020104, KIR2DP1*0020105, KIR2DP1*0020106, KIR2DP1*0020107, KIR2DP1*0020108, KIR2DP1*0020109, KIR2DP1*0020113, KIR2DP1*0020114, KIR2DP1*0020115, KIR2DP1*0020118, KIR2DP1*0020119, KIR2DP1*0020121, KIR2DP1*0020122, KIR2DP1*0020124, KIR2DP1*0020125, KIR2DP1*0020126"
+        ],
+        [
+          "KIR2DP1",
+          "KIR2DP1*00106",
+          "KIR2DP1*00106",
+          "7",
+          ""
+        ],
+        [
+          "KIR2DS1",
+          "KIR2DS1*0020101",
+          "KIR2DS1*00201",
+          "5",
+          "KIR2DS1*0020102, KIR2DS1*0020103, KIR2DS1*0020104, KIR2DS1*0020106, KIR2DS1*0020108, KIR2DS1*0020115, KIR2DS1*0020116, KIR2DS1*0020117, KIR2DS1*0020119, KIR2DS1*0020120, KIR2DS1*0020121, KIR2DS1*0020124, KIR2DS1*0020129, KIR2DS1*0020131, KIR2DS1*0020133"
+        ],
+        [
+          "KIR2DS1",
+          "KIR2DS1*0020101",
+          "KIR2DS1*00201",
+          "5",
+          "KIR2DS1*0020102, KIR2DS1*0020103, KIR2DS1*0020104, KIR2DS1*0020106, KIR2DS1*0020108, KIR2DS1*0020115, KIR2DS1*0020116, KIR2DS1*0020117, KIR2DS1*0020119, KIR2DS1*0020120, KIR2DS1*0020121, KIR2DS1*0020124, KIR2DS1*0020129, KIR2DS1*0020131, KIR2DS1*0020133"
+        ],
+        [
+          "KIR2DS2",
+          "KIR2DS2*0010102",
+          "KIR2DS2",
+          "gene",
+          "KIR2DS2*0010101, KIR2DS2*0010105, KIR2DS2*0010109, KIR2DS2*0010111, KIR2DS2*0010112, KIR2DS2*0010113, KIR2DS2*0010114, KIR2DS2*0010115, KIR2DS2*0010116, KIR2DS2*0010117, KIR2DS2*0010119, KIR2DS2*0010120, KIR2DS2*0010121, KIR2DS2*0010122, KIR2DS2*0010124, KIR2DS2*0010125, KIR2DS2*0010127, KIR2DS2*0010128, KIR2DS2*0010129, KIR2DS2*0010130, KIR2DS2*00102, KIR2DS2*00105, KIR2DS2*003, KIR2DS2*005, KIR2DS2*00601, KIR2DS2*00602, KIR2DS2*0200104"
+        ],
+        [
+          "KIR2DS5",
+          "KIR2DS5*0020111",
+          "KIR2DS5*00201",
+          "5",
+          "KIR2DS5*0020101, KIR2DS5*0020102, KIR2DS5*0020103, KIR2DS5*0020104, KIR2DS5*0020106, KIR2DS5*0020108, KIR2DS5*0020113, KIR2DS5*0020115, KIR2DS5*0020119, KIR2DS5*0020125, KIR2DS5*0020126, KIR2DS5*0020129, KIR2DS5*0020130, KIR2DS5*0020131"
+        ],
+        [
+          "KIR2DS5",
+          "KIR2DS5*0020111",
+          "KIR2DS5*00201",
+          "5",
+          "KIR2DS5*0020101, KIR2DS5*0020102, KIR2DS5*0020103, KIR2DS5*0020104, KIR2DS5*0020106, KIR2DS5*0020108, KIR2DS5*0020113, KIR2DS5*0020115, KIR2DS5*0020119, KIR2DS5*0020125, KIR2DS5*0020126, KIR2DS5*0020129, KIR2DS5*0020130, KIR2DS5*0020131"
+        ],
+        [
+          "KIR3DL2",
+          "KIR3DL2*0070110",
+          "KIR3DL2*00701",
+          "5",
+          "KIR3DL2*0070101, KIR3DL2*0070102, KIR3DL2*0070103, KIR3DL2*0070104, KIR3DL2*0070105, KIR3DL2*0070106, KIR3DL2*0070107, KIR3DL2*0070108, KIR3DL2*0070109, KIR3DL2*0070111, KIR3DL2*0070112, KIR3DL2*0070113"
+        ],
+        [
+          "KIR3DL2",
+          "KIR3DL2*0070110",
+          "KIR3DL2*00701",
+          "5",
+          "KIR3DL2*0070101, KIR3DL2*0070102, KIR3DL2*0070103, KIR3DL2*0070104, KIR3DL2*0070105, KIR3DL2*0070106, KIR3DL2*0070107, KIR3DL2*0070108, KIR3DL2*0070109, KIR3DL2*0070111, KIR3DL2*0070112, KIR3DL2*0070113"
+        ],
+        [
+          "KIR3DL3",
+          "KIR3DL3*0030106",
+          "KIR3DL3*00301",
+          "5",
+          "KIR3DL3*0030101, KIR3DL3*0030102, KIR3DL3*0030103, KIR3DL3*0030105, KIR3DL3*0030107, KIR3DL3*0030108, KIR3DL3*0030109, KIR3DL3*0030112"
+        ],
+        [
+          "KIR3DL3",
+          "KIR3DL3*0010101",
+          "KIR3DL3*00101",
+          "5",
+          "KIR3DL3*0010102, KIR3DL3*0010104"
+        ],
+        [
+          "KIR3DP1",
+          "KIR3DP1*0030202",
+          "KIR3DP1",
+          "gene",
+          "KIR3DP1*0030201, KIR3DP1*0030203, KIR3DP1*0030204, KIR3DP1*0030205, KIR3DP1*0030206, KIR3DP1*0030207, KIR3DP1*0030208, KIR3DP1*0030209, KIR3DP1*0030210, KIR3DP1*0030211, KIR3DP1*0030212, KIR3DP1*0030213, KIR3DP1*0030214, KIR3DP1*0030215, KIR3DP1*0030216, KIR3DP1*0030217, KIR3DP1*0030218, KIR3DP1*0030219, KIR3DP1*0030220, KIR3DP1*0030221"
+        ],
+        [
+          "KIR3DP1",
+          "KIR3DP1*0030101",
+          "KIR3DP1",
+          "gene",
+          "KIR3DP1*0030102, KIR3DP1*0030103, KIR3DP1*0030105"
+        ],
+        [
+          "KIR3DP1",
+          "KIR3DP1*004",
+          "KIR3DP1",
+          "gene",
+          ""
+        ],
+        [
+          "KIR3DS1",
+          "KIR3DS1*0130101",
+          "KIR3DS1*01301",
+          "5",
+          "KIR3DS1*0130103, KIR3DS1*0130104, KIR3DS1*0130105, KIR3DS1*0130106, KIR3DS1*0130107, KIR3DS1*0130108, KIR3DS1*0130109, KIR3DS1*0130110, KIR3DS1*0130111, KIR3DS1*0130112, KIR3DS1*0130113, KIR3DS1*0130114, KIR3DS1*0130115, KIR3DS1*0130116, KIR3DS1*0130117, KIR3DS1*0130118, KIR3DS1*0130119, KIR3DS1*0130120, KIR3DS1*0130121, KIR3DS1*0130122, KIR3DS1*0130123, KIR3DS1*0130124, KIR3DS1*0130125, KIR3DS1*0130126, KIR3DS1*0130127, KIR3DS1*0130128, KIR3DS1*0130129, KIR3DS1*0130130, KIR3DS1*0130131, KIR3DS1*0130132"
+        ],
+        [
+          "KIR3DS1",
+          "KIR3DS1*0130101",
+          "KIR3DS1*01301",
+          "5",
+          "KIR3DS1*0130103, KIR3DS1*0130104, KIR3DS1*0130105, KIR3DS1*0130106, KIR3DS1*0130107, KIR3DS1*0130108, KIR3DS1*0130109, KIR3DS1*0130110, KIR3DS1*0130111, KIR3DS1*0130112, KIR3DS1*0130113, KIR3DS1*0130114, KIR3DS1*0130115, KIR3DS1*0130116, KIR3DS1*0130117, KIR3DS1*0130118, KIR3DS1*0130119, KIR3DS1*0130120, KIR3DS1*0130121, KIR3DS1*0130122, KIR3DS1*0130123, KIR3DS1*0130124, KIR3DS1*0130125, KIR3DS1*0130126, KIR3DS1*0130127, KIR3DS1*0130128, KIR3DS1*0130129, KIR3DS1*0130130, KIR3DS1*0130131, KIR3DS1*0130132"
+        ]
+      ]
+    },
+    {
+      "id": "resolution",
+      "kind": "chart",
+      "title": {
+        "key": "chart-resolution"
+      },
+      "chart": {
+        "type": "bar",
+        "x": {
+          "label": {
+            "key": "col-resolution"
+          },
+          "values": [
+            "gene",
+            "3",
+            "5",
+            "7"
+          ]
+        },
+        "y": {
+          "label": {
+            "key": "chart-copies"
+          },
+          "values": [
+            4,
+            0,
+            17,
+            1
+          ]
+        }
+      }
+    }
+  ],
+  "quality": {
+    "ok": false,
+    "items": [
+      {
+        "id": "flank_depth",
+        "label": {
+          "key": "qc-depth"
+        },
+        "value": 44.0,
+        "ok": true,
+        "requirement": {
+          "key": "qc-depth-req"
+        }
+      },
+      {
+        "id": "copy_number_certain",
+        "label": {
+          "key": "qc-cn"
+        },
+        "value": false,
+        "ok": false,
+        "requirement": {
+          "key": "qc-cn-req"
+        }
+      },
+      {
+        "id": "ipd_kir",
+        "label": {
+          "key": "qc-release"
+        },
+        "value": "2.15.0",
+        "ok": true,
+        "requirement": {
+          "key": "qc-release-req"
+        }
+      },
+      {
+        "id": "pairs",
+        "label": {
+          "key": "qc-pairs"
+        },
+        "value": 142820,
+        "ok": null,
+        "requirement": {
+          "key": "qc-info"
+        }
+      },
+      {
+        "id": "pairs_kept",
+        "label": {
+          "key": "qc-kept"
+        },
+        "value": 30563,
+        "ok": null,
+        "requirement": {
+          "key": "qc-info"
+        }
+      }
+    ]
+  },
+  "method": {
+    "text": {
+      "key": "method-text"
+    },
+    "paper": {
+      "text": {
+        "key": "method-paper",
+        "args": {
+          "link": "https://doi.org/10.5281/zenodo.24661388"
+        }
+      },
+      "doi": "10.5281/zenodo.24661388",
+      "url": "https://github.com/pjlabsdev/kir-wgs"
+    }
+  },
+  "validation": [
+    {
+      "id": "dev",
+      "text": {
+        "key": "val-dev",
+        "args": {
+          "samples": 78,
+          "cn_ok": 1235,
+          "cn_n": 1248,
+          "ok3": 1357,
+          "known3": 1409,
+          "cert3": 1091,
+          "cert3_wrong": 13
+        }
+      },
+      "source": "validation/results/dev"
+    },
+    {
+      "id": "check",
+      "text": {
+        "key": "val-check",
+        "args": {
+          "samples": 145,
+          "cn_ok": 2288,
+          "cn_n": 2320,
+          "ok3": 2597,
+          "known3": 2684,
+          "cert3": 2150,
+          "cert3_wrong": 11
+        }
+      },
+      "source": "validation/results/check"
+    },
+    {
+      "id": "unseen",
+      "text": {
+        "key": "val-unseen",
+        "args": {
+          "samples": 57,
+          "cn_ok": 901,
+          "cn_n": 912,
+          "ok3": 983,
+          "known3": 1035,
+          "cert3": 771,
+          "cert3_wrong": 11
+        }
+      },
+      "source": "validation/results/unseen"
+    }
+  ],
+  "limits": [
+    {
+      "text": {
+        "key": "limit-phase"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-new"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-2dl5"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-cn-uncertain",
+        "args": {
+          "genes": "KIR2DS5, KIR3DS1"
+        }
+      },
+      "sample": true
+    }
+  ],
+  "references": [
+    {
+      "id": "kir-wgs",
+      "apa": "Jungwirth, P. (2026). kir-wgs: KIR copy number and allele typing from whole-genome sequencing (Version 1.0.0) [Computer software]. Zenodo.",
+      "doi": "10.5281/zenodo.24661388"
+    },
+    {
+      "id": "ipd",
+      "apa": "Robinson, J., Waller, M. J., Stoehr, P., & Marsh, S. G. E. (2005). IPD—the Immuno Polymorphism Database. Nucleic Acids Research, 33(suppl_1), D523–D526.",
+      "doi": "10.1093/nar/gki032"
+    },
+    {
+      "id": "kir-nomenclature",
+      "apa": "Marsh, S. G. E., Parham, P., Dupont, B., et al. (2003). Killer-cell immunoglobulin-like receptor (KIR) nomenclature report, 2002. Tissue Antigens, 62(1), 79–86.",
+      "doi": "10.1034/j.1399-0039.2003.00072.x"
+    },
+    {
+      "id": "hprc",
+      "apa": "Liao, W.-W., Asri, M., Ebler, J., et al. (2023). A draft human pangenome reference. Nature, 617, 312–324.",
+      "doi": "10.1038/s41586-023-05896-x"
+    },
+    {
+      "id": "kir-ld",
+      "apa": "Gourraud, P.-A., Meenagh, A., Cambon-Thomsen, A., & Middleton, D. (2010). Linkage disequilibrium organization of the human KIR superlocus: implications for KIR data analyses. Immunogenetics, 62(11), 729–740.",
+      "doi": "10.1007/s00251-010-0478-4"
+    },
+    {
+      "id": "hgsvc",
+      "apa": "Logsdon, G. A., Ebert, P., Audano, P. A., et al. (2025). Complex genetic variation in nearly complete human genomes. Nature, 644, 430–441."
+    }
+  ],
+  "messages": {
+    "de": "title = KIR-Typisierung\nruo = Nur für Forschung (RUO). Kein Medizinprodukt. Vor jeder medizinischen Entscheidung ist eine Bestätigung durch ein akkreditiertes Labor nötig.\nsec-findings = Kernaussagen\nsec-results = Ergebnisse\nsec-quality = Qualität des Laufs\nsec-method = Methode\nsec-validation = Validierungsstand\nsec-limits = Grenzen\nsec-references = Literatur\nkir-genotype-aa = KIR-Genotyp A/A: kein Gen, das nur B-Haplotypen tragen\nkir-genotype-bx = KIR-Genotyp B/x: vorhanden sind { $genes }\nkir-gene = { $gene }, Kopienzahl { $copies }: { $alleles }\nkir-gene-absent = { $gene }: nicht vorhanden\nkir-cn-uncertain = { $gene }: Kopienzahl unsicher (Verhältnis { $ratio })\ncertainty-res = gesichert: { $res }\nres-7 = ganzer Name\nres-5 = 5 Stellen (kodierende Sequenz)\nres-3 = 3 Stellen (Protein)\nres-gene = nur das Gen\ncol-gene = Gen\ncol-copies = Kopien\ncol-ratio = Kopienverhältnis\ncol-cn-certain = Kopienzahl sicher\ncol-allele = Bestes Allel\ncol-certain = Gesicherter Name\ncol-resolution = Auflösung\ncol-equal = Gleich gute Allele\ntable-copies = Alle Genkopien\ntable-cn = Kopienzahl je Gen\nchart-resolution = Genkopien nach gesicherter Auflösung\nchart-copies = Genkopien\nqc-depth = Tiefe der Flanken (31-mere)\nqc-depth-req = Bezug für zwei Kopien; mindestens 8, darunter ist das Verfahren nicht geprüft\nqc-cn = Kopienzahl aller Gene sicher\nqc-cn-req = Verhältnis weniger als 0,3 von einer ganzen Zahl entfernt\nqc-release = IPD-KIR-Version\nqc-release-req = Version der Datenbank bekannt\nqc-pairs = Read-Paare gelesen\nqc-kept = Read-Paare mit KIR-Sequenz\nqc-info = zur Information\nmethod-text = Die Kopienzahl jedes KIR-Gens folgt aus der Tiefe genspezifischer 31-mere im Verhältnis zu zwei Flanken der KIR-Region. Danach wählt das Programm für alle Genkopien gemeinsam die Allele der IPD-KIR-Datenbank, die die Reads am besten erklären, und gibt je Kopie nur die Stellen als gesichert an, in denen alle nicht ausgeschlossenen Allele übereinstimmen. Zeigen die Reads einer Kopie eine Stelle in der kodierenden Sequenz, die das genannte Allel nicht hat, gilt höchstens das Protein (3 Stellen) als gesichert, bei geänderter Aminosäure nur das Gen.\nmethod-paper = Forschungsbericht und Software: { $link }\nval-dev = { $samples } Genome mit assemblierten Haplotypen (HPRC, Entwicklung): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }\nval-check = { $samples } weitere Genome (HPRC, Prüfsatz): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }\nval-unseen = { $samples } ungesehene Genome (HGSVC, einmal mit der eingefrorenen Version gemessen): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }\nlimit-phase = Welche Allele auf demselben Chromosom liegen (Haplotyp), lässt sich mit kurzen Reads nicht sicher bestimmen; bei zwei Kopien eines Gens kann die Aufteilung der Stellen auf die Kopien offen sein.\nlimit-new = Allele, die nicht in IPD-KIR stehen, werden als das nächste bekannte Allel angegeben; die gesicherte Auflösung ist dann kürzer.\nlimit-2dl5 = KIR2DL5A und KIR2DL5B werden für die Kopienzahl zusammengezählt (KIR2DL5).\nlimit-cn-uncertain = Unsichere Kopienzahl in dieser Probe: { $genes }.\n",
+    "en": "title = KIR typing\nruo = Research use only (RUO). Not a medical device. Any medical decision needs confirmation by an accredited laboratory.\nsec-findings = Key findings\nsec-results = Results\nsec-quality = Run quality\nsec-method = Method\nsec-validation = Validation\nsec-limits = Limits\nsec-references = References\nkir-genotype-aa = KIR genotype A/A: no gene that only B haplotypes carry\nkir-genotype-bx = KIR genotype B/x: present are { $genes }\nkir-gene = { $gene }, copy number { $copies }: { $alleles }\nkir-gene-absent = { $gene }: absent\nkir-cn-uncertain = { $gene }: copy number uncertain (ratio { $ratio })\ncertainty-res = certain: { $res }\nres-7 = the whole name\nres-5 = 5 digits (coding sequence)\nres-3 = 3 digits (protein)\nres-gene = the gene only\ncol-gene = Gene\ncol-copies = Copies\ncol-ratio = Copy ratio\ncol-cn-certain = Copy number certain\ncol-allele = Best allele\ncol-certain = Certain name\ncol-resolution = Resolution\ncol-equal = Equally good alleles\ntable-copies = All gene copies\ntable-cn = Copy number per gene\nchart-resolution = Gene copies by certain resolution\nchart-copies = Gene copies\nqc-depth = Depth of the flanks (31-mers)\nqc-depth-req = reference for two copies; at least 8, the method is not validated below\nqc-cn = Copy number of every gene certain\nqc-cn-req = ratio less than 0.3 from a whole number\nqc-release = IPD-KIR release\nqc-release-req = release of the database known\nqc-pairs = Read pairs read\nqc-kept = Read pairs with KIR sequence\nqc-info = for information\nmethod-text = The copy number of every KIR gene follows from the depth of gene-specific 31-mers relative to two flanks of the KIR region. The program then chooses, for all gene copies together, the alleles of the IPD-KIR database that explain the reads best, and reports per copy as certain only the digits in which all alleles not ruled out agree. When the reads of a copy show a site in the coding sequence that the named allele does not have, at most the protein (3 digits) counts as certain, and only the gene when the amino acid changes.\nmethod-paper = Research report and software: { $link }\nval-dev = { $samples } genomes with assembled haplotypes (HPRC, development): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }\nval-check = { $samples } further genomes (HPRC, check set): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }\nval-unseen = { $samples } unseen genomes (HGSVC, measured once with the frozen version): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }\nlimit-phase = Which alleles lie on the same chromosome (haplotype) cannot be determined reliably with short reads; with two copies of a gene the split of the sites between the copies can stay open.\nlimit-new = Alleles that are not in IPD-KIR are given as the nearest known allele; the certain resolution is then shorter.\nlimit-2dl5 = KIR2DL5A and KIR2DL5B are counted together for the copy number (KIR2DL5).\nlimit-cn-uncertain = Uncertain copy number in this sample: { $genes }.\n"
+  },
+  "checksum": {
+    "algorithm": "crc32",
+    "scope": "the part as compact JSON without this field",
+    "value": "57bcdfa4"
+  }
+}

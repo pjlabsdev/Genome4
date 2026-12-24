@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Chromosomenpaare in der Akzentfarbe von PJ Labs; Rand nach Apples Raster (824 von 1024). -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B979E"/>
+      <stop offset="1" stop-color="#005F65"/>
+    </linearGradient>
+    <clipPath id="a"><rect x="282" y="232" width="120" height="250" rx="60"/><rect x="282" y="502" width="120" height="290" rx="60"/></clipPath>
+    <clipPath id="b"><rect x="452" y="292" width="120" height="190" rx="60"/><rect x="452" y="502" width="120" height="230" rx="60"/></clipPath>
+    <clipPath id="c"><rect x="622" y="352" width="120" height="130" rx="60"/><rect x="622" y="502" width="120" height="170" rx="60"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#g)"/>
+  <g clip-path="url(#a)"><path fill="#fff" d="M282 232h120v560H282z"/><path fill="#4FD1C5" d="M282 322h120v56H282zM282 590h120v84H282z"/></g>
+  <g clip-path="url(#b)"><path fill="#fff" d="M452 292h120v440H452z"/><path fill="#4FD1C5" d="M452 372h120v40H452zM452 610h120v50H452z"/></g>
+  <g clip-path="url(#c)"><path fill="#fff" d="M622 352h120v320H622z"/><path fill="#F2B765" d="M622 566h120v44H622z"/></g>
+</svg>

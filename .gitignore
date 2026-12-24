@@ -6,4 +6,7 @@
 *.fastq.gz
 .DS_Store
 !crates/gc-io/tests/data/*.cram
+# Kleiner Ausschnitt der öffentlichen GIAB-Probe HG002 für die Tests; andere BAM bleiben draußen.
+!/crates/genome-engine/tests/daten/apoe_hg002.bam
+!/crates/genome-engine/tests/daten/apoe_hg002.bam.bai
 /paket-speicher
