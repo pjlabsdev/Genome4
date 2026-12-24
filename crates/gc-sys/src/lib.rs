@@ -273,6 +273,30 @@ pub fn center_window_buttons(height: f64) {
     let _ = height;
 }
 
+/// Hat der Prozessor die Befehle, die die Verschlüsselung in `gc-data` (graviola) voraussetzt?
+pub fn has_crypto_extensions() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::is_x86_feature_detected as has;
+        has!("aes")
+            && has!("pclmulqdq")
+            && has!("bmi1")
+            && has!("bmi2")
+            && has!("adx")
+            && has!("avx")
+            && has!("avx2")
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        use std::arch::is_aarch64_feature_detected as has;
+        has!("neon") && has!("aes") && has!("pmull") && has!("sha2")
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        false
+    }
+}
+
 /// Wurde das Programm von außen gebeten aufzuhören (SIGTERM, SIGINT, SIGHUP)?
 static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -375,4 +399,14 @@ pub fn terminate(pid: u32) {
     }
     #[cfg(not(unix))]
     let _ = pid;
+}
+
+#[cfg(test)]
+mod disk_tests {
+    #[test]
+    fn free_space_is_known_for_an_existing_folder_only() {
+        let free = super::free_disk_bytes(&std::env::temp_dir()).expect("freier Platz");
+        assert!(free > 0);
+        assert!(super::free_disk_bytes(std::path::Path::new("gibt/es/nicht")).is_none());
+    }
 }

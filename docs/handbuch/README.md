@@ -42,6 +42,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [`genome bam-index`](werkzeuge/bam-index.md)
 - [`genome flagstat`](werkzeuge/flagstat.md)
 - [`genome fq2bam`](werkzeuge/fq2bam.md)
+- [`genome data`](werkzeuge/data.md)
 - [Vorlage für neue Werkzeugseiten](werkzeuge/vorlage.md)
 
 ### Verfahren

@@ -264,6 +264,8 @@ enum Command {
         #[command(subcommand)]
         command: IndexCommand,
     },
+    /// Referenz, Index und Datenbanken laden, prüfen und bauen.
+    Data(gc_data::cli::DataArgs),
 }
 
 #[derive(Subcommand)]
@@ -3152,6 +3154,26 @@ fn main() -> Result<()> {
                     gc_log::run_end(false, json!({ "fehler": format!("{e:#}") }));
                     return Err(e);
                 }
+            }
+        }
+        Command::Data(args) => {
+            let build = |fasta: &std::path::Path, index: &std::path::Path| {
+                let options = IndexBuildOptions {
+                    variante: "standard",
+                    wanted: &[],
+                    pruefen: 100_000,
+                    verfahren: "auto",
+                    block_mio: 96,
+                    kerne: 0,
+                    vollpruefung: false,
+                };
+                index_build(fasta, index, &options)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:#}"))
+            };
+            let code = gc_data::cli::run(args, &build);
+            if code != 0 {
+                std::process::exit(code);
             }
         }
         Command::Index { command } => match command {

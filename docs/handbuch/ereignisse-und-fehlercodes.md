@@ -14,7 +14,7 @@ Kennungen sind fest: sie ändern ihre Bedeutung nicht. Neue kommen hinzu.
 | `LAUF.FERTIG` | info | Lauf erfolgreich beendet | Zusammenfassung des Werkzeugs |
 | `LAUF.FEHLGESCHLAGEN` | error | Lauf mit Fehler beendet | `fehler` |
 | `STUFE.START` | info | Stufe beginnt (Name in `msg`) | je Stufe |
-| `STUFE.LEBT` | info | Lebenszeichen einer laufenden Stufe (die Uhr wird in Schleifen nur bei jedem 1024. Durchlauf gelesen) | Fortschritt, `sekunden`, `speicher_spitze_bytes` |
+| `STUFE.LEBT` | info | Lebenszeichen einer laufenden Stufe (die Uhr wird in Schleifen nur bei jedem 1024. Durchlauf gelesen) | Fortschritt, bei manchen Stufen mit `done`, `total`, `unit`, `eta_s`; `sekunden`, `speicher_spitze_bytes` |
 | `STUFE.ENDE` | info | Stufe fertig | Zahlen der Stufe, `sekunden`, `speicher_spitze_bytes` |
 | `STUFE.ABGEBROCHEN` | error | Stufe wurde ohne Abschluss verlassen | `sekunden` |
 | `PROGRAMM.ABSTURZ` | error | Fehler im Programm selbst | `wo.quelltext`, `ursache`, `was_tun` |
@@ -85,6 +85,38 @@ Stufen des Sortierens: `sort.lesen` (lesen, im Speicher sortieren, Teile schreib
 `sort.schreiben` (zusammenführen und BAM schreiben). Stufe des Markierens: `markdup.durchlauf`. Stufe des BAM-Index: `bamindex.lesen`. Stufen von `fq2bam`: `fq2bam.trimmen_vorbereiten` (nur mit `--trimmen`), `fq2bam.index_laden`, `fq2bam.strobe_index` (nur mit `--strobeweg an`),
 `fq2bam.ausrichten`, `fq2bam.zusammenfuehren`, danach `bamindex.lesen` (mit dem Überblick). Stufe von `bam-bericht`: `bericht.lesen`. Stufen von `trim`:
 `fq2bam.trimmen_vorbereiten`, `trim.schreiben`.
+
+## Daten (`genome data`)
+
+| Kennung | Stufe | Bedeutung | Was tun |
+|---|---|---|---|
+| `DATEN.PLAN` | info | Teile des Laufs, nötiger und freier Platz | |
+| `DATEN.VORHANDEN` | info | der Teil ist schon fertig und wird übergangen | |
+| `DATEN.TEIL_BEGINNT` | info | ein Teil wird geladen und gebaut | |
+| `DATEN.TEIL_FERTIG` | info | der Teil ist fertig, geprüft und eingetragen | |
+| `DATEN.FORTSCHRITT` | info | Fortschritt, höchstens alle zwei Sekunden: `teil`, `stufe`, `done`, `total`, `unit`, `eta_s` | |
+| `DATEN.FORTGESETZT` | info | ein früher begonnener Download geht weiter, mit den vorhandenen Bytes | |
+| `DATEN.NEUER_VERSUCH` | warn | Verbindung abgerissen, neuer Versuch nach der genannten Wartezeit | |
+| `DATEN.QUELLE_AUSGEFALLEN` | warn | eine Quelle der Referenz ist nicht brauchbar, die nächste ist an der Reihe | |
+| `DATEN.WENIG_SPEICHER` | warn | unter 16 GB Arbeitsspeicher; der Index-Bau kann lange dauern | andere Programme schließen |
+| `DATEN.PROGRAMMZEILE` | debug | eine Zeile aus der Ausgabe eines gestarteten Programms | |
+| `DATEN.GEPRUEFT` | info | `verify`: alle Prüfsummen eines Teils stimmen | |
+| `DATEN.GESPERRT` | error | ein anderer Lauf arbeitet in diesem Datenordner | warten oder den anderen Lauf beenden |
+| `DATEN.KEIN_PLATZ` | error | zu wenig freier Platz, nötig und frei stehen dabei | Platz schaffen oder `--data-dir` auf einen anderen Datenträger |
+| `DATEN.DATEI` | error | Datei nicht lesbar oder nicht schreibbar, Datenträger voll oder getrennt | Platz, Rechte und Verbindung prüfen, neu starten |
+| `DATEN.PROZESSOR` | error | der Prozessor kann die Verschlüsselung für den Download nicht rechnen | Referenz auf einem anderen Rechner laden, `--from` |
+| `DATEN.NETZ` | error | Quelle nicht erreichbar oder in anderer Größe | Verbindung prüfen, neu starten |
+| `DATEN.PRUEFSUMME` | error | eine geladene Datei hat zweimal eine falsche SHA-256 | später oder aus einem anderen Netz versuchen |
+| `DATEN.REFERENZ_FALSCH` | error | die FASTA ist nicht GRCh38 no_alt plus hs38d1 oder beschädigt; die Stelle steht in der Meldung | andere Datei angeben oder `--from` weglassen |
+| `DATEN.REFERENZ_FEHLT` | error | der Index braucht die Referenz | erst `genome data get ref` |
+| `DATEN.INDEX` | error | Index-Bau gescheitert, oder das Ergebnis weicht vom Sollwert ab | Arbeitsspeicher und Platz prüfen, neu starten |
+| `DATEN.PROGRAMM_FEHLT` | error | hla-wgs, kir-wgs, anno-wgs oder loci-wgs fehlt | vollständiges Paket verwenden oder `GENOME_TOOLS` setzen |
+| `DATEN.KINDPROZESS` | error | ein gestartetes Programm ist gescheitert; der Grund ist seine letzte Zeile | Ausgabe unter `wo.ausgabe` ansehen, neu starten |
+| `DATEN.BESCHAEDIGT` | error | `verify`: eine Datei hat sich verändert oder fehlt | `genome data get <teil>` |
+
+Stufen: `daten.<teil>.<programm>` für jedes gestartete Programm. Beim Index laufen dieselben Stufen wie
+bei `genome index build`; `index.bloecke` meldet nach jedem Block `STUFE.LEBT` mit `done`, `total`,
+`unit` und `eta_s`.
 
 ## Nur in Tests
 
