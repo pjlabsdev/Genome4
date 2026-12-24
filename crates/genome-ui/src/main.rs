@@ -2,11 +2,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
-use genome_engine::library::Library;
+use genome_engine::library::{self, Library};
 use genome_engine::text::Lang;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let home = gc_sys::app_data_dir().ok_or("no folder for application data")?;
+    let home = gc_sys::data_dir()
+        .ok_or("no folder for application data")?
+        .join("app");
+    let home = match gc_sys::former_app_dir() {
+        Some(old) => library::move_home(&old, home),
+        None => home,
+    };
     let library = Library::open(home)?;
     let lang = Lang::from_locale(&sys_locale::get_locale().unwrap_or_default());
     // Ordner als Argument: diese Probe gleich öffnen.

@@ -516,7 +516,7 @@ history-gone = No longer found
 history-unchanged = Unchanged
 history-no-clinvar = Not listed in ClinVar
 history-no-variants = No earlier variants to compare. Either the annotation has not been repeated since then, or only the list of a later run was kept.
-history-variants = { $changed } changed, { $a } new, { $b } no longer found, { $both } in both.
+history-variants = { $changed } changed, { $a } new, { $b } no longer found, { $listed } in ClinVar only before or only now, { $both } in both.
 history-news = { $n ->
     [one] One finding is different from the run before.
    *[other] { $n } findings are different from the run before.
@@ -536,3 +536,4 @@ evidence-program = Program
 evidence-finished = Finished
 evidence-paper = Method and paper
 evidence-no-validation = The report of this tool states no validation.
+gate-compare = Needs a second sample or an earlier result of this one

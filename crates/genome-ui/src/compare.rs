@@ -11,7 +11,7 @@ use crate::theme::{bold, color, palette};
 use crate::variants::{self, Filter, VariantsState};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{self, RichText, ScrollArea, Ui, vec2};
-use genome_engine::genes::{Region, thousands};
+use genome_engine::genes::Region;
 use genome_engine::history::{self, Cause};
 use genome_engine::library::Sample;
 use genome_engine::report::{Alike, Finding, Part};
@@ -84,6 +84,9 @@ pub(crate) struct CompareState {
 struct Shown {
     list: Vec<usize>,
     changed: usize,
+    /// Nur auf einer Seite in der Liste, und dort nur wegen ClinVar: Gefunden war sie vielleicht
+    /// auf beiden.
+    listed: usize,
     both: usize,
     first: usize,
     second: usize,
@@ -132,6 +135,10 @@ impl CompareState {
             None => self.latest = None,
         }
         self.follow(samples);
+    }
+
+    pub fn has_earlier(&self) -> bool {
+        !self.earlier.is_empty()
     }
 
     /// Zahl der Aussagen, die im jüngsten früheren Stand anders lauteten, und dieser Stand.
@@ -566,6 +573,14 @@ fn variants_view(
                     let fits = c.side == Side::Both || c.side == Side::Differences && changed;
                     (&mut shown.both, wanted(x) || wanted(y), fits)
                 }
+                Pair::First(i) if past && !a.list[i].has_effect() => {
+                    let fits = c.side == Side::Differences;
+                    (&mut shown.listed, wanted(&a.list[i]), fits)
+                }
+                Pair::Second(i) if past && !b.list[i].has_effect() => {
+                    let fits = c.side == Side::Differences;
+                    (&mut shown.listed, wanted(&b.list[i]), fits)
+                }
                 Pair::First(i) => {
                     let fits = matches!(c.side, Side::Differences | Side::First);
                     (&mut shown.first, wanted(&a.list[i]), fits)
@@ -587,10 +602,11 @@ fn variants_view(
     }
     let shown = &c.shown.as_ref()?.2;
     let args = [
-        ("changed", &*thousands(shown.changed as u64)),
-        ("both", &*thousands(shown.both as u64)),
-        ("a", &*thousands(shown.first as u64)),
-        ("b", &*thousands(shown.second as u64)),
+        ("changed", &*tr.count(shown.changed as u64)),
+        ("listed", &*tr.count(shown.listed as u64)),
+        ("both", &*tr.count(shown.both as u64)),
+        ("a", &*tr.count(shown.first as u64)),
+        ("b", &*tr.count(shown.second as u64)),
         ("first", &first.name),
         ("second", &second.name),
     ];
@@ -601,6 +617,13 @@ fn variants_view(
             (tr.t("history-before"), 0.20),
         ];
         let copies = |v: &Variant| variants::zygosity(tr, v);
+        let absent = |v: &Variant| {
+            tr.t(if v.has_effect() {
+                "compare-not-found"
+            } else {
+                "history-no-clinvar"
+            })
+        };
         return variants::table(
             ui,
             tr,
@@ -614,11 +637,11 @@ fn variants_view(
                 }
                 Pair::First(i) => {
                     let x = &a.list[i];
-                    (x, vec![copies(x), tr.t("compare-not-found")])
+                    (x, vec![copies(x), absent(x)])
                 }
                 Pair::Second(i) => {
                     let y = &b.list[i];
-                    (y, vec![tr.t("compare-not-found"), copies(y)])
+                    (y, vec![absent(y), copies(y)])
                 }
             },
         );
@@ -716,10 +739,7 @@ fn family_view(ui: &mut Ui, tr: Tr, o: &mut Opened, samples: [&Sample; 3]) -> Op
         f.shown = Some((f.from, filter.clone(), list));
     }
     let shown = &f.shown.as_ref()?.2;
-    let count = tr.f(
-        "family-count",
-        &[("shown", &*thousands(shown.len() as u64))],
-    );
+    let count = tr.f("family-count", &[("shown", &*tr.count(shown.len() as u64))]);
     w::small(ui, &format!("{count} {}", tr.t("compare-caution")));
     let columns = samples.map(|s| (s.name.clone(), 0.13));
     variants::table(ui, tr, &columns, shown, &mut f.picked, |i| {

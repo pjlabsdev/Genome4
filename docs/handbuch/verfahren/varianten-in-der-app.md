@@ -68,6 +68,16 @@ zwei Proben zählt das nicht, weil es dort nur die Annotation betrifft. Die Spal
 anders war. Die Auswahl nimmt eine Variante auf, wenn sie jetzt oder vorher dazu passt; so bleibt
 sichtbar, was nicht mehr als pathogen gilt.
 
+Varianten ohne Wirkung stehen nur mit einem Eintrag in ClinVar in der Liste. Kommt so ein Eintrag
+hinzu, war die Variante meist schon vorher da. Sie zählt deshalb nicht als neu, sondern eigens unter
+„nur vorher oder nur jetzt in ClinVar“.
+
+Geprüft am 24.12.2026 mit HG002 (GIAB v4.2.1, ganzes Genom), dieselbe VCF mit ClinVar vom 04.05.2025
+und vom 21.12.2026 annotiert (anno-wgs 65eeefc). Von 678 seltenen Varianten, die das Protein ändern,
+sind 23 anders eingestuft. Unter allen seltenen mit Wirkung oder in ClinVar sind es 37 von 1.590, dazu
+28 nur in einem der beiden Stände in ClinVar. Als pathogen kam keine hinzu und fiel keine weg. Ein
+getrenntes Skript, das beide VCF Zeile für Zeile liest, zählt dieselben 678, 23, 37 und 28.
+
 Varianten gibt es nur zum jüngsten Ergebnis, dessen Annotation ersetzt wurde. Die annotierte VCF eines
 ganzen Genoms hat fast 1 GB, deshalb hebt `genome run` nur eine auf.
 

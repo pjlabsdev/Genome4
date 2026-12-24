@@ -733,6 +733,12 @@ fn what_changed_since_the_previous_run() {
             "anders als im Lauf davor",
         ));
         picture(&mut h, &format!("stand-hinweis-{code}"));
+        // Ein früheres Ergebnis genügt für die Ansicht, eine zweite Probe gibt es hier nicht.
+        press(&mut h, word("View: Compare", "Ansicht: Vergleich"));
+        h.run_steps(3);
+        h.get_by(|n| n.role() == Role::ComboBox);
+        press(&mut h, word("View: Findings", "Ansicht: Befunde"));
+        h.run_steps(3);
         press(&mut h, word("Show changes", "Änderungen zeigen"));
         h.run_steps(3);
         h.get_by_label_contains("A*02:01:01:01");
@@ -769,6 +775,54 @@ fn what_changed_since_the_previous_run() {
             "1 geändert, 1 neu, 1 nicht mehr",
         ));
         picture(&mut h, &format!("stand-varianten-{code}"));
+    }
+}
+
+/// Dasselbe Genom mit zwei Ständen von ClinVar annotiert: `GENOME_APP_VCF` jetzt,
+/// `GENOME_APP_VCF2` vorher. Zeigt die Zählung für jede Auswahl.
+#[test]
+#[ignore = "braucht zwei annotierte VCF"]
+fn what_changed_in_a_real_genome() {
+    let file = |name| PathBuf::from(std::env::var_os(name).expect(name));
+    let home = Home::new("stand-echt");
+    let now = finished(&home);
+    let old = now.join("history/2026-12-24T08-59-00.000Z");
+    std::fs::create_dir_all(&old).unwrap();
+    write(
+        &old,
+        "run.json",
+        r#"{"schema":"genome.run.v1","sample":"HG002","state":"done","finished":"2026-12-01T18:31:00Z","steps":[]}"#,
+    );
+    let run = std::fs::read_to_string(old.join("run.json")).unwrap();
+    let vcf = file("GENOME_APP_VCF2").display().to_string();
+    let step = format!(r#""steps":[{{"id":"anno","state":"done","files":{{"vcf":{vcf:?}}}}}]"#);
+    write(&old, "run.json", &run.replace("\"steps\":[]", &step));
+    annotated(&now, "", Some(&file("GENOME_APP_VCF")));
+    let mut h = open(&home, some_program(&home), Lang::De, [1360.0, 860.0]);
+    h.state_mut().open_folder(now);
+    wait(&mut h, "ε2/ε3");
+    press(&mut h, "Ansicht: Vergleich");
+    h.run_steps(3);
+    h.get_by(|n| n.role() == Role::ComboBox).click();
+    h.run_steps(3);
+    h.get_by_label_contains("Ergebnis vom 01.12.2026").click();
+    h.run_steps(3);
+    h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some("Varianten"))
+        .click();
+    wait(&mut h, " geändert, ");
+    for (choice, name) in [
+        ("Ändert das Protein", "protein"),
+        ("ClinVar: pathogen", "pathogen"),
+        ("Alle mit Wirkung oder in ClinVar", "alle"),
+    ] {
+        press(&mut h, choice);
+        h.run_steps(3);
+        let count = h.get_by_label_contains(" geändert, ");
+        println!(
+            "{choice}: {}",
+            count.accesskit_node().value().unwrap_or_default()
+        );
+        picture(&mut h, &format!("stand-echt-{name}"));
     }
 }
 

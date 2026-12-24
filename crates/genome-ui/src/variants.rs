@@ -339,9 +339,9 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     }
     let shown = state.shown.as_ref().map_or(&[][..], |(_, l)| l);
     let args = [
-        ("shown", &*thousands(shown.len() as u64)),
-        ("all", &*thousands(all.list.len() as u64)),
-        ("total", &*thousands(all.total)),
+        ("shown", &*tr.count(shown.len() as u64)),
+        ("all", &*tr.count(all.list.len() as u64)),
+        ("total", &*tr.count(all.total)),
     ];
     w::small(ui, &tr.f("variants-count", &args));
     let last = [(tr.t("variant-genotype"), 0.10)];

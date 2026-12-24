@@ -3,7 +3,7 @@
 
 use crate::app::{App, FilePage};
 use crate::icons::Icon;
-use crate::sample::Tab;
+use crate::sample::{Opened, Tab};
 use crate::work::Pick;
 use eframe::egui::{Context, Key, KeyboardShortcut, Modifiers, ViewportCommand};
 use genome_engine::launch;
@@ -230,7 +230,9 @@ impl App {
             Cmd::Report => ok(overall_report(sample()?).is_some(), "gate-no-report"),
             Cmd::View(Tab::Compare) => {
                 sample()?;
-                ok(self.samples.len() > 1, "gate-one-sample")
+                let earlier = |o: &Opened| o.compare.has_earlier();
+                let earlier = self.opened.as_ref().is_some_and(earlier);
+                ok(self.samples.len() > 1 || earlier, "gate-compare")
             }
             Cmd::Folder | Cmd::View(_) | Cmd::File(FilePage::Info | FilePage::Reports) => {
                 sample().map(|_| ())
