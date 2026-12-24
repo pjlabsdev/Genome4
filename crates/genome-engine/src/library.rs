@@ -422,7 +422,8 @@ mod tests {
         let lock = std::fs::File::create(h.0.join(run::LOCK)).unwrap();
         lock.lock().unwrap();
         assert!(Sample::open(&h.0).unwrap().alive);
-        drop(lock);
+        lock.unlock().unwrap();
+        drop(lock); // Windows verschiebt keinen Ordner mit offener Datei
         let s = Sample::open(&h.0).unwrap();
         assert!(!s.alive && s.interrupted());
     }
@@ -470,7 +471,8 @@ mod tests {
         let lock = std::fs::File::create(sample.join(run::LOCK)).unwrap();
         lock.lock().unwrap();
         assert_eq!(move_home(&old, new.clone()), old);
-        drop(lock);
+        lock.unlock().unwrap();
+        drop(lock); // Windows verschiebt keinen Ordner mit offener Datei
         assert_eq!(move_home(&old, new.clone()), new);
         assert!(new.join("samples").join("HG002").is_dir() && !old.exists());
         // Steht der neue schon, bleibt ein alter unberührt liegen.

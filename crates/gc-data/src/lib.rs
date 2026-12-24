@@ -207,7 +207,17 @@ pub fn lock(dir: &Path) -> Result<Lock> {
         .truncate(false)
         .open(&path)
         .map_err(|e| error::io(&path, &e))?;
-    match file.try_lock() {
+    // Die App prüft die Sperre jede halbe Sekunde und hält sie dabei für einen Augenblick selbst;
+    // erst was länger besteht, ist ein anderer Lauf.
+    let mut state = file.try_lock();
+    for _ in 0..10 {
+        if !matches!(state, Err(std::fs::TryLockError::WouldBlock)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        state = file.try_lock();
+    }
+    match state {
         Err(std::fs::TryLockError::WouldBlock) => Err(DataError::new(
             "DATEN.GESPERRT",
             "Ein anderer Lauf von genome data arbeitet gerade in diesem Ordner",
@@ -245,6 +255,19 @@ mod tests {
         assert_eq!(lock(&d).unwrap_err().code, "DATEN.GESPERRT");
         drop(first);
         drop(lock(&d).unwrap());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_short_look_at_the_lock_is_not_a_second_run() {
+        let d = std::env::temp_dir().join(format!("gc-data-blick-{}", std::process::id()));
+        let look = lock(&d).unwrap();
+        let app = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            drop(look);
+        });
+        assert!(lock(&d).is_ok());
+        app.join().unwrap();
         std::fs::remove_dir_all(d).unwrap();
     }
 

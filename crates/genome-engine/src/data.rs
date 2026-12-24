@@ -5,7 +5,7 @@
 
 use crate::journal::{Entry, Journal, Level};
 use serde::Deserialize;
-use std::fs::{File, TryLockError};
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -119,7 +119,7 @@ pub fn is_busy(dir: &Path) -> bool {
     let Ok(file) = File::options().read(true).write(true).open(dir.join(LOCK)) else {
         return false;
     };
-    matches!(file.try_lock(), Err(TryLockError::WouldBlock))
+    crate::run::is_locked(&file)
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
