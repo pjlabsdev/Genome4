@@ -249,6 +249,15 @@ fn a_new_result_keeps_the_previous_report() {
         .map(|s| s.run.as_ref().unwrap().steps.len())
         .collect();
     assert_eq!(seen, [1, 2]);
+
+    // Scheitert der Schritt danach, sagt der Stand, wo das vorige Ergebnis liegt.
+    p.tool("lpa-wgs", &BAD.replace("1.0.0", "5.0.0"));
+    assert_eq!(p.run("apoe,lpa").status.code(), Some(3));
+    let state = p.state();
+    let reason = state["steps"][1]["reason"]["de"].as_str().unwrap();
+    let folder = kept()[2].file_name().unwrap().to_os_string();
+    let place = format!("history/{}/lpa", folder.to_str().unwrap());
+    assert!(reason.contains(&place), "{reason}");
 }
 
 /// Relative und absolute Pfade meinen denselben Lauf: Fertiges bleibt.

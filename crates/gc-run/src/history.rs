@@ -39,6 +39,12 @@ impl History {
         History { root, folder, head }
     }
 
+    /// Ordner mit dem vorigen Ergebnis dieses Schritts, wenn dieser Lauf es ersetzt hat.
+    pub fn folder_of(&self, step: &str) -> Option<PathBuf> {
+        let run = Run::load(&self.folder).ok()?;
+        run.step(step).map(|_| self.folder.join(step))
+    }
+
     /// Hebt das Ergebnis eines fertigen Schritts auf. `true`, wenn jetzt etwas im Ordner liegt.
     pub fn keep(&self, dir: &Path, step: &Step) -> io::Result<bool> {
         let report = step.files.get("report").map(|f| (f, dir.join(f)));

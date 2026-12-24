@@ -47,6 +47,19 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 | Referenzdaten | zeigt je Teil (Referenz, Index, HLA, KIR, Annotation, Zielregionen), ob er da ist, und lädt Fehlendes mit einem Knopf. Ein Balken für alles; das Laden läuft als eigener Prozess weiter, auch wenn die App geschlossen wird, und setzt nach einem Abbruch fort. Dahinter steht [`genome data`](werkzeuge/data.md) |
 | Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Ordner, Programm, Prozessorkerne |
 
+## Woher ein Befund kommt
+Ein Klick auf einen Befund zeigt rechts, worauf er beruht:
+
+- **Befund:** Aussage und Sicherheit. Nennt das Werkzeug eine Stelle auf GRCh38, führt ein Knopf zu
+  den Reads genau dort, sonst zum Gen.
+- **Messwerte:** der Abschnitt der Ergebnisdatei, aus dem die Aussage stammt, mit den Feldnamen des
+  Werkzeugs und höchstens drei Nachkommastellen. Größere Listen stehen nur mit ihrer Länge da. Zeigt
+  die Quelle auf eine Tabelle statt auf JSON, stehen nur Datei und Stelle da.
+- **Herkunft:** Programm mit Fassung und Commit, Ende des Schritts, Datenstände.
+- **Validierung:** was der Bericht des Werkzeugs über seine Prüfung sagt, und der Weg zum Paper.
+
+Die App rechnet hier nichts und ergänzt nichts.
+
 ## Was ist neu?
 Rechnet ein Lauf einen Schritt neu, hebt [`genome run`](werkzeuge/run.md) dessen vorigen Bericht auf.
 Lautet danach ein Befund anders, steht über den Befunden ein Hinweis mit der Zahl der geänderten

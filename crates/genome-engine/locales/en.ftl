@@ -504,7 +504,8 @@ map-variants = Variants with an effect or an entry in ClinVar
 map-variants-wide = Variants classified as pathogenic in ClinVar. Zoom in to see all.
 map-variants-more = More right beside it: { $n }
 
-history-state = Results of { $year }-{ $month }-{ $day }, { $time } UTC
+moment = { $year }-{ $month }-{ $day }, { $time } UTC
+history-state = Results of { $time }
 history-now = Now
 history-before = Before
 history-version = { $name }: { $from } before, { $to } now.
@@ -521,3 +522,17 @@ history-news = { $n ->
    *[other] { $n } findings are different from the run before.
 }
 history-show = Show changes
+evidence-values = Measured values
+evidence-source = As { $tool } wrote them to { $file }, { $path }.
+evidence-entries = { $n ->
+    [one] one entry
+   *[other] { $n } entries
+}
+evidence-yes = Yes
+evidence-no = No
+evidence-reads = Show the reads at { $place }
+evidence-origin = Origin
+evidence-program = Program
+evidence-finished = Finished
+evidence-paper = Method and paper
+evidence-no-validation = The report of this tool states no validation.

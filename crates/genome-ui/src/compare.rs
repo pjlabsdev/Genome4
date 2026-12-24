@@ -5,7 +5,7 @@
 //! wird nichts: ob ein Unterschied etwas bedeutet, sagt die Ansicht nicht.
 
 use crate::app::App;
-use crate::format::Tr;
+use crate::format::{Tr, moment};
 use crate::sample::{Loaded, Opened, step_name};
 use crate::theme::{bold, color, palette};
 use crate::variants::{self, Filter, VariantsState};
@@ -343,15 +343,8 @@ fn twins<'a>(
 pub(crate) fn state_name(tr: Tr, s: &Sample) -> String {
     let run = s.run.as_ref();
     let time = run.and_then(|r| r.finished.as_deref().or(r.started.as_deref()));
-    let time = time.unwrap_or_default();
-    let part = |from, to| time.get(from..to).unwrap_or("?");
-    let args = [
-        ("year", part(0, 4)),
-        ("month", part(5, 7)),
-        ("day", part(8, 10)),
-        ("time", part(11, 16)),
-    ];
-    tr.f("history-state", &args)
+    let time = moment(tr, time.unwrap_or_default());
+    tr.f("history-state", &[("time", &*time)])
 }
 
 /// Warum neu gerechnet wurde.
