@@ -91,3 +91,40 @@ fn page_shows_both_languages_escapes_and_lists_each_source_once() {
     assert_eq!(all["chapters"][0]["intact"], true);
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn uncertain_findings_say_so_in_words() {
+    let d = folder("unsicher");
+    let run = |n: &str| run_with(json!([step("apoe", "done", json!({"report": n}))]));
+    let page = |n: &str| {
+        let files = write(&d, &run(n)).unwrap();
+        std::fs::read_to_string(&files[0].1).unwrap()
+    };
+    std::fs::write(d.join("sure.json"), part_text(42, true)).unwrap();
+    assert!(!page("sure.json").contains("class=\"unsure\""));
+
+    // Sechs Aussagen: vier stehen in der Zusammenfassung, eine der übrigen zwei ist unsicher.
+    let mut v: Value = serde_json::from_str(&part_text(42, true)).unwrap();
+    let one = |level: &str| json!({"id": "f", "text": {"key": "f", "args": {"n": 7}}, "certainty": {"level": level}});
+    v["findings"] = json!([
+        one("certain"),
+        one("partial"),
+        one("none"),
+        one("certain"),
+        one("certain"),
+        one("partial")
+    ]);
+    std::fs::write(d.join("unsure.json"), v.to_string()).unwrap();
+    let p = page("unsure.json");
+    for word in [
+        ">partly certain<",
+        ">teilweise sicher<",
+        ">not certain<",
+        ">nicht sicher<",
+        ">1 of them not fully certain<",
+        ">1 davon nicht ganz sicher<",
+    ] {
+        assert!(p.contains(word), "{word}");
+    }
+    std::fs::remove_dir_all(&d).unwrap();
+}
