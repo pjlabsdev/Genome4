@@ -188,6 +188,24 @@ fn a_cache_beside_the_database_does_not_repeat_the_step() {
     assert_eq!(p.calls("hla"), 2);
 }
 
+/// Relative und absolute Pfade meinen denselben Lauf: Fertiges bleibt.
+#[test]
+fn relative_paths_find_the_same_run() {
+    let p = Place::new("pfade");
+    p.tool("apoe-wgs", GOOD);
+    assert_eq!(p.run("apoe").status.code(), Some(0));
+    let again = Command::new(env!("CARGO_BIN_EXE_genome"))
+        .current_dir(&p.root)
+        .env("GENOME_TOOLS", p.root.join("tools"))
+        .args(["run", "--sample", "S1", "--tools", "apoe", "--threads", "2"])
+        .args(["--bam", "x.bam", "--out", "out", "--data-dir", "data"])
+        .args(["--temp", "tmp"])
+        .output()
+        .unwrap();
+    assert_eq!(again.status.code(), Some(0));
+    assert_eq!(p.calls("apoe"), 1);
+}
+
 #[test]
 fn stopping_ends_the_tool_and_is_no_failure() {
     let p = Place::new("abbruch");
