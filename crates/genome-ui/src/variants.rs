@@ -90,6 +90,34 @@ impl VariantsState {
         }
     }
 
+    /// Stößt das Lesen an und holt die Liste ab, ohne etwas anzuzeigen; `false`: die Probe hat
+    /// keine annotierten Varianten.
+    pub fn poll(&mut self, s: &Sample, ctx: &Context) -> bool {
+        let Some((path, finished)) = annotated(s) else {
+            return false;
+        };
+        self.open(path, finished.clone(), &s.dir, ctx);
+        if let Some(source) = &mut self.source
+            && source.answer.is_none()
+        {
+            source.answer = source.rx.try_recv().ok();
+        }
+        true
+    }
+
+    pub fn failed(&self) -> bool {
+        let answer = self.source.as_ref().and_then(|s| s.answer.as_ref());
+        answer.is_some_and(Result::is_err)
+    }
+
+    pub fn pick(&mut self, i: usize) {
+        self.picked = Some(i);
+    }
+
+    pub fn is_picked(&self, i: usize) -> bool {
+        self.picked == Some(i)
+    }
+
     fn open(&mut self, path: PathBuf, finished: Option<String>, dir: &Path, ctx: &Context) {
         let known = self.source.as_ref();
         if known.is_some_and(|s| s.path == path && s.finished == finished) {
@@ -230,7 +258,16 @@ pub(crate) fn change(v: &Variant) -> String {
     format!("{}>{}", short(&v.reference), short(&v.alt))
 }
 
-fn clinvar(tr: Tr, v: &Variant) -> String {
+/// Änderung am Protein, sonst an der DNA.
+pub(crate) fn what(v: &Variant) -> String {
+    if v.protein.is_empty() {
+        change(v)
+    } else {
+        v.protein.clone()
+    }
+}
+
+pub(crate) fn clinvar(tr: Tr, v: &Variant) -> String {
     let Some(c) = &v.clinvar else {
         return String::new();
     };
@@ -253,18 +290,14 @@ pub(crate) fn annotated(s: &Sample) -> Option<(PathBuf, &Option<String>)> {
 
 /// Zeigt, was dem Lesen im Weg steht oder wie weit es ist; `true`, wenn die Liste da ist.
 pub(crate) fn ready(ui: &mut Ui, tr: Tr, state: &mut VariantsState, s: &Sample) -> bool {
-    let Some((path, finished)) = annotated(s) else {
+    let ctx = ui.ctx().clone();
+    if !state.poll(s, &ctx) {
         w::muted(ui, &tr.t("variants-no-step"));
         return false;
-    };
-    let ctx = ui.ctx().clone();
-    state.open(path, finished.clone(), &s.dir, &ctx);
-    let Some(source) = &mut state.source else {
+    }
+    let Some(source) = &state.source else {
         return false;
     };
-    if source.answer.is_none() {
-        source.answer = source.rx.try_recv().ok();
-    }
     match &source.answer {
         Some(Ok(_)) => true,
         Some(Err(e)) => {
@@ -463,11 +496,7 @@ fn rows<'a>(
                     g.contigs[v.contig].name,
                     thousands(u64::from(v.pos))
                 );
-                let what = if v.protein.is_empty() {
-                    change(v)
-                } else {
-                    v.protein.clone()
-                };
+                let what = what(v);
                 let effect = consequence(tr, &v.consequence);
                 let known = clinvar(tr, v);
                 resp.widget_info(|| {

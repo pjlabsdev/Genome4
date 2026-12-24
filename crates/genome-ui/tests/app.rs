@@ -864,6 +864,24 @@ fn variants_from_the_list_to_the_map() {
         wait(&mut h, word("variants in all", "Insgesamt hat die Probe"));
         picture(&mut h, &format!("varianten-{code}"));
         if real.is_some() {
+            press(&mut h, word("View: Map", "Ansicht: Karte"));
+            for (n, place) in ["chr13:32310000-32400000", "chr1:1-248956422"]
+                .into_iter()
+                .enumerate()
+            {
+                h.run_steps(3);
+                let field = word("Gene or position", "Gen oder Stelle");
+                h.get_by(|n| n.role() == Role::TextInput && n.label().as_deref() == Some(field))
+                    .click();
+                h.run_steps(2);
+                h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::A);
+                h.get_by(|n| n.role() == Role::TextInput && n.label().as_deref() == Some(field))
+                    .type_text(place);
+                h.run_steps(2);
+                h.key_press(eframe::egui::Key::Enter);
+                h.run_steps(4);
+                picture(&mut h, &format!("karte-varianten-{n}-{code}"));
+            }
             continue;
         }
         // Voreinstellung: selten und Proteinänderung. rs7412 ist häufig und erscheint erst mit allen.
@@ -885,6 +903,15 @@ fn variants_from_the_list_to_the_map() {
         );
         h.run_steps(3);
         h.get_by_label_contains(word("Map of chr6:26,092,", "Karte von chr6:26,092,"));
+        // Auf der Karte steht dieselbe Variante als Punkt; rechts bleiben ihre Einzelheiten.
+        h.get_by_label("NM_000410.4 (MANE Select)");
+        h.get_by_label(word(
+            "HFE p.Cys282Tyr, Amino acid change, ClinVar: Pathogenic",
+            "HFE p.Cys282Tyr, Aminosäuretausch, ClinVar: Pathogen",
+        ))
+        .click();
+        h.run_steps(3);
+        picture(&mut h, &format!("karte-variante-{code}"));
         // Suche über alles führt zu den Varianten eines Gens, auch zu häufigen.
         h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::K);
         h.run_steps(2);

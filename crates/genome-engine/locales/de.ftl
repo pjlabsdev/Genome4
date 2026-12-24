@@ -500,3 +500,6 @@ family-conflict-hint = Beide Kopien beim Kind, aber nur ein Elternteil hat sie. 
 family-count = { $shown } Varianten.
 family-stranger = { $share } % der Varianten stehen bei keinem Elternteil. Das ist mehr, als bei Kind und Eltern zu erwarten ist. Prüfe, ob die Proben stimmen.
 table-map = Auf der Karte zeigen
+map-variants = Varianten mit Wirkung oder Eintrag in ClinVar
+map-variants-wide = In ClinVar als pathogen eingestufte Varianten. Näher heran sind alle zu sehen.
+map-variants-more = Weitere gleich daneben: { $n }

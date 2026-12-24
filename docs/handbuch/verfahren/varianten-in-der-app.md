@@ -86,3 +86,11 @@ vertauschten Proben. Gemessen: 1,5 % bei der richtigen Familie, 12,9 und 13,3 %,
 verwandt) ein Elternteil ersetzt, 14,9 %, wenn ein Elternteil als Kind gewählt ist. Die Schwelle
 beruht auf dieser einen Familie und auf geprüften Varianten; bei eigenen Läufen kann der Anteil auch
 bei richtigen Proben höher liegen.
+
+## Varianten auf der Karte
+
+Die Karte zeigt dieselbe Liste als Punkte unter den Genen: rot, was ClinVar als pathogen einstuft,
+in der Farbe der Gene mit starker Wirkung, gelb bei widersprüchlicher Einstufung, alle übrigen
+grau. Liegen Punkte näher als 9 Bildpunkte beieinander, steht dort der schwerste, und der Zeiger
+nennt, wie viele es noch sind. Ab 8 Mb Breite sind nur die pathogenen zu sehen. Die gewählte
+Variante zieht sich als Linie durch Abdeckung und Reads, ihre Einzelheiten stehen rechts.
