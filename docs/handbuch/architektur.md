@@ -12,12 +12,14 @@ Stand: gebaut (Grundgerüst), Erweiterung nach Plan Abschnitt 4 und 12.
 | `gc-align` | Seeds sammeln und orten, Ketten; später Alignment | `gc-index` |
 | `gc-panel` | Panel-Aligner: Reads und Allele gegen viele ähnliche Sequenzen einer Genfamilie, aus hla-wgs ([Verfahren](verfahren/panel-alignment.md)) | `gc-sys`, ahash |
 | `gc-log` | Ereignisstrom und Lauf-Protokoll | serde_json |
+| `gc-run` | Ablauf: Werkzeuge finden, starten, Stand festhalten, fortsetzen ([run](werkzeuge/run.md)) | `gc-io`, `gc-log`, `gc-report`, `gc-sys`, serde, serde_json |
+| `gc-report` | Gesamtbericht aus den Berichtsteilen der Werkzeuge ([Berichte](berichte.md)) | serde_json |
 | `gc-schema` | Ergebnis-Hülle | serde, serde_json |
-| `gc-sys` | Systemnahes je Prozessor und Betriebssystem: Vorab-Laden in den Cache (`prefetch`) für x86_64 und aarch64, Code mit AVX2 übersetzen, wenn der Prozessor es kann (`with_avx2`) | keine |
+| `gc-sys` | Systemnahes je Prozessor und Betriebssystem: Vorab-Laden in den Cache (`prefetch`) für x86_64 und aarch64, Code mit AVX2 übersetzen, wenn der Prozessor es kann (`with_avx2`); Abbruchsignale annehmen, Ruhezustand verhindern, ein Kind beenden | keine |
 | `genome` | das Programm mit allen Unterbefehlen | alle oben, clap, anyhow |
 | `genome-paket` | baut und prüft die [Installationspakete](pakete.md), wird nicht ausgeliefert | clap, serde, sha2, tar, zip |
 
-Geplant: `gc-ref`, `gc-stats`, `gc-bench`, `gc-report` und die Werkzeug-
+Geplant: `gc-ref`, `gc-stats`, `gc-bench` und die Werkzeug-
 Crates aus Plan Abschnitt 4.1.
 
 ## Schichten

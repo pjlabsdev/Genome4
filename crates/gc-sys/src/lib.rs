@@ -133,3 +133,107 @@ mod memory_tests {
         }
     }
 }
+
+/// Wurde das Programm von außen gebeten aufzuhören (SIGTERM, SIGINT, SIGHUP)?
+static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// SIGTERM, SIGINT und SIGHUP beenden das Programm nicht mehr sofort, sondern setzen nur ein
+/// Zeichen, das [`stop_requested`] liest. So kann ein Ablauf erst sein laufendes Kindprogramm
+/// beenden. Unter Windows ohne Wirkung.
+pub fn catch_stop_signals() {
+    #[cfg(unix)]
+    {
+        extern "C" fn note(_: libc::c_int) {
+            STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        // SAFETY: Der Handler schreibt nur ein atomares Zeichen, das ist in Signalen erlaubt.
+        unsafe {
+            let handler = note as extern "C" fn(libc::c_int) as libc::sighandler_t;
+            libc::signal(libc::SIGTERM, handler);
+            libc::signal(libc::SIGINT, handler);
+            libc::signal(libc::SIGHUP, handler);
+        }
+    }
+}
+
+pub fn stop_requested() -> bool {
+    STOP.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Hält den Rechner wach, solange dieser Wert lebt (macOS und Windows). Der Bildschirm darf
+/// ausgehen. Unter Linux ohne Wirkung.
+pub struct Awake {
+    #[cfg(target_os = "macos")]
+    helper: Option<std::process::Child>,
+}
+
+pub fn keep_awake() -> Awake {
+    #[cfg(target_os = "macos")]
+    {
+        // `caffeinate` gehört zu macOS und endet mit -w von selbst, auch nach einem Absturz.
+        let helper = std::process::Command::new("/usr/bin/caffeinate")
+            .args(["-i", "-w", &std::process::id().to_string()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .ok();
+        Awake { helper }
+    }
+    #[cfg(windows)]
+    {
+        windows_awake(true);
+        Awake {}
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        Awake {}
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        #[cfg(target_os = "macos")]
+        if let Some(mut h) = self.helper.take() {
+            let _ = h.kill();
+            let _ = h.wait();
+        }
+        #[cfg(windows)]
+        windows_awake(false);
+    }
+}
+
+#[cfg(windows)]
+fn windows_awake(on: bool) {
+    const ES_CONTINUOUS: u32 = 0x8000_0000;
+    const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetThreadExecutionState(flags: u32) -> u32;
+    }
+    let flags = if on {
+        ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    } else {
+        ES_CONTINUOUS
+    };
+    // SAFETY: Der Aufruf nimmt nur einen Zahlenwert und gibt den vorigen zurück.
+    unsafe {
+        SetThreadExecutionState(flags);
+    }
+}
+
+/// Bittet ein anderes Programm, aufzuhören (SIGTERM). Unter Windows ohne Wirkung, dort beendet
+/// der Aufrufer es hart.
+pub fn terminate(pid: u32) {
+    #[cfg(unix)]
+    if let Ok(pid) = libc::pid_t::try_from(pid)
+        && pid > 1
+    {
+        // SAFETY: `kill` mit einer festen Prozessnummer und einem gültigen Signal.
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = pid;
+}
