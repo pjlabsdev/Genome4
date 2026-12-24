@@ -868,6 +868,10 @@ fn own_variants(
         if !known.is_empty() {
             name = format!("{name}, ClinVar: {known}");
         }
+        let weak = variants::weak(v);
+        if weak {
+            name = format!("{name}, {}", tr.t("uncertain"));
+        }
         if n > 1 {
             let more = (n - 1).to_string();
             name = format!("{name}\n{}", tr.f("map-variants-more", &[("n", &*more)]));
@@ -882,7 +886,12 @@ fn own_variants(
             1 => (p.warn, 4.0),
             _ => (p.muted, 3.0),
         };
-        q.circle_filled(at, size, color(ink));
+        // Ein schwach belegter Genotyp ist nur ein Ring.
+        if weak {
+            q.circle_stroke(at, size - 0.5, Stroke::new(1.5, color(ink)));
+        } else {
+            q.circle_filled(at, size, color(ink));
+        }
         if state.is_picked(i) || resp.hovered() || resp.has_focus() {
             q.circle_stroke(at, size + 2.5, Stroke::new(1.5, color(p.text)));
         }

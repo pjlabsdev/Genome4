@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::compare::state_name;
 use crate::format::Tr;
 use crate::map;
-use crate::sample::{Loaded, Opened, Tab, step_name};
+use crate::sample::{Loaded, Opened, Tab, state_key, step_name};
 use crate::theme::{bold, color, mono, palette, sans};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{
@@ -30,12 +30,17 @@ enum Click {
     Map(Region),
     /// Was sich seit dem vorigen Lauf geändert hat.
     News,
+    Analysis,
 }
 
 pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     let Some(o) = &app.opened else { return };
     if o.parts.is_empty() {
         w::title(ui, &tr.t("tab-findings"), "");
+        if without(ui, tr, s) {
+            app.run(ui.ctx(), Cmd::View(Tab::Analysis));
+            return;
+        }
         let key = if s.alive {
             "findings-soon"
         } else {
@@ -100,6 +105,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
                 o.compare.show_news(&app.samples);
             }
         }
+        Some(Click::Analysis) => app.run(ui.ctx(), Cmd::View(Tab::Analysis)),
         None => {}
     }
 }
@@ -135,6 +141,37 @@ fn warnings(ui: &mut Ui, tr: Tr, s: &Sample, part: &Part) {
     }
 }
 
+/// Nennt Schritte, die kein Ergebnis brachten: was hier fehlt, ist nicht untersucht und nicht etwa
+/// unauffällig. `true`, wenn der Nutzer den Grund sehen will.
+fn without(ui: &mut Ui, tr: Tr, s: &Sample) -> bool {
+    let Some(run) = s.run.as_ref().filter(|_| !s.alive) else {
+        return false;
+    };
+    let open = |x: &&run::Step| x.state != State::Done && x.id != "report";
+    let names: Vec<String> = run
+        .steps
+        .iter()
+        .filter(open)
+        .map(|x| {
+            let state = match x.state {
+                State::Running => State::Cancelled,
+                other => other,
+            };
+            format!("{} ({})", step_name(tr, x), tr.t(state_key(state)))
+        })
+        .collect();
+    if names.is_empty() {
+        return false;
+    }
+    let text = tr.f("findings-without", &[("names", &names.join(", "))]);
+    let show = w::banner(ui, Tone::Warn, |ui| {
+        ui.label(text);
+        w::text_button(ui, &tr.t("findings-why")).clicked()
+    });
+    ui.add_space(8.0);
+    show
+}
+
 /// Höchstens so viele Aussagen je Werkzeug in der Übersicht; der Rest steht im Bericht.
 const SHOWN: usize = 8;
 /// Schmaler wird eine Spalte nicht.
@@ -161,6 +198,9 @@ fn overview(app: &App, o: &Opened, ui: &mut Ui, tr: Tr, s: &Sample, click: &mut 
         note += &format!(" · {}", tr.t("findings-more"));
     }
     w::title(ui, &tr.t("tab-findings"), &note);
+    if without(ui, tr, s) {
+        *click = Some(Click::Analysis);
+    }
     if let Some((n, state)) = o.compare.news(&o.parts) {
         w::banner(ui, Tone::Info, |ui| {
             ui.horizontal_wrapped(|ui| {

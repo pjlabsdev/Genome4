@@ -19,6 +19,7 @@ use genome_engine::report::Certainty;
 use genome_engine::run::{self, State};
 use genome_engine::text::Lang;
 use genome_engine::tools::Tool;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -64,6 +65,12 @@ pub struct App {
     pub(crate) program: Option<PathBuf>,
     pub(crate) tools: Tools,
     pub(crate) data: crate::data::Data,
+    /// Proben, deren Lauf diese App gestartet hat und dessen Ende noch aussteht.
+    pub(crate) children: Vec<PathBuf>,
+    /// Letzte Zeilen des Programms je Probe, wenn es ohne `run.json` endete.
+    pub(crate) outputs: BTreeMap<PathBuf, String>,
+    /// Ordner aus den Einstellungen, die gerade fehlen.
+    pub(crate) missing: Vec<PathBuf>,
     pub(crate) work: Work,
     pub(crate) command: Option<Command>,
     notice: Option<(Tone, String)>,
@@ -92,12 +99,19 @@ impl App {
             program: None,
             tools: Tools::Asking,
             data: Default::default(),
+            children: Vec::new(),
+            outputs: BTreeMap::new(),
+            missing: Vec::new(),
             command: None,
             notice: None,
             zoom: ctx.zoom_factor(),
         };
         app.scale(ctx);
         app.find_tools();
+        if let Some(e) = &app.library.problem {
+            let t = app.tr().f("settings-broken", &[("error", e)]);
+            app.error(t);
+        }
         app
     }
 
@@ -200,8 +214,23 @@ impl App {
         }
     }
 
+    /// Rechnet gerade eine andere Probe? Zwei Läufe zugleich brauchen mehr Arbeitsspeicher, als ein
+    /// Rechner mit 16 GB hat; `genome run` plant ihn für einen.
+    pub(crate) fn other_runs(&self, dir: &Path) -> bool {
+        let alive = self.samples.iter().filter(|s| s.alive).map(|s| &s.dir);
+        alive.chain(&self.children).any(|d| d != dir)
+    }
+
     pub(crate) fn start(&mut self, s: &Sample) {
         let tr = self.tr();
+        // Zwischen Klick und Sperre des Programms darf kein zweiter Start dazwischenkommen.
+        if self.children.contains(&s.dir) {
+            return;
+        }
+        if self.other_runs(&s.dir) {
+            self.error(tr.t("gate-other-runs"));
+            return;
+        }
         let Some(program) = self.program.clone() else {
             self.error(tr.t("program-missing"));
             return;
@@ -229,6 +258,8 @@ impl App {
         match l.start() {
             Ok(child) => {
                 self.notice = None;
+                self.children.push(s.dir.clone());
+                self.outputs.remove(&s.dir);
                 self.work.wait(s.dir.clone(), child);
                 self.work.refresh(set);
                 if let Some(o) = &mut self.opened {
@@ -274,7 +305,8 @@ impl App {
 
     pub(crate) fn handle(&mut self, ctx: &Context, m: Msg) {
         match m {
-            Msg::Samples(list) => {
+            Msg::Samples(list, missing) => {
+                self.missing = missing;
                 let first = !std::mem::replace(&mut self.loaded, true);
                 self.samples = list.into_iter().map(Rc::new).collect();
                 self.sync_reports();
@@ -293,8 +325,9 @@ impl App {
             Msg::DataJob(job, active) => self.data_job(job, active),
             Msg::Ended(dir, code) => {
                 self.work.refresh(&self.library.settings);
-                if let Some(o) = self.opened.as_mut().filter(|o| o.dir == dir) {
-                    o.ended(code);
+                self.children.retain(|d| *d != dir);
+                if let Some(o) = last_words(self.tr(), &dir, code) {
+                    self.outputs.insert(dir, o);
                 }
             }
             Msg::Picked(what, paths) => {
@@ -452,6 +485,21 @@ impl App {
         }
         self.take_files(dropped);
     }
+}
+
+/// Exit 0, 3 und 4 erklärt `run.json`; sonst zählt, was das Programm zuletzt gesagt hat.
+fn last_words(tr: Tr, dir: &Path, code: Option<i32>) -> Option<String> {
+    if matches!(code, Some(0 | 3 | 4)) {
+        return None;
+    }
+    let text = std::fs::read(dir.join(launch::OUTPUT)).unwrap_or_default();
+    let text = String::from_utf8_lossy(&text);
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() {
+        let code = code.map_or("?".to_string(), |c| c.to_string());
+        return Some(tr.f("ended-silent", &[("code", &code)]));
+    }
+    Some(lines[lines.len().saturating_sub(12)..].join("\n"))
 }
 
 /// Zustand einer Probe als Zeichen; fertig mit Fehlern ist ein Ausrufezeichen, kein Haken.

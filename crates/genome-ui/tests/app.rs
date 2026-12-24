@@ -12,6 +12,8 @@ use genome_ui::App;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+mod kaputt;
+
 struct Home(PathBuf);
 
 impl Home {
@@ -131,7 +133,7 @@ fn pictures() -> Option<PathBuf> {
 }
 
 fn open(home: &Home, settings: Settings, lang: Lang, size: [f32; 2]) -> Harness<'static, App> {
-    let mut lib = Library::open(home.0.clone()).unwrap();
+    let mut lib = Library::open(home.0.clone());
     let settings_theme = settings.theme;
     lib.settings = settings;
     let mut b = Harness::builder()
@@ -1196,14 +1198,14 @@ fn the_text_size_is_kept() {
     h.key_press(Key::Plus);
     h.run_steps(4);
     assert_ne!(map(&h), before);
-    let kept = Library::open(home.0.clone()).unwrap().settings;
+    let kept = Library::open(home.0.clone()).settings;
     assert_eq!(kept.size, Some(110));
     let mut again = open(&home, kept, Lang::En, [1360.0, 860.0]);
     again.run_steps(3);
     assert_eq!(again.ctx.zoom_factor(), 1.1);
     again.key_press_modifiers(Modifiers::COMMAND, Key::Num0);
     again.run_steps(3);
-    assert_eq!(Library::open(home.0.clone()).unwrap().settings.size, None);
+    assert_eq!(Library::open(home.0.clone()).settings.size, None);
     for size in [150, 200] {
         let set = Settings {
             size: Some(size),
@@ -1390,4 +1392,76 @@ fn keys_scroll_the_page() {
     h.key_press(Key::Home);
     h.run_steps(8);
     assert_eq!(top(&h), before);
+}
+
+/// Schwach belegte Genotypen, ausgefilterte Varianten und Werkzeuge ohne Ergebnis sind als solche
+/// zu erkennen.
+#[test]
+fn what_is_uncertain_says_so() {
+    let home = Home::new("unsicher");
+    let dir = finished(&home);
+    let text = std::fs::read_to_string(data().join("varianten.vcf")).unwrap();
+    let text = text.replace("GT:AD:DP\t0/1:19,21:40", "GT:AD:DP:GQ\t0/1:3,4:7:15");
+    let mut lines: Vec<&str> = text.trim_end().lines().collect();
+    let out = lines[lines.len() - 1].replace("PASS", "LowQual");
+    lines.push(&out);
+    annotated(&dir, &(lines.join("\n") + "\n"), None);
+    let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
+    wait(&mut h, "ε2/ε3");
+    h.get_by_label("Not examined, so nothing is listed here for: Lipoprotein(a) (failed).");
+    picture(&mut h, "ohne-ergebnis-en");
+    press(&mut h, "Show the reasons");
+    h.run_steps(3);
+    h.get_by_label("Too few reads.");
+    press(&mut h, "View: Variants");
+    wait(&mut h, "variants in all");
+    h.get_by_label_contains("variant caller and not listed: 1.");
+    h.get_by_label_contains("Uncertain: fewer than 10 reads");
+    h.get_by(|n| {
+        let l = n.label().unwrap_or_default();
+        l.contains("p.Cys282Tyr") && l.ends_with("Genotype: Uncertain")
+    })
+    .click();
+    h.run_steps(3);
+    h.get_by_label("4 of 7 with this variant");
+    h.get_by_label("Uncertain");
+    picture(&mut h, "variante-unsicher-en");
+    press(&mut h, "Show chr6:26,092,913 on the map");
+    h.run_steps(3);
+    h.get_by_label("HFE p.Cys282Tyr, Amino acid change, ClinVar: Pathogenic, Uncertain");
+    picture(&mut h, "karte-unsicher-en");
+}
+
+/// Solange eine Probe rechnet, startet keine zweite.
+#[test]
+fn one_analysis_at_a_time() {
+    let home = Home::new("zugleich");
+    let dir = finished(&home);
+    let _lock = running(&home);
+    let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
+    wait(&mut h, "HG003");
+    h.state_mut().select(&dir);
+    h.run_steps(3);
+    let start = h.get_all_by_label("Continue analysis").next().unwrap();
+    assert!(start.accesskit_node().is_disabled());
+    h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::Enter);
+    h.run_steps(3);
+    assert!(!dir.join("run.output.txt").exists());
+}
+
+/// Eine abgezogene Platte wird genannt; der Eintrag lässt sich entfernen.
+#[test]
+fn a_folder_that_is_not_there() {
+    let home = Home::new("platte");
+    let gone = home.0.join("gone");
+    let set = Settings {
+        extra: vec![gone.clone()],
+        ..some_program(&home)
+    };
+    let mut h = open(&home, set, Lang::En, [1000.0, 700.0]);
+    wait(&mut h, "This folder is not there at the moment");
+    picture(&mut h, "ordner-fehlt-en");
+    press(&mut h, "Remove from the list");
+    wait(&mut h, "No samples yet.");
+    assert!(Library::open(home.0.clone()).settings.extra.is_empty());
 }

@@ -6,15 +6,16 @@
 
 use crate::app::App;
 use crate::format::{Tr, moment};
+use crate::report::certainty_name;
 use crate::sample::{Loaded, Opened, step_name};
 use crate::theme::{bold, color, palette};
-use crate::variants::{self, Filter, VariantsState};
+use crate::variants::{self, Cell, Filter, VariantsState};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{self, RichText, ScrollArea, Ui, vec2};
 use genome_engine::genes::Region;
 use genome_engine::history::{self, Cause};
 use genome_engine::library::Sample;
-use genome_engine::report::{Alike, Finding, Part};
+use genome_engine::report::{Alike, Certainty, Finding, Part};
 use genome_engine::variants::{Inherited, Origin, Pair, Variant, both_copies, family, pairs};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -319,7 +320,7 @@ fn lines<'a>(a: &'a [Finding], b: &'a [Finding]) -> Vec<Line<'a>> {
         .map(|f| {
             let at = left.iter().position(|x| x.id == f.id);
             let g = at.map(|i| left.remove(i));
-            let alike = g.map_or(Alike::Different, |g| f.text.alike(&g.text));
+            let alike = g.map_or(Alike::Different, |g| f.alike(g));
             Line {
                 a: Some(f),
                 b: g,
@@ -438,13 +439,23 @@ fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 
                         let sides = [(l.a, pa), (l.b, pb)];
                         let r = ui.columns(2, |cols| {
                             for (ui, (f, part)) in cols.iter_mut().zip(sides) {
-                                let text = match f {
-                                    Some(f) => part.text(&f.text, tr.0),
-                                    None => tr.t("compare-missing"),
+                                let Some(f) = f else {
+                                    w::muted(ui, &tr.t("compare-missing"));
+                                    continue;
                                 };
-                                let c = if f.is_some() { ink } else { p.muted };
-                                let text = RichText::new(text).color(color(c));
-                                ui.add(egui::Label::new(text).wrap());
+                                let text = RichText::new(part.text(&f.text, tr.0));
+                                ui.horizontal_top(|ui| {
+                                    let name = certainty_name(tr, f.certainty);
+                                    w::certainty(ui, f.certainty, &name);
+                                    ui.vertical(|ui| {
+                                        let text = text.color(color(ink));
+                                        ui.add(egui::Label::new(text).wrap());
+                                        // Wie auf den Befundkarten: was sicher ist, sagt der Ring.
+                                        if f.certainty != Certainty::Certain {
+                                            w::small(ui, &name);
+                                        }
+                                    });
+                                });
                             }
                             cols[0].min_rect().union(cols[1].min_rect())
                         });
@@ -617,13 +628,13 @@ fn variants_view(
             (tr.t("variant-genotype"), 0.13),
             (tr.t("history-before"), 0.20),
         ];
-        let copies = |v: &Variant| variants::zygosity(tr, v);
+        let copies = |v: &Variant| Cell::copies(tr, v);
         let absent = |v: &Variant| {
-            tr.t(if v.has_effect() {
+            Cell::text(tr.t(if v.has_effect() {
                 "compare-not-found"
             } else {
                 "history-no-clinvar"
-            })
+            }))
         };
         return variants::table(
             ui,
@@ -634,7 +645,7 @@ fn variants_view(
             |n| match list[n] {
                 Pair::Both(i, j) => {
                     let (x, y) = (&a.list[i], &b.list[j]);
-                    (x, vec![copies(x), before(tr, x, y)])
+                    (x, vec![copies(x), Cell::text(before(tr, x, y))])
                 }
                 Pair::First(i) => {
                     let x = &a.list[i];
@@ -649,10 +660,18 @@ fn variants_view(
     }
     let count = tr.f("compare-variants", &args);
     w::small(ui, &format!("{count} {}", tr.t("compare-caution")));
+    let weak = shown.list.iter().any(|n| match list[*n] {
+        Pair::Both(i, j) => variants::weak(&a.list[i]) || variants::weak(&b.list[j]),
+        Pair::First(i) => variants::weak(&a.list[i]),
+        Pair::Second(i) => variants::weak(&b.list[i]),
+    });
+    if weak {
+        variants::legend(ui, tr);
+    }
     let columns = [(first.name.clone(), 0.13), (second.name.clone(), 0.13)];
     variants::table(ui, tr, &columns, &shown.list, &mut c.picked, |n| {
-        let copies = |v: &Variant| variants::zygosity(tr, v);
-        let none = || tr.t("compare-not-found");
+        let copies = |v: &Variant| Cell::copies(tr, v);
+        let none = || Cell::text(tr.t("compare-not-found"));
         match list[n] {
             Pair::Both(i, j) => {
                 let (x, y) = (&a.list[i], &b.list[j]);
@@ -742,17 +761,24 @@ fn family_view(ui: &mut Ui, tr: Tr, o: &mut Opened, samples: [&Sample; 3]) -> Op
     let shown = &f.shown.as_ref()?.2;
     let count = tr.f("family-count", &[("shown", &*tr.count(shown.len() as u64))]);
     w::small(ui, &format!("{count} {}", tr.t("compare-caution")));
+    let weak = |i: &usize| {
+        let [x, y] = origins[*i].parents;
+        let of = |v: &genome_engine::variants::Variants, at: Option<usize>| {
+            at.is_some_and(|j| variants::weak(&v.list[j]))
+        };
+        variants::weak(&c.list[*i]) || of(a, x) || of(b, y)
+    };
+    if shown.iter().any(weak) {
+        variants::legend(ui, tr);
+    }
     let columns = samples.map(|s| (s.name.clone(), 0.13));
     variants::table(ui, tr, &columns, shown, &mut f.picked, |i| {
         let v = &c.list[i];
         let copies = |parent: &genome_engine::variants::Variants, at: Option<usize>| match at {
-            Some(j) => variants::zygosity(tr, &parent.list[j]),
-            None => tr.t("compare-not-found"),
+            Some(j) => Cell::copies(tr, &parent.list[j]),
+            None => Cell::text(tr.t("compare-not-found")),
         };
         let [x, y] = origins[i].parents;
-        (
-            v,
-            vec![variants::zygosity(tr, v), copies(a, x), copies(b, y)],
-        )
+        (v, vec![Cell::copies(tr, v), copies(a, x), copies(b, y)])
     })
 }

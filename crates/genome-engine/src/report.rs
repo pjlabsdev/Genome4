@@ -161,6 +161,16 @@ impl Msg {
     }
 }
 
+impl Finding {
+    /// Dieselbe Aussage mit anderer Sicherheit ist nicht dieselbe.
+    pub fn alike(&self, other: &Finding) -> Alike {
+        if self.certainty != other.certainty {
+            return Alike::Different;
+        }
+        self.text.alike(&other.text)
+    }
+}
+
 fn number(v: &Value) -> Option<f64> {
     match v {
         Value::Number(n) => n.as_f64(),
@@ -566,6 +576,17 @@ mod tests {
         assert_eq!(a.alike(&site("C/T", 41, "61 253")), Alike::Different);
         let none = m(serde_json::json!({"key":"none"}));
         assert_eq!(a.alike(&none), Alike::Different);
+        let say = |certainty| Finding {
+            id: "x".into(),
+            text: a.clone(),
+            certainty,
+            certainty_text: None,
+            alternatives: Vec::new(),
+            source: None,
+        };
+        let sure = say(Certainty::Certain);
+        assert_eq!(sure.alike(&sure), Alike::Same);
+        assert_eq!(sure.alike(&say(Certainty::None)), Alike::Different);
     }
 
     #[test]

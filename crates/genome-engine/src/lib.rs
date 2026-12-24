@@ -32,7 +32,7 @@ pub mod text;
 pub mod tools;
 pub mod variants;
 
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 /// Schreibt eine Datei ganz oder gar nicht: erst unter vorläufigem Namen, dann umbenennen.
@@ -40,8 +40,15 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".{}.tmp", std::process::id()));
     let tmp = path.with_file_name(name);
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
+    let write = || {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        // Erst auf der Platte, dann umbenannt: sonst bliebe nach einem Stromausfall eine leere Datei.
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    };
+    write().inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
 }

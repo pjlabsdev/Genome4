@@ -148,6 +148,9 @@ impl Sample {
     /// Liest einen Ordner. `None`: weder Probe noch Lauf.
     pub fn open(dir: &Path) -> Option<Sample> {
         let mut problem = None;
+        // Vor und nach dem Lesen gefragt: beginnt oder endet ein Lauf dazwischen, sähe er sonst für
+        // einen Augenblick wie abgestürzt aus.
+        let alive = run::is_alive(dir);
         let file = match read_json::<SampleFile>(&dir.join(SAMPLE_FILE)) {
             Ok(f) => f,
             Err(e) => {
@@ -173,7 +176,7 @@ impl Sample {
             .or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_default();
         Some(Sample {
-            alive: run::is_alive(dir),
+            alive: alive || run::is_alive(dir),
             dir: dir.to_path_buf(),
             name,
             file,
@@ -221,21 +224,27 @@ pub struct Library {
     /// Ordner der App mit `settings.json`.
     pub home: PathBuf,
     pub settings: Settings,
+    /// Warum statt der Einstellungen die Vorgaben gelten.
+    pub problem: Option<String>,
 }
 
 impl Library {
     /// Öffnet den Datenordner. Unlesbare Einstellungen werden beiseitegelegt, nicht überschrieben.
-    pub fn open(home: PathBuf) -> io::Result<Library> {
+    pub fn open(home: PathBuf) -> Library {
         let path = home.join(SETTINGS_FILE);
-        let settings = match read_json(&path) {
-            Ok(s) => s.unwrap_or_default(),
-            Err(e) if e.kind() == io::ErrorKind::InvalidData => {
-                std::fs::rename(&path, home.join("settings.broken.json"))?;
-                Settings::default()
+        let (settings, problem) = match read_json(&path) {
+            Ok(s) => (s.unwrap_or_default(), None),
+            Err(e) => {
+                // Gelingt das nicht, meldet es das nächste Sichern.
+                let _ = std::fs::rename(&path, home.join("settings.broken.json"));
+                (Settings::default(), Some(e.to_string()))
             }
-            Err(e) => return Err(e),
         };
-        Ok(Library { home, settings })
+        Library {
+            home,
+            settings,
+            problem,
+        }
     }
 
     pub fn save(&self) -> io::Result<()> {
@@ -271,6 +280,17 @@ impl Library {
         out
     }
 
+    /// Ordner aus den Einstellungen, die gerade nicht da sind, etwa auf einer abgezogenen Platte.
+    pub fn missing(&self) -> Vec<PathBuf> {
+        let set = self.settings.samples_dir.iter().chain(&self.settings.extra);
+        set.filter(|d| !d.is_dir()).cloned().collect()
+    }
+
+    /// Nimmt einen einzeln geöffneten Ordner aus der Liste; auf der Platte ändert sich nichts.
+    pub fn forget(&mut self, dir: &Path) {
+        self.settings.extra.retain(|e| e != dir);
+    }
+
     pub fn create(
         &self,
         name: &str,
@@ -279,6 +299,10 @@ impl Library {
         tools: Vec<String>,
     ) -> io::Result<Sample> {
         let dir = self.samples_dir().join(name);
+        // Ist die gewählte Platte nicht da, entstünde der Ordner sonst auf der internen.
+        if let Some(d) = self.settings.samples_dir.as_ref().filter(|d| !d.is_dir()) {
+            return Err(crate::at(d, io::ErrorKind::NotFound.into()));
+        }
         std::fs::create_dir_all(self.samples_dir()).map_err(|e| crate::at(&dir, e))?;
         // `create_dir`: ein vorhandener Ordner wird nie übernommen.
         std::fs::create_dir(&dir).map_err(|e| crate::at(&dir, e))?;
@@ -292,7 +316,12 @@ impl Library {
             reference,
             tools,
         };
-        save_sample(&dir, &file)?;
+        if let Err(e) = save_sample(&dir, &file) {
+            // Etwa eine volle Platte: der leere Ordner hielte sonst den Namen besetzt.
+            let _ = std::fs::remove_file(dir.join(SAMPLE_FILE));
+            let _ = std::fs::remove_dir(&dir);
+            return Err(e);
+        }
         Ok(Sample {
             dir,
             name: name.into(),
@@ -344,7 +373,7 @@ mod tests {
     #[test]
     fn create_list_and_refuse_a_second_with_the_same_name() {
         let h = Home::new("anlegen");
-        let mut lib = Library::open(h.0.clone()).unwrap();
+        let mut lib = Library::open(h.0.clone());
         assert!(lib.samples().is_empty());
         let input = Input::Bam {
             path: h.0.join("a.bam"),
@@ -372,7 +401,7 @@ mod tests {
         )
         .unwrap();
         assert!(lib.add_folder(&far).unwrap() && lib.add_folder(&far).unwrap());
-        let again = Library::open(h.0.clone()).unwrap();
+        let again = Library::open(h.0.clone());
         assert_eq!(again.settings.extra.len(), 1);
         let cli = again
             .samples()
@@ -402,7 +431,7 @@ mod tests {
     fn broken_files_are_reported_and_settings_kept_aside() {
         let h = Home::new("kaputt");
         std::fs::write(h.0.join("settings.json"), "{").unwrap();
-        let lib = Library::open(h.0.clone()).unwrap();
+        let lib = Library::open(h.0.clone());
         assert_eq!(lib.settings, Settings::default());
         assert!(h.0.join("settings.broken.json").exists());
         std::fs::write(h.0.join("run.json"), "{").unwrap();
@@ -448,5 +477,33 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         assert_eq!(move_home(&old, new.clone()), new);
         assert!(old.is_dir());
+    }
+
+    #[test]
+    fn folders_that_are_not_there() {
+        let h = Home::new("abgezogen");
+        let mut lib = Library::open(h.0.clone());
+        assert!(lib.missing().is_empty());
+        let (far, drive) = (h.0.join("weg"), h.0.join("platte"));
+        lib.settings.extra.push(far.clone());
+        lib.settings.samples_dir = Some(drive.clone());
+        assert_eq!(lib.missing(), [drive.clone(), far.clone()]);
+        let input = Input::Bam {
+            path: h.0.join("a.bam"),
+        };
+        assert!(lib.create("HG002", input, None, vec![]).is_err());
+        assert!(!drive.exists());
+        lib.forget(&far);
+        assert_eq!(lib.missing(), [drive]);
+    }
+
+    #[test]
+    fn settings_that_cannot_be_read_do_not_stop_the_app() {
+        let h = Home::new("ordner");
+        std::fs::create_dir(h.0.join("settings.json")).unwrap();
+        let lib = Library::open(h.0.clone());
+        assert!(lib.problem.is_some());
+        lib.save().unwrap();
+        assert!(Library::open(h.0.clone()).problem.is_none());
     }
 }

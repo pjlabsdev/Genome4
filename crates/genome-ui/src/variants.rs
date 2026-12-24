@@ -12,12 +12,16 @@ use eframe::egui::{
 };
 use genome_engine::genes::{Genome, Hit, Region, thousands};
 use genome_engine::library::Sample;
+use genome_engine::report::Certainty;
 use genome_engine::run::{self, State};
-use genome_engine::variants::{self, Class, Impact, Progress, Variant, Variants, VariantsError};
+use genome_engine::variants::{
+    self, Class, Impact, Progress, Support, Variant, Variants, VariantsError,
+};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
 const ROW: f32 = 27.0;
@@ -100,7 +104,11 @@ impl VariantsState {
         if let Some(source) = &mut self.source
             && source.answer.is_none()
         {
-            source.answer = source.rx.try_recv().ok();
+            source.answer = match source.rx.try_recv() {
+                Ok(a) => Some(a),
+                Err(TryRecvError::Empty) => None,
+                Err(e @ TryRecvError::Disconnected) => Some(Err(io::Error::other(e).into())),
+            };
         }
         true
     }
@@ -343,14 +351,64 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
         ("all", &*tr.count(all.list.len() as u64)),
         ("total", &*tr.count(all.total)),
     ];
-    w::small(ui, &tr.f("variants-count", &args));
-    let last = [(tr.t("variant-genotype"), 0.10)];
+    let mut count = tr.f("variants-count", &args);
+    if all.filtered > 0 {
+        let args = [("n", &*tr.count(all.filtered))];
+        count = format!("{count} {}", tr.f("variants-filtered", &args));
+    }
+    w::small(ui, &count);
+    if shown.iter().any(|i| weak(&all.list[*i])) {
+        legend(ui, tr);
+    }
+    let last = [(tr.t("variant-genotype"), 0.13)];
     let open = table(ui, tr, &last, shown, &mut state.picked, |i| {
         let v = &all.list[i];
-        (v, vec![zygosity(tr, v)])
+        (v, vec![Cell::copies(tr, v)])
     });
     if let Some(r) = open {
         crate::map::jump(o, r);
+    }
+}
+
+/// Der Genotyp ist schwach belegt.
+pub(crate) fn weak(v: &Variant) -> bool {
+    v.support() == Support::Weak
+}
+
+/// Erklärt den gestrichelten Ring vor einem Genotyp.
+pub(crate) fn legend(ui: &mut Ui, tr: Tr) {
+    ui.horizontal(|ui| {
+        w::certainty(ui, Certainty::None, &tr.t("uncertain"));
+        w::small(ui, &rule(tr));
+    });
+}
+
+/// Die Grenzen, unter denen ein Genotyp als unsicher gilt.
+pub(crate) fn rule(tr: Tr) -> String {
+    let args = [
+        ("depth", &*variants::MIN_DEPTH.to_string()),
+        ("quality", &*variants::MIN_QUALITY.to_string()),
+        ("share", &*tr.number(variants::MIN_SHARE * 100.0, 0)),
+    ];
+    tr.f("variants-weak", &args)
+}
+
+/// Zelle einer Probe: der Genotyp, bei schwacher Beleglage mit gestricheltem Ring.
+pub(crate) struct Cell {
+    text: String,
+    weak: bool,
+}
+
+impl Cell {
+    pub fn text(text: String) -> Cell {
+        Cell { text, weak: false }
+    }
+
+    pub fn copies(tr: Tr, v: &Variant) -> Cell {
+        Cell {
+            text: zygosity(tr, v),
+            weak: weak(v),
+        }
     }
 }
 
@@ -411,7 +469,7 @@ pub(crate) fn table<'a>(
     genotypes: &[(String, f32)],
     shown: &[usize],
     picked: &mut Option<usize>,
-    row: impl Fn(usize) -> (&'a Variant, Vec<String>),
+    row: impl Fn(usize) -> (&'a Variant, Vec<Cell>),
 ) -> Option<Region> {
     if shown.is_empty() {
         w::muted(ui, &tr.t("variants-empty"));
@@ -426,7 +484,7 @@ fn rows<'a>(
     genotypes: &[(String, f32)],
     shown: &[usize],
     picked: &mut Option<usize>,
-    row: impl Fn(usize) -> (&'a Variant, Vec<String>),
+    row: impl Fn(usize) -> (&'a Variant, Vec<Cell>),
 ) -> Option<Region> {
     let p = palette(ui);
     let g = Genome::grch38();
@@ -504,7 +562,12 @@ fn rows<'a>(
                 let effect = consequence(tr, &v.consequence);
                 let known = clinvar(tr, v);
                 resp.widget_info(|| {
-                    let name = format!("{} {position} {what}, {effect}, {known}", v.gene);
+                    let mut name = format!("{} {position} {what}, {effect}, {known}", v.gene);
+                    for (c, (sample, _)) in copies.iter().zip(genotypes) {
+                        if c.weak {
+                            name = format!("{name}, {sample}: {}", tr.t("uncertain"));
+                        }
+                    }
                     egui::WidgetInfo::selected(Role::Button, true, on, name)
                 });
                 if on || resp.hovered() {
@@ -526,7 +589,16 @@ fn rows<'a>(
                 };
                 cell(ui, r, 5, &known, sans(13.0), tone);
                 for (k, c) in copies.iter().enumerate() {
-                    cell(ui, r, COLUMNS.len() + k, c, sans(13.0), muted);
+                    let column = COLUMNS.len() + k;
+                    let mut area = r;
+                    if c.weak {
+                        let unit = (r.width() - 8.0) / whole;
+                        let left = r.left() + 8.0 + widths[..column].iter().sum::<f32>() * unit;
+                        let at = pos2(left + 5.0, r.center().y);
+                        w::paint_certainty(ui, ui.painter(), at, 4.5, Certainty::None);
+                        area = r.translate(vec2(14.0, 0.0));
+                    }
+                    cell(ui, area, column, &c.text, sans(13.0), muted);
                 }
                 if resp.clicked() {
                     *picked = Some(i);

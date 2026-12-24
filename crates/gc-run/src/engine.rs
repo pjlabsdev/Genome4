@@ -357,6 +357,18 @@ fn plan(only: &[String], kind: &str, needs_index: bool) -> Result<Vec<&'static S
 
 /// Der ganze Ablauf. Fehler hier heißen: der Lauf konnte nicht beginnen (falscher Aufruf,
 /// Ordner nicht beschreibbar, zweiter Lauf im selben Ordner).
+/// Nimmt die Sperre des Ordners. Die App prüft sie jede Sekunde und hält sie dabei für einen
+/// Augenblick selbst; erst was länger besteht, ist ein anderer Lauf.
+fn hold(lock: &File) -> bool {
+    for _ in 0..10 {
+        if lock.try_lock().is_ok() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
 pub fn run(o: &Options) -> Result<Outcome> {
     if !valid_sample(&o.sample) {
         bail!(
@@ -375,7 +387,7 @@ pub fn run(o: &Options) -> Result<Outcome> {
         .write(true)
         .open(dir.join(LOCK))
         .with_context(|| format!("{} nicht beschreibbar", dir.display()))?;
-    if lock.try_lock().is_err() {
+    if !hold(&lock) {
         bail!("in {} läuft schon ein Ablauf", dir.display());
     }
     // Ein liegen gebliebener Abbruchwunsch gilt nicht für diesen Lauf.
@@ -1024,6 +1036,29 @@ fn last_lines(p: &Path, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_look_at_the_lock_is_not_a_second_run() {
+        let path = std::env::temp_dir().join(format!("sperre-{}", std::process::id()));
+        let open = || {
+            let mut o = File::options();
+            o.create(true).truncate(false).write(true).open(&path)
+        };
+        let look = open().unwrap();
+        look.lock().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let app = std::thread::spawn(move || {
+            rx.recv().unwrap();
+            drop(look);
+        });
+        let mine = open().unwrap();
+        assert!(!hold(&mine));
+        tx.send(()).unwrap();
+        app.join().unwrap();
+        assert!(hold(&mine));
+        drop(mine);
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn plan_adds_what_a_step_needs_and_keeps_the_order() {
