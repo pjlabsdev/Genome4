@@ -423,6 +423,7 @@ mod tests {
         lock.lock().unwrap();
         assert!(Sample::open(&h.0).unwrap().alive);
         lock.unlock().unwrap();
+        drop(lock); // Windows verschiebt keinen Ordner mit offener Datei
         let s = Sample::open(&h.0).unwrap();
         assert!(!s.alive && s.interrupted());
     }
@@ -471,6 +472,7 @@ mod tests {
         lock.lock().unwrap();
         assert_eq!(move_home(&old, new.clone()), old);
         lock.unlock().unwrap();
+        drop(lock); // Windows verschiebt keinen Ordner mit offener Datei
         assert_eq!(move_home(&old, new.clone()), new);
         assert!(new.join("samples").join("HG002").is_dir() && !old.exists());
         // Steht der neue schon, bleibt ein alter unberührt liegen.
