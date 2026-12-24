@@ -1,16 +1,16 @@
-//! Fensterrahmen wie in Mindfrei: Titelleiste mit Schnellzugriff, eigene Fensterknöpfe unter
+//! Fensterrahmen wie in Word: Titelleiste mit Schnellzugriff, Name und Suche, eigene Fensterknöpfe unter
 //! Windows und Linux, Statusleiste mit den Proben als Reiter.
 
-use crate::actions::Cmd;
+use crate::actions::{Cmd, keys_text};
 use crate::app::{App, FilePage, paint_sample, status_text};
 use crate::icons::{self, Icon};
 use crate::sample::{Tab, overall};
 use crate::theme::{bold, color, palette, sans};
 use crate::widgets as w;
 use eframe::egui::{
-    self, Align, Color32, Context, CursorIcon, Frame, Label, Layout, Margin, Pos2, Rect, Response,
-    RichText, ScrollArea, Sense, Slider, Stroke, StrokeKind, Ui, ViewportBuilder, ViewportCommand,
-    accesskit::Role, pos2, vec2, viewport::ResizeDirection,
+    self, Align, Align2, Color32, Context, CursorIcon, Frame, Label, Layout, Margin, Pos2, Rect,
+    Response, RichText, ScrollArea, Sense, Slider, Stroke, StrokeKind, Ui, ViewportBuilder,
+    ViewportCommand, accesskit::Role, pos2, vec2, viewport::ResizeDirection,
 };
 
 const MAC: bool = cfg!(target_os = "macos");
@@ -87,19 +87,6 @@ pub(crate) fn title_bar(app: &mut App, root: &mut Ui) {
                 let right_start = ui
                     .with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.add_space(right);
-                        if icon_button(app, ui, Cmd::Find, &tr.t("cmd-everything")).clicked() {
-                            run = Some(Cmd::Find);
-                        }
-                        // Die eine Handlung, die gerade am meisten weiterhilft.
-                        let next = [Cmd::Stop, Cmd::Report, Cmd::Start]
-                            .into_iter()
-                            .find(|c| app.gate(*c).is_ok());
-                        if let Some(c) = next {
-                            let r = pill(ui, c.icon(), &tr.t(app.label_of(c)));
-                            if r.on_hover_text(app.tip(&ctx, c)).clicked() {
-                                run = Some(c);
-                            }
-                        }
                         if icon_button(app, ui, Cmd::Theme, &tr.t(Cmd::Theme.label())).clicked() {
                             run = Some(Cmd::Theme);
                         }
@@ -110,7 +97,12 @@ pub(crate) fn title_bar(app: &mut App, root: &mut Ui) {
                     || "Genome 4".to_string(),
                     |s| format!("{} · Genome 4", s.name),
                 );
-                title(ui, rect.center(), left_end, right_start, &name);
+                // Name links, Suche in der Mitte, wie in Word.
+                let field = (rect.center().x - 170.0).max(left_end + 120.0);
+                let end = title(ui, left_end + 10.0, field - 12.0, rect.center().y, &name);
+                if search(app, ui, rect.center(), end + 12.0, right_start - 12.0) {
+                    run = Some(Cmd::Find);
+                }
             });
         });
     if let Some(c) = run {
@@ -122,20 +114,16 @@ pub(crate) fn title_bar(app: &mut App, root: &mut Ui) {
     }
 }
 
-/// Mittig im Fenster, solange Platz ist, sonst mittig in der Lücke.
-fn title(ui: &Ui, center: Pos2, left: f32, right: f32, text: &str) {
+/// Name der Probe zwischen `left` und `right`, wenn nötig gekürzt. Gibt das Ende zurück.
+fn title(ui: &Ui, left: f32, right: f32, y: f32, text: &str) -> f32 {
     let ink = ui.visuals().text_color();
-    let gap = right - left - 24.0;
-    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), bold(14.0), ink);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(gap.max(0.0));
+    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), bold(13.5), ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((right - left).max(0.0));
     let g = ui.painter().layout_job(job);
-    let half = g.size().x / 2.0;
-    let free = center.x - half > left + 12.0 && center.x + half < right - 12.0;
-    let x = if free { center.x } else { (left + right) / 2.0 };
-    if gap > 40.0 {
-        let at = pos2(x - half, center.y - g.size().y / 2.0);
-        ui.painter().galley(at, g, ink);
-    }
+    let end = left + g.size().x;
+    let at = pos2(left, y - g.size().y / 2.0);
+    ui.painter().galley(at, g, ink);
+    end
 }
 
 fn icon_button(app: &App, ui: &mut Ui, c: Cmd, name: &str) -> Response {
@@ -156,24 +144,36 @@ fn icon_button(app: &App, ui: &mut Ui, c: Cmd, name: &str) -> Response {
     resp.on_hover_text(&tip).on_disabled_hover_text(tip)
 }
 
-/// Gefüllter Knopf mit runden Enden in der Akzentfarbe.
-fn pill(ui: &mut Ui, icon: Icon, text: &str) -> Response {
-    let p = palette(ui);
-    let ink = color(p.on_accent);
-    let g = ui.painter().layout_no_wrap(text.into(), sans(13.5), ink);
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 44.0, 30.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, text));
-    let body = r.shrink2(vec2(0.0, 2.0));
-    let q = ui.painter();
-    q.rect_filled(body, body.height() / 2.0, color(p.accent));
-    if resp.hovered() || resp.has_focus() {
-        q.rect_filled(body, body.height() / 2.0, ink.gamma_multiply(0.12));
+/// Suchfeld in der Mitte der Titelleiste; ein Klick öffnet die Suche über alles.
+fn search(app: &App, ui: &mut Ui, center: Pos2, left: f32, right: f32) -> bool {
+    let (p, tr) = (palette(ui), app.tr());
+    let width = 340.0_f32.min(right - left);
+    if width < 60.0 {
+        return false;
     }
-    icons::paint(q, r.left_center() + vec2(18.0, 0.0), 20.0, icon, ink, true);
-    let at = r.left_center() + vec2(32.0, -g.size().y / 2.0);
-    q.galley(at, g, ink);
-    ui.add_space(4.0);
-    resp
+    let half = width / 2.0;
+    let x = center.x.clamp(left + half, right - half);
+    let r = Rect::from_center_size(pos2(x, center.y), vec2(width, 27.0));
+    let resp = ui.interact(r, ui.scope_id().with("suchfeld"), Sense::click());
+    let name = tr.t("cmd-everything");
+    resp.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, &name));
+    let hot = resp.hovered() || resp.has_focus();
+    let edge = if hot { p.accent } else { p.field_line };
+    let line = Stroke::new(1.0, color(edge));
+    let q = ui.painter().with_clip_rect(r);
+    let round = pj_design::RADIUS_CONTROL;
+    q.rect(r, round, color(p.field), line, StrokeKind::Inside);
+    let at = r.left_center() + vec2(16.0, 0.0);
+    icons::paint(&q, at, 16.0, Cmd::Find.icon(), color(p.muted), true);
+    let keys = Cmd::Find.shortcut().map(|k| keys_text(ui.ctx(), &k));
+    q.text(
+        r.left_center() + vec2(30.0, 0.0),
+        Align2::LEFT_CENTER,
+        format!("{} ({})", tr.t("cmd-open"), keys.unwrap_or_default()),
+        sans(13.0),
+        color(p.muted),
+    );
+    resp.on_hover_text(tr.t("cmd-hint")).clicked()
 }
 
 fn window_buttons(app: &App, ctx: &Context) {
@@ -403,7 +403,7 @@ fn page(
     let ink = color(if on { p.text } else { p.muted });
     let font = if on { bold(12.5) } else { sans(12.5) };
     let g = ui.painter().layout_no_wrap(text.into(), font, ink);
-    let lead = if sample.is_some() { 24.0 } else { 8.0 };
+    let lead = if sample.is_some() { 27.0 } else { 8.0 };
     let (r, resp) = ui.allocate_exact_size(vec2(lead + g.size().x + 9.0, 22.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, on, name));
     let q = ui.painter();

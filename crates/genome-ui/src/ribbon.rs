@@ -1,4 +1,4 @@
-//! Menüband wie in Mindfrei: Registerzeile mit Unterstrich, darunter eine Karte mit Gruppen aus
+//! Menüband wie in Word: Registerzeile mit Unterstrich, darunter eine Karte mit Gruppen aus
 //! großen und kleinen Schaltflächen, der Gruppenname steht am unteren Rand.
 
 use crate::actions::Cmd;
@@ -136,7 +136,6 @@ fn fitted(ui: &mut Ui, register: Register, width: f32, add: impl FnOnce(&mut Ui,
 
 fn registers(app: &mut App, ui: &mut Ui, click: &mut Option<Click>) {
     let tr = app.tr();
-    let p = palette(ui);
     let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), TAB_ROW));
     ui.scope_builder(UiBuilder::new().max_rect(row), |ui| {
         ui.horizontal_centered(|ui| {
@@ -159,43 +158,40 @@ fn registers(app: &mut App, ui: &mut Ui, click: &mut Option<Click>) {
                     }
                 }
             }
+            // Rechts wie „Freigeben“ in Word: die eine Handlung, die gerade am meisten weiterhilft.
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(4.0);
-                // Sieht aus wie ein Feld und öffnet die Suche über alles.
-                let width = 230.0_f32.min(ui.available_width());
-                let (r, resp) = ui.allocate_exact_size(vec2(width, 25.0), Sense::click());
-                let name = tr.t("cmd-open");
-                resp.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, &name));
-                let edge = if resp.hovered() || resp.has_focus() {
-                    p.accent
-                } else {
-                    p.field_line
-                };
-                let q = ui.painter();
-                q.rect(
-                    r,
-                    CornerRadius::same(pj_design::RADIUS_CONTROL),
-                    color(p.field),
-                    Stroke::new(1.0, color(edge)),
-                    StrokeKind::Inside,
-                );
-                let keys = Cmd::Find
-                    .shortcut()
-                    .map(|k| crate::actions::keys_text(ui.ctx(), &k));
-                q.with_clip_rect(r.shrink(2.0)).text(
-                    r.left_center() + vec2(9.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    format!("{name} ({})", keys.unwrap_or_default()),
-                    sans(13.0),
-                    color(p.muted),
-                );
-                if resp.on_hover_text(tr.t("cmd-hint")).clicked() {
-                    *click = Some(Click::Run(Cmd::Find));
+                let next = [Cmd::Stop, Cmd::Report, Cmd::Start]
+                    .into_iter()
+                    .find(|c| app.gate(*c).is_ok());
+                if let Some(c) = next {
+                    let r = filled(ui, c.icon(), &tr.t(app.label_of(c)));
+                    if r.on_hover_text(app.tip(ui.ctx(), c)).clicked() {
+                        *click = Some(Click::Run(c));
+                    }
                 }
             });
         });
     });
     ui.advance_cursor_after_rect(row);
+}
+
+/// Gefüllter Knopf in der Akzentfarbe.
+fn filled(ui: &mut Ui, icon: Icon, text: &str) -> Response {
+    let p = palette(ui);
+    let ink = color(p.on_accent);
+    let g = ui.painter().layout_no_wrap(text.into(), sans(13.5), ink);
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 42.0, 27.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, text));
+    let q = ui.painter();
+    q.rect_filled(r, pj_design::RADIUS_CONTROL, color(p.accent));
+    if resp.hovered() || resp.has_focus() {
+        q.rect_filled(r, pj_design::RADIUS_CONTROL, ink.gamma_multiply(0.12));
+    }
+    icons::paint(q, r.left_center() + vec2(18.0, 0.0), 18.0, icon, ink, true);
+    let at = r.left_center() + vec2(32.0, -g.size().y / 2.0);
+    q.galley(at, g, ink);
+    resp
 }
 
 fn register(ui: &mut Ui, name: &str, on: bool, open: bool) -> Response {

@@ -1405,6 +1405,10 @@ fn what_is_uncertain_says_so() {
     let mut lines: Vec<&str> = text.trim_end().lines().collect();
     let out = lines[lines.len() - 1].replace("PASS", "LowQual");
     lines.push(&out);
+    // rs1799945: genug Reads, aber von der Variantensuche selbst als unsicher gekennzeichnet.
+    let at = lines.iter().position(|l| l.contains("rs1799945")).unwrap();
+    let marked = lines[at].replacen("PASS\t", "PASS\tPV=0.9812;PG=0.9990;UNSURE;", 1);
+    lines[at] = &marked;
     annotated(&dir, &(lines.join("\n") + "\n"), None);
     let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
     wait(&mut h, "ε2/ε3");
@@ -1416,7 +1420,7 @@ fn what_is_uncertain_says_so() {
     press(&mut h, "View: Variants");
     wait(&mut h, "variants in all");
     h.get_by_label_contains("variant caller and not listed: 1.");
-    h.get_by_label_contains("Uncertain: fewer than 10 reads");
+    h.get_by_label_contains("fewer than 10 reads");
     h.get_by(|n| {
         let l = n.label().unwrap_or_default();
         l.contains("p.Cys282Tyr") && l.ends_with("Genotype: Uncertain")
@@ -1430,6 +1434,16 @@ fn what_is_uncertain_says_so() {
     h.run_steps(3);
     h.get_by_label("HFE p.Cys282Tyr, Amino acid change, ClinVar: Pathogenic, Uncertain");
     picture(&mut h, "karte-unsicher-en");
+    press(&mut h, "View: Variants");
+    h.run_steps(3);
+    h.get_by_label("Rare only (under 1 %)").click();
+    h.run_steps(3);
+    h.get_by(|n| n.label().unwrap_or_default().contains("p.His63Asp"))
+        .click();
+    h.run_steps(3);
+    h.get_by_label("98.12 %");
+    h.get_by_label("Marked as unsure by the variant caller. Check before any use.");
+    picture(&mut h, "variante-unsure-en");
 }
 
 /// Solange eine Probe rechnet, startet keine zweite.

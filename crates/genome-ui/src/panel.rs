@@ -12,8 +12,8 @@ use crate::theme::{bold, color, palette, sans};
 use crate::variants;
 use crate::widgets as w;
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, Ui, accesskit::Role, vec2,
+    self, Align, Align2, CornerRadius, Frame, Layout, Margin, RichText, ScrollArea, Sense, Stroke,
+    StrokeKind, Ui, accesskit::Role, vec2,
 };
 use genome_engine::evidence::{self, Evidence, Measured};
 use genome_engine::genes::{Genome, Region, thousands};
@@ -151,14 +151,14 @@ fn head(ui: &mut Ui, tr: Tr) -> bool {
     .inner
 }
 
-/// Getöntes Feld mit Farbstreifen: worum es gerade geht.
-fn card(ui: &mut Ui, stripe: Color32, title: &str, text: &str) {
+/// Getöntes Feld: worum es gerade geht.
+fn card(ui: &mut Ui, title: &str, text: &str) {
     let p = palette(ui);
-    let r = Frame::new()
+    Frame::new()
         .fill(color(p.paper))
-        .corner_radius(6)
+        .corner_radius(pj_design::RADIUS_CONTROL)
         .inner_margin(Margin {
-            left: 20,
+            left: 10,
             right: 8,
             top: 7,
             bottom: 7,
@@ -170,14 +170,7 @@ fn card(ui: &mut Ui, stripe: Color32, title: &str, text: &str) {
             if !text.is_empty() {
                 w::small(ui, text);
             }
-        })
-        .response
-        .rect;
-    let bar = Rect::from_min_max(
-        r.min + vec2(8.0, 9.0),
-        egui::pos2(r.min.x + 12.0, r.max.y - 9.0),
-    );
-    ui.painter().rect_filled(bar, 2, stripe);
+        });
     ui.add_space(4.0);
 }
 
@@ -278,12 +271,11 @@ fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Cli
         nothing(ui, tr, "variant-none-picked");
         return;
     };
-    let p = palette(ui);
     let g = Genome::grch38();
     let place = g.label(v.region());
     let title = if v.gene.is_empty() { &place } else { &v.gene };
     let what = variants::change(v);
-    card(ui, color(p.accent), title, &format!("{place}  {what}"));
+    card(ui, title, &format!("{place}  {what}"));
     if w::secondary(ui, &tr.f("on-map", &[("gene", &place)])).clicked() {
         *click = Some(Click::Map(v.region()));
     }
@@ -327,8 +319,19 @@ fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Cli
             let label = tr.t("variant-quality");
             value(ui, &label, &tr.number(f64::from(q), 0));
         }
+        if let Some(c) = v.caller {
+            let percent = |p: f32| format!("{} %", tr.number(f64::from(p) * 100.0, 2));
+            for (key, p) in [("variant-real", c.variant), ("variant-right", c.genotype)] {
+                if let Some(p) = p {
+                    value(ui, &tr.t(key), &percent(p));
+                }
+            }
+        }
         let (level, note) = match v.support() {
             Support::Good => (Certainty::Certain, String::new()),
+            Support::Weak if v.caller.is_some_and(|c| c.unsure) => {
+                (Certainty::None, tr.t("variant-unsure"))
+            }
             Support::Weak => (Certainty::None, variants::rule(tr)),
             Support::Unstated => (Certainty::Unstated, String::new()),
         };
@@ -371,24 +374,17 @@ fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Cli
 
 fn finding(ui: &mut Ui, tr: Tr, s: &Sample, o: &Opened, click: &mut Option<Click>) {
     let picked = o.picked.as_ref().and_then(|(step, i)| {
-        let (k, l) = o.parts.iter().enumerate().find(|(_, l)| l.step == *step)?;
+        let l = o.parts.iter().find(|l| l.step == *step)?;
         let part = l.part.as_ref().ok()?;
-        Some((k, l, part, part.findings.get(*i)?))
+        Some((l, part, part.findings.get(*i)?))
     });
-    let p = palette(ui);
-    let Some((k, l, part, f)) = picked else {
+    let Some((l, part, f)) = picked else {
         nothing(ui, tr, "nothing-picked-text");
         return;
     };
     let step = s.run.as_ref().and_then(|r| r.step(&l.step));
     let name = step.map_or_else(|| l.step.clone(), |x| step_name(tr, x));
-    let stripe = color(p.branches[k % p.branches.len()]);
-    card(
-        ui,
-        stripe,
-        &name,
-        &format!("{} {}", part.tool, part.version),
-    );
+    card(ui, &name, &format!("{} {}", part.tool, part.version));
     let finished = step.and_then(|x| x.finished.as_deref());
     let evidence = evidence_of(ui, part, f, finished);
     section(ui, &tr.t("cmd-finding"), |ui| {
@@ -528,12 +524,7 @@ fn place(ui: &mut Ui, tr: Tr, o: &Opened, click: &mut Option<Click>) {
     let g = Genome::grch38();
     let p = palette(ui);
     let Some(r) = o.map.region() else {
-        card(
-            ui,
-            color(p.accent),
-            &tr.t("map-whole"),
-            &tr.t("map-hint-all"),
-        );
+        card(ui, &tr.t("map-whole"), &tr.t("map-hint-all"));
         return;
     };
     let contig = &g.contigs[r.contig];
@@ -546,7 +537,7 @@ fn place(ui: &mut Ui, tr: Tr, o: &Opened, click: &mut Option<Click>) {
         contig.name.clone()
     };
     let width = tr.width(span);
-    card(ui, color(p.accent), &title, &width);
+    card(ui, &title, &width);
     section(ui, &tr.t("cmd-place"), |ui| {
         value(ui, &tr.t("from"), &thousands(u64::from(r.start)));
         value(ui, &tr.t("to"), &thousands(u64::from(r.end)));

@@ -224,9 +224,15 @@ static PANICS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// `make` legt eine heile Probe an; danach werden die genannten Dateien verfälscht.
 fn cases(from: usize, count: usize, clicks: usize, make: impl Fn(&Home) -> PathBuf) {
     let before = std::panic::take_hook();
-    // Auch Abstürze in Nebenläufen zählen, nicht nur im Fenster.
-    std::panic::set_hook(Box::new(|info| {
+    // Auch Abstürze in Nebenläufen zählen, nicht nur im Fenster. Nebenläufe der App haben keinen
+    // Namen; einen fremden Namen trägt nur ein anderer Test, der gleichzeitig scheitert.
+    let own = std::thread::current().id();
+    std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current();
+        if thread.id() != own && thread.name().is_some() {
+            eprintln!("{info}");
+            return;
+        }
         let text = format!("{} [{}]", info, thread.name().unwrap_or("Nebenlauf"));
         PANICS.lock().unwrap().push(text);
     }));

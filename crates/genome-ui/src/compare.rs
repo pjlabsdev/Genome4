@@ -437,6 +437,7 @@ fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 
                             _ => p.muted,
                         };
                         let sides = [(l.a, pa), (l.b, pb)];
+                        let back = ui.painter().add(egui::Shape::Noop);
                         let r = ui.columns(2, |cols| {
                             for (ui, (f, part)) in cols.iter_mut().zip(sides) {
                                 let Some(f) = f else {
@@ -460,11 +461,11 @@ fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 
                             cols[0].min_rect().union(cols[1].min_rect())
                         });
                         if l.alike == Alike::Different {
-                            let bar = egui::Rect::from_min_max(
-                                r.left_top() - vec2(8.0, 0.0),
-                                r.left_bottom() - vec2(5.0, 0.0),
-                            );
-                            ui.painter().rect_filled(bar, 1, color(p.accent));
+                            // Hinterlegt wie eine markierte Stelle im Text.
+                            let area = r.expand2(vec2(6.0, 3.0));
+                            let round = pj_design::RADIUS_CONTROL;
+                            let shape = egui::Shape::rect_filled(area, round, color(p.accent_soft));
+                            ui.painter().set(back, shape);
                         } else if l.alike == Alike::Numbers {
                             w::small(ui, &tr.t("compare-numbers"));
                         }

@@ -548,7 +548,7 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                     .filter(|m| strip.expand2(vec2(0.0, 8.0)).contains(*m))
                 {
                     let at = (m.x - strip.left()) / strip.width() * c.length as f32;
-                    q.vline(m.x, rect.y_range(), Stroke::new(1.0, color(p.accent_text)));
+                    q.vline(m.x, rect.y_range(), Stroke::new(1.0, color(p.muted)));
                     let band = g.band_at(i, at as u32).map_or("", |b| b.name.as_str());
                     r.clone().on_hover_text_at_pointer(format!(
                         "{}{band}, {} Mb",
@@ -679,7 +679,7 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View, sample: &Sample) {
     ui.painter().rect_stroke(
         window,
         CornerRadius::same(2),
-        Stroke::new(2.0, color(p.accent_text)),
+        Stroke::new(1.5, color(p.text)),
         egui::StrokeKind::Middle,
     );
     let name = tr.f("map-strip", &[("name", &g.contigs[v.contig].name)]);
@@ -770,7 +770,7 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View, sample: &Sample) {
     if let Some(x) = o.variants.picked().map(Variant::region)
         && x.contig == seen.contig
     {
-        let line = Stroke::new(1.0, color(p.accent_text).gamma_multiply(0.6));
+        let line = Stroke::new(1.0, color(p.muted));
         let (a, b) = (s.x(f64::from(x.start)), s.x(f64::from(x.end) + 1.0));
         q.vline(a, marks_top..=rect.bottom(), line);
         if b - a > 3.0 {
@@ -1308,14 +1308,14 @@ fn reads(
         for piece in &read.pieces {
             if let Piece::Insertion { before, len } = *piece {
                 let l = s.x(f64::from(before));
-                q.vline(l, body.y_range(), Stroke::new(2.0, color(p.accent_text)));
+                q.vline(l, body.y_range(), Stroke::new(2.0, color(p.text)));
                 if letters {
                     q.text(
                         pos2(l + 2.0, body.top()),
                         Align2::LEFT_TOP,
                         len,
                         mono(9.0),
-                        color(p.accent_text),
+                        color(p.text),
                     );
                 }
             }
@@ -1337,7 +1337,7 @@ fn reads(
         q.rect_filled(
             Rect::from_min_max(pos2(s.x(pos), r.top()), pos2(s.x(pos + 1.0), r.bottom())),
             0,
-            color(p.accent_text).gamma_multiply(0.12),
+            color(p.text).gamma_multiply(0.1),
         );
         let i = (pos - f64::from(x.detail.region.start)) as usize;
         if let Some(c) = x.detail.counts.get(i) {
