@@ -73,7 +73,7 @@ footer p{margin:6px 0}
 .sum{padding:14px 0;border-bottom:1px solid var(--hair)}.sum:last-child{border-bottom:0}.sum>b{font-weight:500}.sum ul{margin:6px 0 0;padding:0;list-style:none}.sum li{font-size:13px;color:var(--mut);padding:3px 0 3px 18px;text-indent:-18px;overflow-wrap:anywhere}
 .kv span+span:before{content:' · ';color:var(--soft-fg)}
 svg .bar1{fill:var(--acc)}svg .bar2{fill:var(--f4)}svg .bar3{fill:var(--line)}svg .iv{stroke:var(--fg);stroke-width:2}
-td{overflow-wrap:break-word}.wide td{font-size:12px;padding-right:10px}.wide th,.wide th.n{white-space:normal}.ln{fill:none;stroke:var(--f2);stroke-width:1.6;stroke-linejoin:round}td.g{white-space:normal}
+td{overflow-wrap:break-word}td.lg{overflow-wrap:anywhere;min-width:200px}.wide td{font-size:12px;padding-right:10px}.wide th,.wide th.n{white-space:normal}.ln{fill:none;stroke:var(--f2);stroke-width:1.6;stroke-linejoin:round}td.g{white-space:normal}
 @media print{.chap{break-before:page;margin-top:0;border-top:0}}
 td .nw,td.nw{white-space:nowrap}.panel+details{margin-top:12px}ul.find li{padding-left:18px;text-indent:-18px}
 /* Im Druck: nicht gelaufene Kapitel ohne eigene Seite, Aufklappbares offen, Tabellenköpfe dürfen umbrechen. */

@@ -17,6 +17,7 @@ use crate::model::{
 use crate::steps::{self, Context, Spec, with};
 use crate::tools;
 
+#[derive(Clone)]
 pub struct Options {
     pub sample: String,
     pub dir: PathBuf,
@@ -72,6 +73,28 @@ fn absolute(p: &Path) -> Result<PathBuf> {
     std::path::absolute(p).with_context(|| format!("{}: Pfad nicht auflösbar", p.display()))
 }
 
+/// Alle Pfade absolut: Derselbe Lauf, einmal mit relativen und einmal mit absoluten Pfaden
+/// aufgerufen, muss dieselbe Kennung haben, sonst rechnet er stundenlang neu.
+fn with_absolute_paths(o: &Options) -> Result<Options> {
+    let mut o = o.clone();
+    o.dir = absolute(&o.dir)?;
+    o.data.root = absolute(&o.data.root)?;
+    for p in [
+        &mut o.fastq1,
+        &mut o.fastq2,
+        &mut o.bam,
+        &mut o.cram,
+        &mut o.reference,
+        &mut o.temp,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        *p = absolute(p)?;
+    }
+    Ok(o)
+}
+
 fn input(o: &Options) -> Result<Input> {
     let mut files = Vec::new();
     let mut add = |role: &str, p: &Option<PathBuf>| -> Result<()> {
@@ -83,7 +106,7 @@ fn input(o: &Options) -> Result<Input> {
             }
             files.push(InputFile {
                 role: role.into(),
-                path: absolute(p)?.display().to_string(),
+                path: p.display().to_string(),
                 bytes: m.len(),
             });
         }
@@ -305,10 +328,11 @@ pub fn run(o: &Options) -> Result<Outcome> {
             o.sample
         );
     }
+    let o = &with_absolute_paths(o)?;
     let input = input(o)?;
     std::fs::create_dir_all(&o.dir)
         .with_context(|| format!("{} nicht anlegbar", o.dir.display()))?;
-    let dir = absolute(&o.dir)?;
+    let dir = o.dir.clone();
     let lock = File::options()
         .create(true)
         .truncate(false)
@@ -433,7 +457,7 @@ pub fn run(o: &Options) -> Result<Outcome> {
             sample: o.sample.clone(),
             input,
             assembly: genome.as_ref().map(|g| g.0.clone()),
-            data_dir: absolute(&o.data.root)?.display().to_string(),
+            data_dir: o.data.root.display().to_string(),
             threads,
             started: gc_log::now_rfc3339(),
             finished: None,
@@ -532,11 +556,13 @@ impl Engine<'_> {
             .iter()
             .filter_map(|n| self.run.step(n).and_then(|s| s.fingerprint.clone()))
             .collect();
-        // Die Kernzahl ändert kein Ergebnis und gehört deshalb nicht in die Kennung.
-        let without_threads: Vec<String> = arguments
+        // Kernzahl und Ordner für Zwischendateien ändern kein Ergebnis und gehören deshalb
+        // nicht in die Kennung.
+        let temp = c.temp.map(|t| t.display().to_string());
+        let relevant: Vec<String> = arguments
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
-            .filter(|a| *a != c.threads.to_string())
+            .filter(|a| *a != c.threads.to_string() && *a != "--temp" && Some(a) != temp.as_ref())
             .collect();
         // Die Programmdatei von `genome` ändert sich mit jedem Bau; dort zählt die Fassung.
         let tool = if spec.bin == "genome" {
@@ -562,7 +588,7 @@ impl Engine<'_> {
             .map(|p| signature(&p))
             .collect::<Vec<_>>();
         let fingerprint = fnv(&format!(
-            "{tool}\n{version:?}\n{without_threads:?}\n{source}\n{data:?}\n{upstream:?}"
+            "{tool}\n{version:?}\n{relevant:?}\n{source}\n{data:?}\n{upstream:?}"
         ));
         self.run.steps[i].version = version;
         self.run.steps[i].fingerprint = Some(fingerprint.clone());
