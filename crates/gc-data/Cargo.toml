@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 gc-io.workspace = true
 gc-log.workspace = true
+gc-run.workspace = true
 gc-schema.workspace = true
 gc-sys.workspace = true
 clap.workspace = true

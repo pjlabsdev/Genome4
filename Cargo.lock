@@ -512,6 +512,7 @@ dependencies = [
  "flate2",
  "gc-io",
  "gc-log",
+ "gc-run",
  "gc-schema",
  "gc-sys",
  "rustls-graviola",
@@ -569,6 +570,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "gc-report"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "serde_json",
+]
+
+[[package]]
+name = "gc-run"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gc-io",
+ "gc-log",
+ "gc-report",
+ "gc-sys",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gc-schema"
 version = "0.1.0"
 dependencies = [
@@ -596,6 +619,8 @@ dependencies = [
  "gc-index",
  "gc-io",
  "gc-log",
+ "gc-report",
+ "gc-run",
  "gc-schema",
  "gc-sys",
  "noodles",

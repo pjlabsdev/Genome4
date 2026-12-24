@@ -10,6 +10,7 @@ use gc_io::readname;
 use gc_schema::Envelope;
 use serde_json::json;
 
+mod ablauf;
 mod bericht;
 
 #[derive(Parser)]
@@ -251,6 +252,13 @@ enum Command {
         #[arg(long)]
         log: Option<PathBuf>,
     },
+    /// Alles in einem Aufruf: von FASTQ, BAM oder CRAM bis zum Gesamtbericht.
+    #[command(name = "run")]
+    Run(ablauf::RunArgs),
+    /// Die Werkzeuge des Ablaufs: Fassung, ob sie da sind und welche Daten ihnen fehlen.
+    Tools(ablauf::ToolsArgs),
+    /// Gesamtbericht aus einem fertigen Lauf neu setzen, ohne etwas neu zu rechnen.
+    Report(ablauf::ReportArgs),
     /// FM-Index über ein Referenzgenom bauen, prüfen und abfragen (Meilenstein M2).
     Index {
         #[command(subcommand)]
@@ -567,6 +575,16 @@ fn align_into(
     };
     let paired = reader2.is_some();
     let started = std::time::Instant::now();
+    // Fortschritt: gelesene Bytes gegen die Größe der Dateien. Die Adaptersuche hat davor schon
+    // einen Anfang gelesen, der hier nicht zählt.
+    let bytes_before = fastq::bytes_read();
+    let bytes_total: u64 = [Some(first), second]
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p.metadata().ok())
+        .map(|m| m.len())
+        .sum();
+    let mut last_progress = started;
     // Drei Schritte laufen gleichzeitig: Lesen (und Trimmen) des nächsten Blocks, Ausrichten
     // des aktuellen, Schreiben des vorigen. Die Blöcke sind dieselben wie nacheinander,
     // daher hängt die Ausgabe nicht davon ab.
@@ -679,6 +697,27 @@ fn align_into(
                 let _ = tx.send(records);
             }
             block_nr += 1;
+            if last_progress.elapsed().as_secs() >= 5 {
+                last_progress = std::time::Instant::now();
+                let done = fastq::bytes_read()
+                    .saturating_sub(bytes_before)
+                    .min(bytes_total);
+                let mb = |b: u64| (b as f64 / 1e5).round() / 10.0;
+                let secs = started.elapsed().as_secs_f64();
+                gc_log::info(
+                    "STUFE.LEBT",
+                    "fq2bam.ausrichten",
+                    json!({
+                        "reads": n_reads,
+                        "done": mb(done),
+                        "total": mb(bytes_total),
+                        "unit": "MB",
+                        "eta_s": (done > 0)
+                            .then(|| (secs * (bytes_total - done) as f64 / done as f64).round()),
+                        "sekunden": secs,
+                    }),
+                );
+            }
             if lines_tx.send(lines).is_err() {
                 // Der Schreiber hat aufgehört; sein Fehler kommt unten.
                 break;
@@ -2629,6 +2668,9 @@ fn origin_json(r: &Record) -> serde_json::Value {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Run(args) => std::process::exit(ablauf::run(args)),
+        Command::Tools(args) => ablauf::tools(args)?,
+        Command::Report(args) => ablauf::report(args)?,
         Command::FastqCheck { r1, r2 } => {
             let started = std::time::Instant::now();
             let mut a = Record::default();

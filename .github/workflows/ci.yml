@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+# Ein neuer Stand eines Pull Requests löst den alten ab; auf main läuft jeder Stand zu Ende.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:

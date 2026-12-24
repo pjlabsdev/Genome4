@@ -73,33 +73,7 @@ pub struct Status {
 
 /// `--data-dir`, sonst `GENOME_DATA`, sonst der Datenordner des Systems.
 pub fn data_dir(given: Option<PathBuf>) -> Result<PathBuf> {
-    let env = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let dir = given
-        .or_else(|| env("GENOME_DATA"))
-        .or_else(|| {
-            if cfg!(windows) {
-                env("LOCALAPPDATA").map(|d| d.join("Genome4"))
-            } else if cfg!(target_os = "macos") {
-                env("HOME").map(|d| d.join("Library/Application Support/Genome4"))
-            } else {
-                env("XDG_DATA_HOME")
-                    .or_else(|| env("HOME").map(|d| d.join(".local/share")))
-                    .map(|d| d.join("genome4"))
-            }
-        })
-        .ok_or_else(|| {
-            DataError::new(
-                "DATEN.ORDNER",
-                "Kein Datenordner bekannt",
-                json!({}),
-                "Weder --data-dir noch GENOME_DATA noch ein Benutzerordner ist gesetzt",
-                "--data-dir ORDNER angeben",
-            )
-        })?;
+    let dir = gc_run::layout::DataDir::resolve(given).root;
     // Vollständiger Pfad, damit Meldungen und Kindprozesse nicht vom Arbeitsordner abhängen.
     std::path::absolute(&dir).map_err(|e| error::io(&dir, &e))
 }

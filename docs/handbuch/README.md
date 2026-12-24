@@ -30,6 +30,9 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 
 ### Werkzeuge
 - [Übersicht aller Werkzeuge](werkzeuge/README.md)
+- [`genome run`](werkzeuge/run.md): alles in einem Aufruf, bis zum Gesamtbericht
+- [`genome tools`](werkzeuge/tools.md)
+- [`genome report`](werkzeuge/report.md)
 - [`genome fastq-check`](werkzeuge/fastq-check.md)
 - [`genome bam-roundtrip`](werkzeuge/bam-roundtrip.md)
 - [`genome index`](werkzeuge/index.md)
@@ -71,6 +74,9 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 ### Formate
 - [Ergebnis-Hülle `genome.<werkzeug>.vN`](formate/ergebnis-huelle.md)
 - [Lauf-Protokoll `genome.log.v1`](formate/genome-log-v1.md)
+- [Stand eines Laufs `genome.run.v1`](formate/genome-run-v1.md)
+- [Berichtsteil eines Werkzeugs `genome.report.v1`](formate/genome-report-v1.md)
+- [Gesamtbericht für Programme `genome.overall.v1`](formate/genome-overall-v1.md)
 - [Indexdatei `*.gcfm`](formate/gcfm.md)
 - [Sortier-Teil `*.gcsort`](formate/gcsort.md)
 - [Überblick über eine BAM `genome.bamqc.v1`](formate/genome-bamqc-v1.md)

@@ -19,6 +19,26 @@ Kennungen sind fest: sie ändern ihre Bedeutung nicht. Neue kommen hinzu.
 | `STUFE.ABGEBROCHEN` | error | Stufe wurde ohne Abschluss verlassen | `sekunden` |
 | `PROGRAMM.ABSTURZ` | error | Fehler im Programm selbst | `wo.quelltext`, `ursache`, `was_tun` |
 
+Bei `fq2bam.ausrichten` trägt `STUFE.LEBT` alle fünf Sekunden `done` und `total` (gelesene und
+gesamte Größe der FASTQ-Dateien), `unit` und `eta_s` (geschätzte Restzeit in Sekunden).
+
+## Ablauf (`genome run`)
+
+| Kennung | Stufe | Bedeutung | Was tun |
+|---|---|---|---|
+| `SCHRITT.START` | info | ein Werkzeug beginnt: Programm, Fassung, Argumente | |
+| `SCHRITT.FORTSCHRITT` | info | höchstens alle zwei Sekunden: `schritt`, `stufe`, und wenn das Werkzeug sie meldet `done`, `total`, `unit`, `eta_s` | |
+| `SCHRITT.FERTIG` | info | Schritt fertig: Dauer und Dateien | |
+| `SCHRITT.UEBERNOMMEN` | info | Schritt aus einem früheren Aufruf übernommen, nichts gerechnet | |
+| `SCHRITT.AUSGELASSEN` | warn | Schritt nicht möglich (Programm oder Daten fehlen, Referenz passt nicht, Vorgänger ohne Ergebnis); Grund unter `grund` und `reason` | `genome tools` zeigt, was fehlt |
+| `SCHRITT.FEHLGESCHLAGEN` | error | ein Werkzeug hat kein Ergebnis geliefert; sein eigener Fehlercode steht unter `wo.code` | Feld `was_tun`; dann denselben Aufruf wiederholen, fertige Schritte bleiben |
+| `LAUF.ABGEBROCHEN` | warn | Abbruch durch Strg-C, `SIGTERM` oder `run.cancel` | derselbe Aufruf setzt fort |
+| `ABLAUF.PROGRAMM_START` | error | Werkzeug ließ sich nicht starten | Rechte der Datei prüfen, Paket neu laden |
+| `ABLAUF.PROGRAMM_ENDE` | error | Werkzeug endete ohne eigene Fehlermeldung oder ohne Ergebnisdatei; die letzten Zeilen stehen unter `ursache` | `<schritt>/NAME.stderr.txt` lesen |
+| `ABLAUF.ORDNER` | error | Ordner des Schritts nicht anzulegen | Schreibrecht und Platz prüfen |
+| `ABLAUF.BERICHT` | error | Gesamtbericht nicht geschrieben; die Ergebnisse der Werkzeuge sind da | Platz prüfen, dann `genome report ORDNER` |
+| `ABLAUF.STAND_NICHT_GESCHRIEBEN` | warn | `run.json` nicht geschrieben, der Lauf geht weiter | Platz und Schreibrecht prüfen |
+
 ## Index (`genome index build`)
 
 | Kennung | Stufe | Bedeutung | Was tun |
@@ -81,7 +101,6 @@ Stufen des Sortierens: `sort.lesen` (lesen, im Speicher sortieren, Teile schreib
 | `DATEN.WENIG_SPEICHER` | warn | unter 16 GB Arbeitsspeicher; der Index-Bau kann lange dauern | andere Programme schließen |
 | `DATEN.PROGRAMMZEILE` | debug | eine Zeile aus der Ausgabe eines gestarteten Programms | |
 | `DATEN.GEPRUEFT` | info | `verify`: alle Prüfsummen eines Teils stimmen | |
-| `DATEN.ORDNER` | error | kein Datenordner bekannt | `--data-dir` angeben |
 | `DATEN.GESPERRT` | error | ein anderer Lauf arbeitet in diesem Datenordner | warten oder den anderen Lauf beenden |
 | `DATEN.KEIN_PLATZ` | error | zu wenig freier Platz, nötig und frei stehen dabei | Platz schaffen oder `--data-dir` auf einen anderen Datenträger |
 | `DATEN.DATEI` | error | Datei nicht lesbar oder nicht schreibbar, Datenträger voll oder getrennt | Platz, Rechte und Verbindung prüfen, neu starten |

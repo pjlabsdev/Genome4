@@ -8,28 +8,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::error::{self, DataError, Result};
+pub use gc_run::tools::find;
 
-/// `GENOME_TOOLS`, dann `tools/` neben `genome`, dann neben `genome`. Bewusst nicht im PATH:
-/// So läuft nie unbemerkt eine andere Version.
-pub fn find(name: &str) -> Option<PathBuf> {
-    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    let mut folders = Vec::new();
-    if let Some(d) = std::env::var_os("GENOME_TOOLS").filter(|d| !d.is_empty()) {
-        folders.push(PathBuf::from(d));
-    }
-    if let Some(d) = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-    {
-        folders.push(d.join("tools"));
-        folders.push(d);
-    }
-    folders
-        .into_iter()
-        .map(|d| d.join(&file))
-        .find(|p| p.is_file())
-}
+use crate::error::{self, DataError, Result};
 
 pub fn need(name: &str) -> Result<PathBuf> {
     find(name).ok_or_else(|| {

@@ -1,28 +1,37 @@
 # Berichte
 
-Stand: geplant (Plan Abschnitt 14). Der Rahmen `gc-report` entsteht mit `fq2bam` in Meilenstein M5.
-Gebaut ist der erste eigenständige Bericht: der Überblick über eine BAM
-([`bam-bericht`](werkzeuge/bam-bericht.md)), den `fq2bam` neben jede BAM schreibt.
+Stand: gebaut (Crate `gc-report`). Eigenständig schreibt Genome außerdem den Überblick über eine BAM
+([`bam-bericht`](werkzeuge/bam-bericht.md)).
 
 ## Grundsatz
 
-- Jedes Werkzeug (HLA, BRCA, KIR, Lp(a), Pharmakogenetik und alle anderen) erstellt einen
-  eigenständigen Bericht, auch ohne die App.
-- Der Gesamtbericht rechnet nichts. Er setzt die Berichte der Werkzeuge zusammen; jede Zahl ist
+- Jedes Werkzeug (HLA, BRCA, KIR, Lp(a), APOE und alle anderen) erstellt einen eigenständigen
+  Bericht, auch ohne Genome.
+- Der Gesamtbericht rechnet nichts. Er setzt die Berichtsteile der Werkzeuge zusammen; jede Zahl ist
   zum Werkzeugbericht rückverfolgbar.
 
 ## Drei Ebenen je Werkzeug
 
-1. Ergebnis `<werkzeug>.json` ([Ergebnis-Hülle](formate/ergebnis-huelle.md)): die Fakten.
-2. Berichtsbaustein `<werkzeug>.report.json` (Schema `genome.report.v1`): die Darstellung.
-3. Bericht als PDF und als Ansicht in der App, gesetzt aus dem Baustein.
+1. Ergebnis `NAME.json` ([Ergebnis-Hülle](formate/ergebnis-huelle.md) oder das Schema des
+   Werkzeugs): die Fakten.
+2. Berichtsteil `NAME.report.json` ([`genome.report.v1`](formate/genome-report-v1.md)): die
+   Darstellung.
+3. Seite `NAME.html` des Werkzeugs, gesetzt aus Ergebnis und Berichtsteil.
 
-## Teile eines Berichtsbausteins
+## Gesamtbericht
 
-Kopf (Werkzeug, Version, Probe, Datenstand, Lauf-ID), Kernaussagen, Ergebnisse, Qualität des
-Laufs, Methode, Validierungsstand, Grenzen, Literatur.
+`NAME.genome.html` ist eine einzelne Datei ohne Zugriffe ins Netz, Englisch und Deutsch umschaltbar,
+auch ohne JavaScript, hell und dunkel, mit Seitenzahlen im Druck. Aufbau:
 
-Die Abschnitte Methode, Validierungsstand, Grenzen und Literatur eines Berichts kommen aus der
-Handbuchseite des Werkzeugs. Handbuch und Bericht sagen deshalb dasselbe.
+- Kopf: Probe, Eingabe, Referenz, Fassung, Hinweis auf fehlende und auffällige Teile
+- Übersicht: die Kernaussagen aller Werkzeuge
+- je Werkzeug ein Kapitel: Ergebnisse, Grafiken, Qualität, Bedeutung, Methode, Validierung, Grenzen,
+  Literatur, dazu der Verweis auf die eigene Seite des Werkzeugs
+- was nicht gelaufen ist, mit Grund
 
-Einzelheiten: [Plan Abschnitt 14](../plan/Genome-4.0-Plan.md).
+Für Programme steht dasselbe Gerüst in
+[`NAME.genome.report.json`](formate/genome-overall-v1.md).
+
+Ein Berichtsteil, dessen Prüfsumme nicht passt, wird gezeigt und als geändert gekennzeichnet.
+
+Einzelheiten zum Plan: [Plan Abschnitt 14](../plan/Genome-4.0-Plan.md).
