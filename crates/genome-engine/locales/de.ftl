@@ -503,3 +503,21 @@ table-map = Auf der Karte zeigen
 map-variants = Varianten mit Wirkung oder Eintrag in ClinVar
 map-variants-wide = In ClinVar als pathogen eingestufte Varianten. Näher heran sind alle zu sehen.
 map-variants-more = Weitere gleich daneben: { $n }
+
+history-state = Ergebnis vom { $day }.{ $month }.{ $year }, { $time } UTC
+history-now = Jetzt
+history-before = Vorher
+history-version = { $name }: vorher { $from }, jetzt { $to }.
+history-build = { $name }: gleiche Version, neu gebaut (vorher { $from }, jetzt { $to }).
+history-input = Programm und Daten sind gleich. Anders war die Eingabe oder eine Einstellung.
+history-new = Neu
+history-gone = Nicht mehr gefunden
+history-unchanged = Unverändert
+history-no-clinvar = Nicht in ClinVar
+history-no-variants = Es gibt keine früheren Varianten zum Vergleichen. Entweder ist die Annotation seither nicht neu gelaufen, oder es wurde nur die Liste eines späteren Laufs aufgehoben.
+history-variants = { $changed } geändert, { $a } neu, { $b } nicht mehr gefunden, { $both } in beiden.
+history-news = { $n ->
+    [one] Ein Befund ist anders als im Lauf davor.
+   *[other] { $n } Befunde sind anders als im Lauf davor.
+}
+history-show = Änderungen zeigen

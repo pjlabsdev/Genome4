@@ -188,6 +188,69 @@ fn a_cache_beside_the_database_does_not_repeat_the_step() {
     assert_eq!(p.calls("hla"), 2);
 }
 
+/// Rechnet ein Schritt neu, bleibt sein voriger Bericht lesbar.
+#[test]
+fn a_new_result_keeps_the_previous_report() {
+    let p = Place::new("frueher");
+    let version = |n: u32, id: &str| {
+        let good = GOOD.replace("1.0.0", &format!("{n}.0.0"));
+        let report = format!("echo 'v{n}' > \"$2.report.json\"\n");
+        p.tool(id, &(good + &report));
+    };
+    let kept = || {
+        let mut all: Vec<PathBuf> = std::fs::read_dir(p.out().join("history"))
+            .map_or(Vec::new(), |d| d.map(|e| e.unwrap().path()).collect());
+        all.sort();
+        all
+    };
+    let report = |dir: &Path, id: &str| {
+        std::fs::read_to_string(dir.join(id).join("S1.report.json")).unwrap_or_default()
+    };
+    version(1, "apoe-wgs");
+    version(1, "lpa-wgs");
+    assert_eq!(p.run("apoe,lpa").status.code(), Some(0));
+    assert_eq!(p.run("apoe,lpa").status.code(), Some(0));
+    assert!(kept().is_empty(), "nichts neu gerechnet");
+
+    // Abbruch nach dem ersten Schritt: Der fortgesetzte Lauf gehört zum selben Wechsel.
+    version(2, "apoe-wgs");
+    p.tool("lpa-wgs", &SLOW.replace("1.0.0", "2.0.0"));
+    let mut run = p.command("apoe,lpa").spawn().unwrap();
+    p.wait_for("lpa");
+    std::fs::write(p.out().join("run.cancel"), b"").unwrap();
+    assert_eq!(run.wait().unwrap().code(), Some(4));
+    version(3, "apoe-wgs");
+    version(3, "lpa-wgs");
+    assert_eq!(p.run("apoe,lpa").status.code(), Some(0));
+    let all = kept();
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(report(&all[0], "apoe"), "v1\n");
+    assert_eq!(report(&all[0], "lpa"), "v1\n");
+    assert_eq!(report(&p.out(), "apoe"), "v3\n");
+    let state = read(&all[0].join("run.json"));
+    let versions: Vec<&Value> = state["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["version"])
+        .collect();
+    assert_eq!(versions, ["1.0.0", "1.0.0"]);
+
+    // Ein weiterer Lauf legt einen zweiten Stand an, nur mit dem, was er ersetzt.
+    version(4, "lpa-wgs");
+    assert_eq!(p.run("apoe,lpa").status.code(), Some(0));
+    let all = kept();
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert_eq!(report(&all[1], "lpa"), "v3\n");
+    assert_eq!(report(&all[1], "apoe"), "");
+    // Die App liest daraus zwei Stände, den jüngsten zuerst.
+    let seen: Vec<usize> = genome_engine::history::load(&p.out(), "S1")
+        .iter()
+        .map(|s| s.run.as_ref().unwrap().steps.len())
+        .collect();
+    assert_eq!(seen, [1, 2]);
+}
+
 /// Relative und absolute Pfade meinen denselben Lauf: Fertiges bleibt.
 #[test]
 fn relative_paths_find_the_same_run() {

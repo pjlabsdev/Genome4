@@ -67,6 +67,7 @@ ORDNER/run.log.jsonl              Protokoll
 ORDNER/NAME.genome.html           Gesamtbericht
 ORDNER/NAME.genome.report.json    Gesamtbericht für Programme
 ORDNER/<schritt>/NAME.*           Ergebnisse je Werkzeug, dazu seine Ausgaben als Text
+ORDNER/history/<Zeit>/            frühere Berichte neu gerechneter Schritte
 ```
 
 - `run.json`: Schema [`genome.run.v1`](../formate/genome-run-v1.md), wird während des Laufs laufend
@@ -85,6 +86,12 @@ Verweis angegeben sind, macht keinen Unterschied. Mit `--tools` bleiben auch die
 im Bericht, die der neue Aufruf nicht nennt, solange die Eingabe dieselbe ist und kein Schritt, auf
 dem sie beruhen, neu gerechnet wurde.
 
+Bevor ein Schritt neu rechnet, zieht sein voriger Bericht nach `history/<Beginn des Laufs>/` um. Der
+Ordner ist aufgebaut wie der des Laufs; sein `run.json` nennt nur die ersetzten Schritte. Ein
+abgebrochener und der fortgesetzte Lauf teilen sich einen Ordner, damit darin das letzte vollständige
+Ergebnis steht. Bei `anno` bleibt auch die VCF, aber nur die jüngste. BAM, andere VCF und HTML werden
+nicht aufgehoben. Der Ordner darf gelöscht werden; dann fehlt der App der Vergleich mit früher.
+
 Abbrechen: Strg-C, `SIGTERM` oder eine Datei `run.cancel` im Ordner des Laufs. Das laufende Werkzeug
 wird beendet, fertige Schritte bleiben. Solange gerechnet wird, geht der Rechner nicht in den
 Ruhezustand.
@@ -92,7 +99,7 @@ Ruhezustand.
 ## Validierung
 Tests mit Ersatzprogrammen: ein gescheitertes Werkzeug hält den Rest nicht auf; fertige Schritte
 laufen nicht zweimal; Abbruch über Datei und Signal beendet das Werkzeug und gilt nicht als Fehler;
-ein belegter Ordner wird abgelehnt. Die Ergebnisse der Werkzeuge sind in deren eigenen Repos
+ein belegter Ordner wird abgelehnt; ein neues Ergebnis lässt den vorigen Bericht bestehen. Die Ergebnisse der Werkzeuge sind in deren eigenen Repos
 validiert; `genome run` ändert sie nicht.
 
 ## Grenzen

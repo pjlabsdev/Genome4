@@ -5,9 +5,10 @@
 
 use crate::actions::Cmd;
 use crate::app::App;
+use crate::compare::state_name;
 use crate::format::Tr;
 use crate::map;
-use crate::sample::{Loaded, Opened, step_name};
+use crate::sample::{Loaded, Opened, Tab, step_name};
 use crate::theme::{bold, color, mono, palette, sans};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{
@@ -27,6 +28,8 @@ enum Click {
     Pick(String, usize),
     Open(std::ffi::OsString),
     Map(Region),
+    /// Was sich seit dem vorigen Lauf geändert hat.
+    News,
 }
 
 pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
@@ -90,6 +93,12 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
                 map::jump(o, r);
             }
         }
+        Some(Click::News) => {
+            if let Some(o) = &mut app.opened {
+                o.tab = Some(Tab::Compare);
+                o.compare.show_news(&app.samples);
+            }
+        }
         None => {}
     }
 }
@@ -151,6 +160,18 @@ fn overview(app: &App, o: &Opened, ui: &mut Ui, tr: Tr, s: &Sample, click: &mut 
         note += &format!(" · {}", tr.t("findings-more"));
     }
     w::title(ui, &tr.t("tab-findings"), &note);
+    if let Some((n, state)) = o.compare.news(&o.parts) {
+        w::banner(ui, Tone::Info, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tr.n("history-news", n));
+                w::small(ui, &state_name(tr, state));
+                if w::text_button(ui, &tr.t("history-show")).clicked() {
+                    *click = Some(Click::News);
+                }
+            });
+        });
+        ui.add_space(8.0);
+    }
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .id_salt("befunde")

@@ -1,4 +1,5 @@
-//! Ansicht „Vergleich“: Befunde und Varianten einer zweiten Probe neben denen der offenen.
+//! Ansicht „Vergleich“: Befunde und Varianten einer zweiten Probe oder eines früheren Stands
+//! derselben Probe neben denen der offenen.
 //!
 //! Verglichen werden die Aussagen der Werkzeuge und die Allele der annotierten Varianten. Gedeutet
 //! wird nichts: ob ein Unterschied etwas bedeutet, sagt die Ansicht nicht.
@@ -11,6 +12,7 @@ use crate::variants::{self, Filter, VariantsState};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{self, RichText, ScrollArea, Ui, vec2};
 use genome_engine::genes::{Region, thousands};
+use genome_engine::history::{self, Cause};
 use genome_engine::library::Sample;
 use genome_engine::report::{Alike, Finding, Part};
 use genome_engine::variants::{Inherited, Origin, Pair, Variant, both_copies, family, pairs};
@@ -62,6 +64,10 @@ struct Family {
 
 #[derive(Default)]
 pub(crate) struct CompareState {
+    /// Frühere Stände der offenen Probe, der jüngste zuerst.
+    earlier: Vec<Rc<Sample>>,
+    /// Berichte des jüngsten, für den Hinweis bei den Befunden.
+    latest: Option<Box<Opened>>,
     other: Option<Box<Opened>>,
     family: Family,
     mode: Mode,
@@ -77,6 +83,7 @@ pub(crate) struct CompareState {
 #[derive(Default)]
 struct Shown {
     list: Vec<usize>,
+    changed: usize,
     both: usize,
     first: usize,
     second: usize,
@@ -97,7 +104,7 @@ impl CompareState {
                 ..Family::default()
             };
         }
-        self.sync(samples);
+        self.follow(samples);
     }
 
     fn choose_parent(&mut self, dir: &Path, samples: &[Rc<Sample>]) {
@@ -108,21 +115,60 @@ impl CompareState {
                 ..Family::default()
             };
         }
-        self.sync(samples);
+        self.follow(samples);
     }
 
-    /// Liest neue Berichte der zweiten Probe; ist sie nicht mehr in der Liste, endet der Vergleich.
-    pub fn sync(&mut self, samples: &[Rc<Sample>]) {
+    /// Liest die früheren Stände der offenen Probe `s` und neue Berichte der zweiten.
+    pub fn sync(&mut self, s: &Sample, samples: &[Rc<Sample>]) {
+        let earlier = history::load(&s.dir, &s.name);
+        self.earlier = earlier.into_iter().map(Rc::new).collect();
+        match self.earlier.first().cloned() {
+            Some(e) => {
+                let known = self.latest.take().filter(|o| o.dir == e.dir);
+                let mut o = known.unwrap_or_else(|| Box::new(Opened::new(&e.dir)));
+                o.read(&e);
+                self.latest = Some(o);
+            }
+            None => self.latest = None,
+        }
+        self.follow(samples);
+    }
+
+    /// Zahl der Aussagen, die im jüngsten früheren Stand anders lauteten, und dieser Stand.
+    pub fn news(&self, parts: &[Loaded]) -> Option<(usize, &Rc<Sample>)> {
+        let changed = twins(parts, &self.latest.as_ref()?.parts)
+            .flat_map(|(_, new, old)| lines(&new.findings, &old.findings))
+            .filter(|l| l.alike == Alike::Different)
+            .count();
+        (changed > 0).then_some((changed, self.earlier.first()?))
+    }
+
+    /// Zeigt den jüngsten früheren Stand neben dem heutigen.
+    pub fn show_news(&mut self, samples: &[Rc<Sample>]) {
+        if let Some(e) = self.earlier.first().cloned() {
+            self.mode = Mode::Findings;
+            self.choose(&e.dir, samples);
+        }
+    }
+
+    /// Ist die zweite Probe nicht mehr in der Liste, endet der Vergleich.
+    fn follow(&mut self, samples: &[Rc<Sample>]) {
         if let Some(o) = &mut self.family.parent {
             match samples.iter().find(|s| s.dir == o.dir) {
-                Some(s) => o.sync(s),
+                Some(s) => o.read(s),
                 None => self.family = Family::default(),
             }
         }
         let Some(o) = &mut self.other else { return };
-        match samples.iter().find(|s| s.dir == o.dir) {
-            Some(s) => o.sync(s),
-            None => *self = CompareState::default(),
+        match samples.iter().chain(&self.earlier).find(|s| s.dir == o.dir) {
+            Some(s) => o.read(s),
+            None => {
+                *self = CompareState {
+                    earlier: std::mem::take(&mut self.earlier),
+                    latest: self.latest.take(),
+                    ..CompareState::default()
+                }
+            }
         }
     }
 
@@ -170,14 +216,29 @@ fn choice(
 }
 
 pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
-    let samples = &app.samples;
     let Some(o) = &mut app.opened else { return };
     w::title(ui, &tr.t("tab-compare"), "");
+    // Frühere Stände stehen als eigene Einträge vor den anderen Proben.
+    let named = |e: &Rc<Sample>| {
+        Rc::new(Sample {
+            name: state_name(tr, e),
+            ..(**e).clone()
+        })
+    };
+    let mut samples: Vec<Rc<Sample>> = o.compare.earlier.iter().map(named).collect();
+    let states = samples.len();
+    samples.extend(app.samples.iter().filter(|x| x.dir != s.dir).cloned());
     let find = |dir: &Option<PathBuf>| samples.iter().find(|x| Some(&x.dir) == dir.as_ref());
     let dir = |x: &Option<Box<Opened>>| x.as_ref().map(|x| x.dir.clone());
     let (other, parent) = (dir(&o.compare.other), dir(&o.compare.family.parent));
     let (second, third) = (find(&other).cloned(), find(&parent).cloned());
-    let others: Vec<&Rc<Sample>> = samples.iter().filter(|x| x.dir != s.dir).collect();
+    let past = samples[..states]
+        .iter()
+        .any(|x| Some(&x.dir) == other.as_ref());
+    if past && o.compare.mode == Mode::Family {
+        o.compare.mode = Mode::Findings;
+    }
+    let others: Vec<&Rc<Sample>> = samples.iter().collect();
     let mut chosen = None;
     let mut chosen_parent = None;
     ui.horizontal_wrapped(|ui| {
@@ -189,19 +250,24 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
                 (Mode::Variants, "tab-variants"),
                 (Mode::Family, "compare-family"),
             ] {
-                ui.radio_value(&mut o.compare.mode, mode, tr.t(key));
+                if !past || mode != Mode::Family {
+                    ui.radio_value(&mut o.compare.mode, mode, tr.t(key));
+                }
             }
         }
     });
     let jump = match second {
         Some(b) => match o.compare.mode {
             Mode::Findings => {
-                findings_view(ui, tr, o, s, [&s.name, &b.name]);
+                let now = tr.t("history-now");
+                let first = if past { &now } else { &s.name };
+                findings_view(ui, tr, o, s, [first, &b.name], past);
                 None
             }
-            Mode::Variants => variants_view(ui, tr, o, s, &b),
+            Mode::Variants => variants_view(ui, tr, o, s, &b, past),
             Mode::Family => {
-                let rest: Vec<_> = others.into_iter().filter(|x| x.dir != b.dir).collect();
+                let rest = others[states..].iter().copied();
+                let rest: Vec<_> = rest.filter(|x| x.dir != b.dir).collect();
                 ui.horizontal_wrapped(|ui| {
                     let (label, empty) = (tr.t("family-parent"), tr.t("compare-choose"));
                     chosen_parent = choice(ui, label, empty, &rest, parent.as_deref());
@@ -262,32 +328,62 @@ fn lines<'a>(a: &'a [Finding], b: &'a [Finding]) -> Vec<Line<'a>> {
     out
 }
 
-fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 2]) {
+/// Lesbare Berichte desselben Schritts auf beiden Seiten.
+fn twins<'a>(
+    a: &'a [Loaded],
+    b: &'a [Loaded],
+) -> impl Iterator<Item = (&'a str, &'a Part, &'a Part)> {
+    a.iter().filter_map(|x| {
+        let y = b.iter().find(|y| y.step == x.step)?;
+        Some((&*x.step, x.part.as_ref().ok()?, y.part.as_ref().ok()?))
+    })
+}
+
+/// Zeitpunkt eines früheren Stands: `24.12.2026, 11:24 UTC`.
+pub(crate) fn state_name(tr: Tr, s: &Sample) -> String {
+    let run = s.run.as_ref();
+    let time = run.and_then(|r| r.finished.as_deref().or(r.started.as_deref()));
+    let time = time.unwrap_or_default();
+    let part = |from, to| time.get(from..to).unwrap_or("?");
+    let args = [
+        ("year", part(0, 4)),
+        ("month", part(5, 7)),
+        ("day", part(8, 10)),
+        ("time", part(11, 16)),
+    ];
+    tr.f("history-state", &args)
+}
+
+/// Warum neu gerechnet wurde.
+fn causes(ui: &mut Ui, tr: Tr, now: &Part, before: &Part) {
+    let all = history::causes(before, now);
+    if all.is_empty() {
+        w::small(ui, &tr.t("history-input"));
+    }
+    for c in &all {
+        let (key, (name, from, to)) = match c {
+            Cause::Program(n, a, b) | Cause::Data(n, a, b) => ("history-version", (n, a, b)),
+            Cause::Build(n, a, b) => ("history-build", (n, a, b)),
+        };
+        let args = [("name", &**name), ("from", &**from), ("to", &**to)];
+        w::small(ui, &tr.f(key, &args));
+    }
+}
+
+fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 2], past: bool) {
     let c = &mut o.compare;
     let Some(other) = &c.other else { return };
-    let part = |l: &'_ Loaded| l.part.is_ok();
-    let steps: Vec<(&Loaded, &Loaded)> = o
-        .parts
-        .iter()
-        .filter(|l| part(l))
-        .filter_map(|l| {
-            let twin = other.parts.iter().find(|x| x.step == l.step && part(x))?;
-            Some((l, twin))
+    let tools: Vec<(String, &Part, &Part, Vec<Line>)> = twins(&o.parts, &other.parts)
+        .map(|(id, a, b)| {
+            let step = s.run.as_ref().and_then(|r| r.step(id));
+            let name = step.map_or_else(|| id.to_string(), |x| step_name(tr, x));
+            (name, a, b, lines(&a.findings, &b.findings))
         })
         .collect();
-    if steps.is_empty() {
+    if tools.is_empty() {
         w::muted(ui, &tr.t("compare-nothing"));
         return;
     }
-    let tools: Vec<(String, &Part, &Part, Vec<Line>)> = steps
-        .into_iter()
-        .filter_map(|(a, b)| {
-            let (pa, pb) = (a.part.as_ref().ok()?, b.part.as_ref().ok()?);
-            let step = s.run.as_ref().and_then(|r| r.step(&a.step));
-            let name = step.map_or_else(|| a.step.clone(), |x| step_name(tr, x));
-            Some((name, pa, pb, lines(&pa.findings, &pb.findings)))
-        })
-        .collect();
     let count = |k: Alike| {
         let all = tools.iter().flat_map(|t| &t.3);
         all.filter(|l| l.alike == k).count().to_string()
@@ -319,11 +415,20 @@ fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 
                 let mut any = false;
                 for (name, pa, pb, lines) in &tools {
                     let visible = |l: &&Line| all || l.alike != Alike::Same;
-                    if !lines.iter().any(|l| visible(&l)) {
+                    let changed = lines.iter().any(|l| visible(&l));
+                    // Beim früheren Stand zählt auch, dass ein neuer Lauf nichts geändert hat.
+                    if !changed && !past {
                         continue;
                     }
                     any = true;
                     w::heading(ui, name);
+                    if past {
+                        causes(ui, tr, pa, pb);
+                        ui.add_space(4.0);
+                    }
+                    if !changed {
+                        w::muted(ui, &tr.t("compare-same"));
+                    }
                     for l in lines.iter().filter(visible) {
                         let ink = match l.alike {
                             Alike::Different => p.text,
@@ -369,15 +474,47 @@ fn versions(ui: &mut Ui, tr: Tr, samples: &[&Sample]) {
     }
 }
 
+/// Dieselbe Variante mit anderer Aussage. ClinVar und die Wirkung hängen von der Annotation ab
+/// und zählen deshalb nur zwischen zwei Ständen einer Probe.
+fn differs(x: &Variant, y: &Variant, past: bool) -> bool {
+    let key = variants::clinvar_key;
+    x.homozygous != y.homozygous || past && (key(x) != key(y) || x.impact != y.impact)
+}
+
+/// Was an einer Variante im früheren Stand anders war.
+fn before(tr: Tr, now: &Variant, old: &Variant) -> String {
+    let mut all = Vec::new();
+    if now.homozygous != old.homozygous {
+        all.push(variants::zygosity(tr, old));
+    }
+    if now.impact != old.impact {
+        all.push(variants::consequence(tr, &old.consequence));
+    }
+    match (variants::clinvar_key(now), variants::clinvar_key(old)) {
+        (a, b) if a == b => {}
+        (_, Some(key)) => all.push(format!("ClinVar: {}", tr.t(key))),
+        (_, None) => all.push(tr.t("history-no-clinvar")),
+    }
+    if all.is_empty() {
+        all.push(tr.t("history-unchanged"));
+    }
+    all.join(", ")
+}
+
 fn variants_view(
     ui: &mut Ui,
     tr: Tr,
     o: &mut Opened,
     first: &Sample,
     second: &Sample,
+    past: bool,
 ) -> Option<Region> {
     let c = &mut o.compare;
     let other = c.other.as_mut()?;
+    if past && variants::annotated(second).is_none() {
+        w::muted(ui, &tr.t("history-no-variants"));
+        return None;
+    }
     // Beide zugleich lesen; angezeigt wird, was noch fehlt.
     let a = variants::ready(ui, tr, &mut o.variants, first);
     let b = variants::ready(ui, tr, &mut other.variants, second);
@@ -392,15 +529,25 @@ fn variants_view(
         c.picked = None;
     }
     let list = &c.pairs.as_ref()?.1;
-    versions(ui, tr, &[first, second]);
+    if past {
+        let anno = twins(&o.parts, &other.parts).find(|x| x.0 == "anno");
+        if let Some((_, now, before)) = anno {
+            causes(ui, tr, now, before);
+        }
+    } else {
+        versions(ui, tr, &[first, second]);
+    }
+    let only = |s: &Sample| tr.f("compare-only", &[("name", &s.name)]);
+    let (left, right) = if past {
+        (tr.t("history-new"), tr.t("history-gone"))
+    } else {
+        (only(first), only(second))
+    };
     ui.horizontal_wrapped(|ui| {
         for (side, text) in [
             (Side::Differences, tr.t("compare-any")),
-            (Side::First, tr.f("compare-only", &[("name", &first.name)])),
-            (
-                Side::Second,
-                tr.f("compare-only", &[("name", &second.name)]),
-            ),
+            (Side::First, left),
+            (Side::Second, right),
             (Side::Both, tr.t("compare-both")),
         ] {
             ui.radio_value(&mut c.side, side, text);
@@ -421,7 +568,8 @@ fn variants_view(
             let (count, seen, fits) = match *pair {
                 Pair::Both(i, j) => {
                     let (x, y) = (&a.list[i], &b.list[j]);
-                    let changed = x.homozygous != y.homozygous;
+                    let changed = differs(x, y, past);
+                    shown.changed += usize::from(changed && (wanted(x) || wanted(y)));
                     let fits = c.side == Side::Both || c.side == Side::Differences && changed;
                     (&mut shown.both, wanted(x) || wanted(y), fits)
                 }
@@ -446,12 +594,42 @@ fn variants_view(
     }
     let shown = &c.shown.as_ref()?.2;
     let args = [
+        ("changed", &*thousands(shown.changed as u64)),
         ("both", &*thousands(shown.both as u64)),
         ("a", &*thousands(shown.first as u64)),
         ("b", &*thousands(shown.second as u64)),
         ("first", &first.name),
         ("second", &second.name),
     ];
+    if past {
+        w::small(ui, &tr.f("history-variants", &args));
+        let columns = [
+            (tr.t("variant-genotype"), 0.13),
+            (tr.t("history-before"), 0.20),
+        ];
+        let copies = |v: &Variant| variants::zygosity(tr, v);
+        return variants::table(
+            ui,
+            tr,
+            &columns,
+            &shown.list,
+            &mut c.picked,
+            |n| match list[n] {
+                Pair::Both(i, j) => {
+                    let (x, y) = (&a.list[i], &b.list[j]);
+                    (x, vec![copies(x), before(tr, x, y)])
+                }
+                Pair::First(i) => {
+                    let x = &a.list[i];
+                    (x, vec![copies(x), tr.t("compare-not-found")])
+                }
+                Pair::Second(i) => {
+                    let y = &b.list[i];
+                    (y, vec![tr.t("compare-not-found"), copies(y)])
+                }
+            },
+        );
+    }
     let count = tr.f("compare-variants", &args);
     w::small(ui, &format!("{count} {}", tr.t("compare-caution")));
     let columns = [(first.name.clone(), 0.13), (second.name.clone(), 0.13)];

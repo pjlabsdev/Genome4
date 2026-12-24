@@ -30,6 +30,7 @@ gesamte Größe der FASTQ-Dateien), `unit` und `eta_s` (geschätzte Restzeit in 
 | `SCHRITT.FORTSCHRITT` | info | höchstens alle zwei Sekunden: `schritt`, `stufe`, und wenn das Werkzeug sie meldet `done`, `total`, `unit`, `eta_s` | |
 | `SCHRITT.FERTIG` | info | Schritt fertig: Dauer und Dateien | |
 | `SCHRITT.UEBERNOMMEN` | info | Schritt aus einem früheren Aufruf übernommen, nichts gerechnet | |
+| `SCHRITT.AUFGEHOBEN` | info | voriger Bericht des Schritts liegt jetzt unter `history/` | |
 | `SCHRITT.AUSGELASSEN` | warn | Schritt nicht möglich (Programm oder Daten fehlen, Referenz passt nicht, Vorgänger ohne Ergebnis); Grund unter `grund` und `reason` | `genome tools` zeigt, was fehlt |
 | `SCHRITT.FEHLGESCHLAGEN` | error | ein Werkzeug hat kein Ergebnis geliefert; sein eigener Fehlercode steht unter `wo.code` | Feld `was_tun`; dann denselben Aufruf wiederholen, fertige Schritte bleiben |
 | `LAUF.ABGEBROCHEN` | warn | Abbruch durch Strg-C, `SIGTERM` oder `run.cancel` | derselbe Aufruf setzt fort |
@@ -37,6 +38,7 @@ gesamte Größe der FASTQ-Dateien), `unit` und `eta_s` (geschätzte Restzeit in 
 | `ABLAUF.PROGRAMM_ENDE` | error | Werkzeug endete ohne eigene Fehlermeldung oder ohne Ergebnisdatei; die letzten Zeilen stehen unter `ursache` | `<schritt>/NAME.stderr.txt` lesen |
 | `ABLAUF.ORDNER` | error | Ordner des Schritts nicht anzulegen | Schreibrecht und Platz prüfen |
 | `ABLAUF.BERICHT` | error | Gesamtbericht nicht geschrieben; die Ergebnisse der Werkzeuge sind da | Platz prüfen, dann `genome report ORDNER` |
+| `ABLAUF.VORIGES_ERGEBNIS` | warn | voriger Bericht nicht aufgehoben, der Lauf geht weiter | Platz und Schreibrecht prüfen |
 | `ABLAUF.STAND_NICHT_GESCHRIEBEN` | warn | `run.json` nicht geschrieben, der Lauf geht weiter | Platz und Schreibrecht prüfen |
 
 ## Index (`genome index build`)

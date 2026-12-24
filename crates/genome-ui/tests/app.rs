@@ -639,6 +639,116 @@ fn annotated(dir: &Path, vcf: &str, real: Option<&Path>) {
     write(dir, "run.json", &run.replacen("\"steps\":[", &step, 1));
 }
 
+/// Früherer Stand derselben Probe: anderes HLA-Allel, ältere Datenbank, andere Einstufung in
+/// ClinVar, eine Variante mehr. KIR lief seither nicht neu, APOE brachte dasselbe.
+#[test]
+fn what_changed_since_the_previous_run() {
+    let home = Home::new("stand");
+    let now = finished(&home);
+    let vcf = std::fs::read_to_string(data().join("varianten.vcf")).unwrap();
+    let old = now.join("history/2026-12-24T08-59-00.000Z");
+    let hla = std::fs::read_to_string(now.join("hla/HG002.report.json")).unwrap();
+    for (id, text) in [
+        (
+            "hla",
+            hla.replace("A*26:01:01:01", "A*02:01:01:01").replacen(
+                r#""version": "0.1.0""#,
+                r#""version": "0.9.0""#,
+                1,
+            ),
+        ),
+        (
+            "apoe",
+            std::fs::read_to_string(now.join("apoe/HG002.report.json")).unwrap(),
+        ),
+    ] {
+        std::fs::create_dir_all(old.join(id)).unwrap();
+        write(&old, &format!("{id}/HG002.report.json"), &text);
+    }
+    let steps = ["hla", "apoe"].map(|id| {
+        format!(
+            r#"{{"id":"{id}","state":"done","finished":"2026-12-01T18:30:00Z","files":{{"report":"{id}/HG002.report.json"}}}}"#
+        )
+    });
+    write(
+        &old,
+        "run.json",
+        &format!(
+            r#"{{"schema":"genome.run.v1","sample":"HG002","state":"done","finished":"2026-12-01T18:31:00Z","steps":[{}]}}"#,
+            steps.join(",")
+        ),
+    );
+    annotated(&old, &vcf, None);
+    // Seither ist rs1800562 nicht mehr „unsicher“, rs7412 neu und rs1799945 fort.
+    let was = vcf
+        .lines()
+        .filter(|l| !l.contains("rs7412"))
+        .map(|l| l.replace("CLNSIG=Pathogenic", "CLNSIG=Uncertain_significance") + "\n");
+    write(&old, "anno.vcf", &was.collect::<String>());
+    let is = vcf.lines().filter(|l| !l.contains("rs1799945"));
+    annotated(
+        &now,
+        &is.map(|l| format!("{l}\n")).collect::<String>(),
+        None,
+    );
+    for (lang, theme, code) in [
+        (Lang::En, Theme::Light, "en"),
+        (Lang::De, Theme::Dark, "de"),
+    ] {
+        let en = lang == Lang::En;
+        let word = |a: &'static str, b: &'static str| if en { a } else { b };
+        let set = Settings {
+            theme,
+            ..some_program(&home)
+        };
+        let mut h = open(&home, set, lang, [1360.0, 860.0]);
+        h.state_mut().open_folder(now.clone());
+        wait(&mut h, "ε2/ε3");
+        tab(&mut h, word("Findings", "Befunde"));
+        h.get_by_label_contains(word(
+            "different from the run before",
+            "anders als im Lauf davor",
+        ));
+        picture(&mut h, &format!("stand-hinweis-{code}"));
+        press(&mut h, word("Show changes", "Änderungen zeigen"));
+        h.run_steps(3);
+        h.get_by_label_contains("A*02:01:01:01");
+        h.get_by_label_contains(word("0.9.0 before", "vorher 0.9.0"));
+        // APOE lief neu und brachte dasselbe; KIR lief nicht neu und fehlt.
+        h.get_by_label(word("No differences.", "Keine Unterschiede."));
+        let kir = word("KIR typing", "KIR-Typisierung");
+        assert!(
+            h.query_by(|n| n.role() == Role::Label && n.value().as_deref() == Some(kir))
+                .is_none()
+        );
+        let family = word("Family", "Familie");
+        assert!(
+            h.query_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(family))
+                .is_none()
+        );
+        picture(&mut h, &format!("stand-befunde-{code}"));
+        let variants = word("Variants", "Varianten");
+        h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(variants))
+            .click();
+        // Häufige Varianten zählen erst mit, wenn „selten“ aus ist.
+        wait(
+            &mut h,
+            word(
+                "1 changed, 0 new, 0 no longer",
+                "1 geändert, 0 neu, 0 nicht mehr",
+            ),
+        );
+        h.get_by_label(word("Rare only (under 1 %)", "Nur seltene (unter 1 %)"))
+            .click();
+        h.run_steps(3);
+        h.get_by_label_contains(word(
+            "1 changed, 1 new, 1 no longer",
+            "1 geändert, 1 neu, 1 nicht mehr",
+        ));
+        picture(&mut h, &format!("stand-varianten-{code}"));
+    }
+}
+
 /// Vergleich: gleiche, nur in Zahlen verschiedene und verschiedene Aussagen, Varianten beider
 /// Proben. `GENOME_APP_VCF` und `GENOME_APP_VCF2` nehmen für die Bilder echte Dateien.
 #[test]

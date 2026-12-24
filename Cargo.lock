@@ -1625,6 +1625,7 @@ dependencies = [
  "gc-run",
  "gc-schema",
  "gc-sys",
+ "genome-engine",
  "noodles",
  "qc-wgs",
  "serde_json",
