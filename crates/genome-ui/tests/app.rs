@@ -628,6 +628,112 @@ fn the_map_from_chromosomes_to_single_reads() {
     }
 }
 
+/// Ergänzt einen fertigen Schritt Annotation mit dieser VCF, oder mit `real` statt ihrer.
+fn annotated(dir: &Path, vcf: &str, real: Option<&Path>) {
+    write(dir, "anno.vcf", vcf);
+    let file = real.unwrap_or(Path::new("anno.vcf")).display().to_string();
+    let run = std::fs::read_to_string(dir.join("run.json")).unwrap();
+    let step = format!(
+        r#""steps":[{{"id":"anno","name":{{"en":"Annotation","de":"Annotation"}},"tool":"anno-wgs","state":"done","files":{{"vcf":{file:?}}}}},"#,
+    );
+    write(dir, "run.json", &run.replacen("\"steps\":[", &step, 1));
+}
+
+/// Vergleich: gleiche, nur in Zahlen verschiedene und verschiedene Aussagen, Varianten beider
+/// Proben. `GENOME_APP_VCF` und `GENOME_APP_VCF2` nehmen für die Bilder echte Dateien.
+#[test]
+fn two_samples_side_by_side() {
+    let home = Home::new("vergleich");
+    let first = finished(&home);
+    let second = home.sample("HG003");
+    let real = |name| std::env::var_os(name).map(PathBuf::from);
+    let (one, two) = (real("GENOME_APP_VCF"), real("GENOME_APP_VCF2"));
+    let vcf = std::fs::read_to_string(data().join("varianten.vcf")).unwrap();
+    for t in ["apoe", "kir", "hla"] {
+        std::fs::create_dir_all(second.join(t)).unwrap();
+        let name = format!("{t}/HG002.report.json");
+        let text = std::fs::read_to_string(first.join(&name)).unwrap();
+        let text = text
+            .replace("A*26:01:01:01", "A*02:01:01:01")
+            .replace("\"n\":48", "\"n\":31")
+            .replace("\"n\": 48", "\"n\": 31");
+        write(&second, &name, &text);
+    }
+    let run = std::fs::read_to_string(first.join("run.json")).unwrap();
+    write(&second, "run.json", &run.replace("\"HG002\"", "\"HG003\""));
+    annotated(&first, &vcf, one.as_deref());
+    // Der zweiten Probe fehlt rs1800562, rs1799945 hat sie nur einmal.
+    let other: String = vcf
+        .lines()
+        .filter(|l| !l.contains("rs1800562"))
+        .map(|l| l.replace("1/1:0,33:33", "0/1:15,18:33") + "\n")
+        .collect();
+    annotated(&second, &other, two.as_deref());
+    for (lang, theme, code) in [
+        (Lang::En, Theme::Light, "en"),
+        (Lang::De, Theme::Dark, "de"),
+    ] {
+        let en = lang == Lang::En;
+        let word = |a: &'static str, b: &'static str| if en { a } else { b };
+        let set = Settings {
+            theme,
+            ..some_program(&home)
+        };
+        let mut h = open(&home, set, lang, [1360.0, 860.0]);
+        h.state_mut().open_folder(first.clone());
+        wait(&mut h, "ε2/ε3");
+        wait(&mut h, "HG003,");
+        h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::K);
+        h.run_steps(2);
+        h.get_by_label(word(
+            "Gene, position, finding, sample or action",
+            "Gen, Stelle, Befund, Probe oder Handlung",
+        ))
+        .type_text("HG003");
+        h.run_steps(2);
+        h.get_by_label_contains(word("Compare with HG003", "Mit HG003 vergleichen"))
+            .click();
+        h.run_steps(3);
+        // Verschieden sind nur HLA-A und eine Zahl; Gleiches ist ausgeblendet.
+        h.get_by_label_contains("A*02:01:01:01");
+        h.get_by_label_contains("A*26:01:01:01");
+        h.get_by_label(word(
+            "Only the numbers differ",
+            "Nur die Zahlen sind anders",
+        ));
+        assert!(h.query_by_label_contains("HLA-B").is_none());
+        picture(&mut h, &format!("vergleich-befunde-{code}"));
+        h.get_by_label(word("Only differences", "Nur Unterschiede"))
+            .click();
+        h.run_steps(3);
+        assert_eq!(h.query_all_by_label_contains("HLA-B:").count(), 2);
+        let variants = word("Variants", "Varianten");
+        h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(variants))
+            .click();
+        wait(&mut h, word(" in both, ", " in beiden, "));
+        picture(&mut h, &format!("vergleich-varianten-{code}"));
+        if one.is_some() {
+            continue;
+        }
+        h.get_by_label_contains("p.Cys282Tyr").click();
+        h.run_steps(3);
+        h.get_by_label("rs1800562");
+        assert!(h.query_by_label_contains("p.His63Asp").is_none());
+        h.get_by_label(word("Rare only (under 1 %)", "Nur seltene (unter 1 %)"))
+            .click();
+        h.run_steps(3);
+        h.get_by_label_contains("p.His63Asp");
+        assert!(h.query_by_label_contains("p.Arg176Cys").is_none());
+        press(&mut h, word("In both", "In beiden"));
+        h.run_steps(3);
+        h.get_by_label_contains("p.Arg176Cys");
+        h.get_by_label_contains(word(
+            "2 in both, 1 only in HG002, 0 only in HG003.",
+            "2 in beiden, 1 nur in HG002, 0 nur in HG003.",
+        ));
+    }
+}
+
 /// Varianten: auswählen, suchen, Einzelheiten, Sprung in die Karte. `GENOME_APP_VCF` nimmt für
 /// die Bilder eine echte annotierte Datei.
 #[test]
@@ -635,14 +741,8 @@ fn variants_from_the_list_to_the_map() {
     let home = Home::new("varianten");
     let dir = finished(&home);
     let real = std::env::var_os("GENOME_APP_VCF").map(PathBuf::from);
-    let file = real.clone().unwrap_or("anno.vcf".into());
-    std::fs::copy(data().join("varianten.vcf"), dir.join("anno.vcf")).unwrap();
-    let run = std::fs::read_to_string(dir.join("run.json")).unwrap();
-    let step = format!(
-        r#""steps":[{{"id":"anno","name":{{"en":"Annotation","de":"Annotation"}},"tool":"anno-wgs","state":"done","files":{{"vcf":{:?}}}}},"#,
-        file.display().to_string()
-    );
-    write(&dir, "run.json", &run.replacen("\"steps\":[", &step, 1));
+    let text = std::fs::read_to_string(data().join("varianten.vcf")).unwrap();
+    annotated(&dir, &text, real.as_deref());
     for (lang, theme, code) in [
         (Lang::En, Theme::Light, "en"),
         (Lang::De, Theme::Dark, "de"),

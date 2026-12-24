@@ -29,6 +29,7 @@ enum Target {
     Sample(PathBuf),
     Map(Region),
     Finding(String, usize, Option<Region>),
+    Compare(PathBuf),
     /// Varianten zu einem Gen, einer Stelle oder rsID.
     Variants(String),
 }
@@ -53,6 +54,7 @@ fn items(app: &App, ctx: &Context, tr: Tr, text: &str) -> Vec<Item> {
             Target::Map(_) => Icon::Focus,
             Target::Finding(..) => Icon::Findings,
             Target::Variants(_) => Icon::Variants,
+            Target::Compare(_) => Icon::Compare,
         };
         let key = match &target {
             Target::Run(c) => c.shortcut().map(|k| actions::keys_text(ctx, &k)),
@@ -101,6 +103,16 @@ fn items(app: &App, ctx: &Context, tr: Tr, text: &str) -> Vec<Item> {
     for s in &app.samples {
         if hit(&s.name) && current.as_ref().is_none_or(|c| c.dir != s.dir) {
             add(s.name.clone(), "cmd-sample", Target::Sample(s.dir.clone()));
+        }
+    }
+    if let Some(now) = &current
+        && !q.is_empty()
+    {
+        for s in app.samples.iter().filter(|s| s.dir != now.dir) {
+            let title = tr.f("compare-with", &[("name", &s.name)]);
+            if hit(&title) {
+                add(title, "tab-compare", Target::Compare(s.dir.clone()));
+            }
         }
     }
     // Nur, was gerade geht; warum etwas anderes nicht geht, sagt das Menüband.
@@ -233,6 +245,13 @@ fn go(app: &mut App, ctx: &Context, t: Target) {
             app.file = None;
             if let Some(o) = &mut app.opened {
                 map::jump(o, r);
+            }
+        }
+        Target::Compare(dir) => {
+            app.file = None;
+            if let Some(o) = &mut app.opened {
+                o.tab = Some(Tab::Compare);
+                o.compare.choose(&dir, &app.samples);
             }
         }
         Target::Variants(what) => {

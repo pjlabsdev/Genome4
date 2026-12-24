@@ -18,6 +18,7 @@ use eframe::egui::{
 use genome_engine::genes::{Genome, Region, thousands};
 use genome_engine::library::Sample;
 use genome_engine::run::State;
+use genome_engine::variants::Variant;
 
 pub(crate) const WIDTH: f32 = 274.0;
 
@@ -80,7 +81,13 @@ pub(crate) fn show(app: &mut App, root: &mut Ui) {
                                 sample(ui, tr, &s);
                             }
                             Some(Tab::Variants) => {
-                                variant(ui, tr, o, &mut click);
+                                variant(ui, tr, o.variants.picked(), &mut click);
+                                sample(ui, tr, &s);
+                            }
+                            Some(Tab::Compare) => {
+                                if o.compare.shows_variants() {
+                                    variant(ui, tr, o.compare.picked(&o.variants), &mut click);
+                                }
                                 sample(ui, tr, &s);
                             }
                             Some(Tab::Map) => {
@@ -250,8 +257,8 @@ fn nothing(ui: &mut Ui, tr: Tr, text: &str) {
     ui.add_space(24.0);
 }
 
-fn variant(ui: &mut Ui, tr: Tr, o: &Opened, click: &mut Option<Click>) {
-    let Some(v) = o.variants.picked() else {
+fn variant(ui: &mut Ui, tr: Tr, picked: Option<&Variant>, click: &mut Option<Click>) {
+    let Some(v) = picked else {
         nothing(ui, tr, "variant-none-picked");
         return;
     };

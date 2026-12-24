@@ -45,3 +45,18 @@ in der Liste. Einträge aus ClinVar: 40.784, gleich viele meldet anno-wgs. Auf c
 unabhängigen Skript verglichen: alle 1.398 Allele mit Wirkung an einem proteincodierenden Transkript
 oder ClinVar-Eintrag sind enthalten, die Wirkung am MANE-Transkript stimmt bei 1.381 von 1.381.
 Lesen auf 4 Kernen (Cloud) 7,4 s, aus der Ablage 0,1 s; je eine Messung.
+
+## Vergleich zweier Proben
+
+Zwei Varianten sind dieselbe, wenn Stelle, Referenz-Allel und anderes Allel gleich sind. Ein
+Unterschied ist eine Variante, die nur eine Probe hat, oder die die eine auf beiden und die andere
+auf einer Kopie trägt. Auswahl und Suche gelten für beide Proben zugleich; die Angaben zu Wirkung
+und ClinVar kommen aus der zuerst geöffneten Probe, wenn beide die Variante haben.
+
+Verglichen werden nur gefundene Varianten. „Nicht gefunden“ heißt nicht „wie die Referenz“: es
+können auch zu wenige Reads oder ein Filter der Grund sein. Sind die Proben mit verschiedenen
+Versionen von anno-wgs annotiert, steht das darüber, weil dann auch die Liste selbst abweichen kann.
+
+Geprüft am 24.12.2026 mit HG002 und HG003 (GIAB v4.2.1, ganze Genome): Unter den seltenen
+Varianten, die das Protein ändern, zählt die App 361 in beiden, 317 nur in HG002 und 346 nur in
+HG003. Ein getrenntes Skript, das die beiden VCF selbst liest, kommt auf dieselben drei Zahlen.

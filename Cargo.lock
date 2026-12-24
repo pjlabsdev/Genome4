@@ -1680,7 +1680,7 @@ dependencies = [
  "anyhow",
  "clap",
  "flate2",
- "gc-io",
+ "gc-io 0.1.0",
  "gc-schema",
  "serde",
  "serde_json",
