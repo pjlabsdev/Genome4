@@ -6,3 +6,4 @@
 *.fastq.gz
 .DS_Store
 !crates/gc-io/tests/data/*.cram
+/paket-speicher
