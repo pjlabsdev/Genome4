@@ -500,3 +500,6 @@ family-conflict-hint = Both copies in the child, but only one parent has it. Or 
 family-count = { $shown } variants.
 family-stranger = { $share } % of the variants are in neither parent. That is more than expected for a child and its parents. Check whether the samples are right.
 table-map = Show on the map
+map-variants = Variants with an effect or an entry in ClinVar
+map-variants-wide = Variants classified as pathogenic in ClinVar. Zoom in to see all.
+map-variants-more = More right beside it: { $n }

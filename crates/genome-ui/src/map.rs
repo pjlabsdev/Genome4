@@ -8,6 +8,7 @@ use crate::format::Tr;
 use crate::report::certainty_name;
 use crate::sample::{Loaded, Opened, Tab};
 use crate::theme::{color, mono, palette, sans};
+use crate::variants::{self, VariantsState};
 use crate::widgets as w;
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, Mesh, Painter, Rect, Response, Sense, Shape, Stroke, Ui,
@@ -19,6 +20,7 @@ use genome_engine::reads::{
     Detail, INDEX_WINDOW, MAX_DEPTH_SPAN, MAX_READ_SPAN, Piece, ReadsError, Source, base_index,
 };
 use genome_engine::report::{Certainty, Finding};
+use genome_engine::variants::{Class, Impact, Variant};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -428,7 +430,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     }
     match o.map.view {
         None => w::sheet(ui, |ui| all_chromosomes(o, ui, tr)),
-        Some(v) => region(o, ui, tr, v),
+        Some(v) => region(o, ui, tr, v, s),
     }
 }
 
@@ -655,7 +657,7 @@ impl Scale {
     }
 }
 
-fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View) {
+fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View, sample: &Sample) {
     let g = Genome::grch38();
     let p = palette(ui);
     let length = g.contigs[v.contig].length;
@@ -716,6 +718,10 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View) {
     };
     let mut top = ruler(&q, p, &s, inner, seen, tr);
     top = genes(&q, p, &s, inner, top, seen);
+    let marks_top = top + 16.0;
+    if o.variants.poll(sample, ui.ctx()) && !o.variants.failed() {
+        top = own_variants(ui, &q, p, &s, inner, top, seen, &mut o.variants, tr);
+    }
     let data = o.map.reader.as_ref();
     let reads_top;
     match data {
@@ -760,6 +766,17 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View) {
             }
         }
     }
+    // Die gewählte Variante durch Abdeckung und Reads hindurch.
+    if let Some(x) = o.variants.picked().map(Variant::region)
+        && x.contig == seen.contig
+    {
+        let line = Stroke::new(1.0, color(p.accent_text).gamma_multiply(0.6));
+        let (a, b) = (s.x(f64::from(x.start)), s.x(f64::from(x.end) + 1.0));
+        q.vline(a, marks_top..=rect.bottom(), line);
+        if b - a > 3.0 {
+            q.vline(b, marks_top..=rect.bottom(), line);
+        }
+    }
     q.rect_stroke(
         rect,
         CornerRadius::same(pj_design::RADIUS_CARD),
@@ -768,6 +785,116 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View) {
     );
     steer(o, ui, &r, &s, reads_top, length);
     w::small(ui, &tr.t("map-hint"));
+}
+
+/// Rang einer Variante auf der Karte: liegen mehrere übereinander, ist die mit dem höchsten zu sehen.
+fn weight(v: &Variant) -> u8 {
+    match v.clinvar.as_ref().map(|c| c.class) {
+        Some(Class::Pathogenic) => 3,
+        _ if v.impact == Impact::High => 2,
+        Some(Class::Conflicting) => 1,
+        _ => 0,
+    }
+}
+
+/// Spur mit den aufgeführten Varianten der Probe. Ein Klick wählt sie aus; die Einzelheiten stehen
+/// dann rechts.
+#[allow(clippy::too_many_arguments)]
+fn own_variants(
+    ui: &Ui,
+    q: &Painter,
+    p: Pal,
+    s: &Scale,
+    r: Rect,
+    top: f32,
+    seen: Region,
+    state: &mut VariantsState,
+    tr: Tr,
+) -> f32 {
+    /// So nah beieinander wären Punkte nicht mehr zu treffen.
+    const NEAR: f32 = 9.0;
+    let wide = s.view.span() > 8e6;
+    q.hline(r.x_range(), top, Stroke::new(1.0, color(p.line)));
+    let title = match state.list() {
+        None => tr.t("variants-reading"),
+        Some(_) if wide => tr.t("map-variants-wide"),
+        Some(_) => tr.t("map-variants"),
+    };
+    let at = pos2(r.left() + 8.0, top + 4.0);
+    q.text(at, Align2::LEFT_TOP, title, sans(12.0), color(p.muted));
+    let bottom = top + 38.0;
+    let Some((all, _)) = state.list() else {
+        return bottom;
+    };
+    let mut here: Vec<(f32, usize)> = (all.list.iter().enumerate())
+        .filter(|(_, v)| {
+            let x = v.region();
+            x.contig == seen.contig && x.start <= seen.end && x.end >= seen.start
+        })
+        .filter(|(_, v)| !wide || weight(v) == 3)
+        .map(|(i, v)| (s.x(f64::from(v.pos) + 0.5), i))
+        .collect();
+    here.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Benachbarte zu einem Punkt: Ort, Nummer der schwersten, Anzahl.
+    let mut marks: Vec<(f32, usize, usize)> = Vec::new();
+    let mut from = f32::NEG_INFINITY;
+    for (x, i) in here {
+        let stronger = |j: usize| {
+            state.is_picked(i) || !state.is_picked(j) && weight(&all.list[i]) > weight(&all.list[j])
+        };
+        match marks.last_mut() {
+            Some(m) if x - from < NEAR => {
+                if stronger(m.1) {
+                    (m.0, m.1) = (x, i);
+                }
+                m.2 += 1;
+            }
+            _ => {
+                from = x;
+                marks.push((x, i, 1));
+            }
+        }
+    }
+    let mut chosen = None;
+    for (x, i, n) in marks {
+        let v = &all.list[i];
+        let at = pos2(x, top + 27.0);
+        let id = ui.scope_id().with(("variante", i));
+        let hit = Rect::from_center_size(at, vec2(NEAR + 3.0, 20.0)).intersect(r);
+        let resp = ui.interact(hit, id, Sense::click());
+        let mut name = format!("{} {}, ", v.gene, variants::what(v));
+        name += &variants::consequence(tr, &v.consequence);
+        let known = variants::clinvar(tr, v);
+        if !known.is_empty() {
+            name = format!("{name}, ClinVar: {known}");
+        }
+        if n > 1 {
+            let more = (n - 1).to_string();
+            name = format!("{name}\n{}", tr.f("map-variants-more", &[("n", &*more)]));
+        }
+        resp.widget_info(|| {
+            let on = state.is_picked(i);
+            egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, on, &name)
+        });
+        let (ink, size) = match weight(v) {
+            3 => (p.error, 4.5),
+            2 => (p.accent_text, 4.5),
+            1 => (p.warn, 4.0),
+            _ => (p.muted, 3.0),
+        };
+        q.circle_filled(at, size, color(ink));
+        if state.is_picked(i) || resp.hovered() || resp.has_focus() {
+            q.circle_stroke(at, size + 2.5, Stroke::new(1.5, color(p.text)));
+        }
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if resp.on_hover_text(name).clicked() {
+            chosen = Some(i);
+        }
+    }
+    if let Some(i) = chosen {
+        state.pick(i);
+    }
+    bottom
 }
 
 /// Ziehen verschiebt, Rad oder zwei Finger blättern, Strg/Cmd mit Rad oder Spreizen zoomt.

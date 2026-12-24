@@ -91,6 +91,17 @@ pub(crate) fn show(app: &mut App, root: &mut Ui) {
                                 sample(ui, tr, &s);
                             }
                             Some(Tab::Map) => {
+                                let seen = o.map.region();
+                                let near = |v: &&Variant| {
+                                    let x = v.region();
+                                    seen.is_some_and(|r| {
+                                        r.contig == x.contig && r.start <= x.end && r.end >= x.start
+                                    })
+                                };
+                                let picked = o.variants.picked().filter(near);
+                                if picked.is_some() {
+                                    variant(ui, tr, picked, &mut click);
+                                }
                                 place(ui, tr, o, &mut click);
                                 sample(ui, tr, &s);
                             }
