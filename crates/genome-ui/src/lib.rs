@@ -6,6 +6,7 @@
 mod actions;
 mod app;
 mod command;
+mod compare;
 mod data;
 mod file;
 mod format;

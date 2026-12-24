@@ -38,7 +38,7 @@ pub(crate) enum Cmd {
     Quit,
 }
 
-pub(crate) const ALL: [Cmd; 33] = [
+pub(crate) const ALL: [Cmd; 34] = [
     Cmd::File(FilePage::New),
     Cmd::OpenFolder,
     Cmd::Start,
@@ -47,6 +47,7 @@ pub(crate) const ALL: [Cmd; 33] = [
     Cmd::View(Tab::Findings),
     Cmd::View(Tab::Variants),
     Cmd::View(Tab::Map),
+    Cmd::View(Tab::Compare),
     Cmd::View(Tab::Analysis),
     Cmd::View(Tab::Log),
     Cmd::Folder,
@@ -163,8 +164,9 @@ impl Cmd {
             Cmd::View(Tab::Findings) => cmd(Key::Num1),
             Cmd::View(Tab::Variants) => cmd(Key::Num2),
             Cmd::View(Tab::Map) => cmd(Key::Num3),
-            Cmd::View(Tab::Analysis) => cmd(Key::Num4),
-            Cmd::View(Tab::Log) => cmd(Key::Num5),
+            Cmd::View(Tab::Compare) => cmd(Key::Num4),
+            Cmd::View(Tab::Analysis) => cmd(Key::Num5),
+            Cmd::View(Tab::Log) => cmd(Key::Num6),
             Cmd::Find => cmd(Key::K),
             Cmd::File(FilePage::Settings) => cmd(Key::Comma),
             Cmd::Panel => cmd(Key::I),
@@ -226,6 +228,10 @@ impl App {
                 ok(!launch::cancel_requested(&s.dir), "stopping")
             }
             Cmd::Report => ok(overall_report(sample()?).is_some(), "gate-no-report"),
+            Cmd::View(Tab::Compare) => {
+                sample()?;
+                ok(self.samples.len() > 1, "gate-one-sample")
+            }
             Cmd::Folder | Cmd::View(_) | Cmd::File(FilePage::Info | FilePage::Reports) => {
                 sample().map(|_| ())
             }

@@ -1,6 +1,7 @@
 //! Ansicht einer Probe: Kopf, Analyse, Befunde, Protokoll.
 
 use crate::app::{App, status_text};
+use crate::compare::{self, CompareState};
 use crate::format::{Tr, short_path};
 use crate::icons::Icon;
 use crate::map::{self, MapState};
@@ -22,15 +23,17 @@ pub(crate) enum Tab {
     Findings,
     Variants,
     Map,
+    Compare,
     Analysis,
     Log,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [
+    pub const ALL: [Tab; 6] = [
         Tab::Findings,
         Tab::Variants,
         Tab::Map,
+        Tab::Compare,
         Tab::Analysis,
         Tab::Log,
     ];
@@ -40,6 +43,7 @@ impl Tab {
             Tab::Findings => Icon::Findings,
             Tab::Variants => Icon::Variants,
             Tab::Map => Icon::Map,
+            Tab::Compare => Icon::Compare,
             Tab::Analysis => Icon::Steps,
             Tab::Log => Icon::Log,
         }
@@ -50,6 +54,7 @@ impl Tab {
             Tab::Findings => "tab-findings",
             Tab::Variants => "tab-variants",
             Tab::Map => "tab-map",
+            Tab::Compare => "tab-compare",
             Tab::Analysis => "tab-analysis",
             Tab::Log => "tab-log",
         }
@@ -75,6 +80,7 @@ pub(crate) struct Opened {
     pub parts: Vec<Loaded>,
     pub map: MapState,
     pub variants: VariantsState,
+    pub compare: CompareState,
     journal: Journal,
     polled: Option<Instant>,
     journal_error: Option<String>,
@@ -94,6 +100,7 @@ impl Opened {
             parts: Vec::new(),
             map: MapState::default(),
             variants: VariantsState::default(),
+            compare: CompareState::default(),
             journal: Journal::new(dir.join(journal::FILE)),
             polled: None,
             journal_error: None,
@@ -235,6 +242,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         Some(Tab::Findings) => report::show(app, ui, tr, &s),
         Some(Tab::Variants) => variants::show(app, ui, tr, &s),
         Some(Tab::Map) => map::show(app, ui, tr, &s),
+        Some(Tab::Compare) => compare::show(app, ui, tr, &s),
         Some(Tab::Analysis) => analysis(app, ui, tr, &s),
         Some(Tab::Log) => log(app, ui, tr, &s),
         None => {}

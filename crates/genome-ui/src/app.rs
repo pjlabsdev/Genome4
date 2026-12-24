@@ -173,6 +173,7 @@ impl App {
     fn sync_reports(&mut self) {
         if let (Some(s), Some(o)) = (self.current(), self.opened.as_mut()) {
             o.sync(&s);
+            o.compare.sync(&self.samples);
         }
     }
 

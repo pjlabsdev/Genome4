@@ -144,6 +144,51 @@ pub enum ReportError {
     Schema { path: PathBuf, found: String },
 }
 
+/// Wie zwei Proben in einer Aussage übereinstimmen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Alike {
+    Same,
+    /// Dieselbe Aussage mit anderen Zahlen, etwa der Zahl der Reads.
+    Numbers,
+    Different,
+}
+
+impl Msg {
+    pub fn alike(&self, other: &Msg) -> Alike {
+        alike(&self.0, &other.0)
+    }
+}
+
+fn number(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        // Fertig gesetzte Zahlen tragen Leerzeichen zwischen den Tausendern.
+        Value::String(s) => s.replace(char::is_whitespace, "").parse().ok(),
+        _ => None,
+    }
+}
+
+fn alike(a: &Value, b: &Value) -> Alike {
+    if a == b {
+        return Alike::Same;
+    }
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) if x.len() == y.len() => x
+            .iter()
+            .map(|(k, v)| y.get(k).map_or(Alike::Different, |w| alike(v, w)))
+            .max()
+            .unwrap_or(Alike::Same),
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .map(|(v, w)| alike(v, w))
+            .max()
+            .unwrap_or(Alike::Same),
+        _ if number(a).is_some() && number(b).is_some() => Alike::Numbers,
+        _ => Alike::Different,
+    }
+}
+
 fn string(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
@@ -453,6 +498,20 @@ fn link(v: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn statements_of_two_samples() {
+        let m = |v: Value| Msg(v);
+        let site = |gt: &str, n: u32, snv: &str| {
+            m(serde_json::json!({"key":"site","args":{"gt":gt,"n":n,"snv":snv}}))
+        };
+        let a = site("T/T", 41, "61 253");
+        assert_eq!(a.alike(&a), Alike::Same);
+        assert_eq!(a.alike(&site("T/T", 36, "9 001")), Alike::Numbers);
+        assert_eq!(a.alike(&site("C/T", 41, "61 253")), Alike::Different);
+        let none = m(serde_json::json!({"key":"none"}));
+        assert_eq!(a.alike(&none), Alike::Different);
+    }
 
     #[test]
     fn charts_with_values_on_either_side_and_gaps() {

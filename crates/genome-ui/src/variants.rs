@@ -7,7 +7,7 @@ use crate::sample::Opened;
 use crate::theme::{color, mono, palette, sans};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{
-    self, Align2, Context, CornerRadius, FontId, Key, Pos2, Rect, ScrollArea, Sense, Ui,
+    self, Align2, Color32, Context, CornerRadius, FontId, Key, Rect, ScrollArea, Sense, Ui,
     accesskit::Role, pos2, vec2,
 };
 use genome_engine::genes::{Genome, Hit, Region, thousands};
@@ -23,7 +23,7 @@ use std::time::Duration;
 const ROW: f32 = 27.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Choice {
+pub(crate) enum Choice {
     Pathogenic,
     High,
     #[default]
@@ -33,7 +33,7 @@ enum Choice {
 
 /// Was die Liste gerade zeigt; ändert es sich, wird neu ausgewählt.
 #[derive(Clone, Debug, PartialEq)]
-struct Filter {
+pub(crate) struct Filter {
     choice: Choice,
     rare: bool,
     query: String,
@@ -77,6 +77,12 @@ pub(crate) struct VariantsState {
 }
 
 impl VariantsState {
+    /// Die gelesene Liste und das Ende ihres Schritts, an dem ein neuer Lauf zu erkennen ist.
+    pub fn list(&self) -> Option<(&Variants, &Option<String>)> {
+        let source = self.source.as_ref()?;
+        Some((source.answer.as_ref()?.as_ref().ok()?, &source.finished))
+    }
+
     pub fn picked(&self) -> Option<&Variant> {
         match &self.source.as_ref()?.answer {
             Some(Ok(v)) => v.list.get(self.picked?),
@@ -121,7 +127,8 @@ fn matches(v: &Variant, q: &str, place: Option<Region>) -> bool {
         || v.protein.to_lowercase().contains(q)
 }
 
-fn choose(all: &Variants, f: &Filter) -> Vec<usize> {
+/// Auswahl nach Art, Häufigkeit und Suchtext.
+pub(crate) fn wanted(f: &Filter, has_frequency: bool) -> impl Fn(&Variant) -> bool {
     let q = f.query.trim().to_lowercase();
     let hits = if q.is_empty() {
         Vec::new()
@@ -132,8 +139,9 @@ fn choose(all: &Variants, f: &Filter) -> Vec<usize> {
         Hit::Region(r) => Some(*r),
         Hit::Gene(_) => None,
     });
-    let wanted = |v: &Variant| {
-        let kind = match f.choice {
+    let (choice, rare) = (f.choice, f.rare && has_frequency);
+    move |v: &Variant| {
+        let kind = match choice {
             Choice::Pathogenic => v
                 .clinvar
                 .as_ref()
@@ -142,9 +150,13 @@ fn choose(all: &Variants, f: &Filter) -> Vec<usize> {
             Choice::Protein => v.impact >= Impact::Moderate,
             Choice::All => true,
         };
-        let common = f.rare && all.has_frequency && v.frequency.is_some_and(|x| x > 0.01);
+        let common = rare && v.frequency.is_some_and(|x| x > 0.01);
         kind && !common && matches(v, &q, place)
-    };
+    }
+}
+
+fn choose(all: &Variants, f: &Filter) -> Vec<usize> {
+    let wanted = wanted(f, all.has_frequency);
     let list = all.list.iter().enumerate();
     list.filter(|(_, v)| wanted(v)).map(|(i, _)| i).collect()
 }
@@ -239,31 +251,29 @@ pub(crate) fn annotated(s: &Sample) -> Option<(PathBuf, &Option<String>)> {
     Some((run::resolve(&s.dir, file)?, &step.finished))
 }
 
-pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
-    let Some(o) = &mut app.opened else { return };
-    w::title(ui, &tr.t("tab-variants"), "");
+/// Zeigt, was dem Lesen im Weg steht oder wie weit es ist; `true`, wenn die Liste da ist.
+pub(crate) fn ready(ui: &mut Ui, tr: Tr, state: &mut VariantsState, s: &Sample) -> bool {
     let Some((path, finished)) = annotated(s) else {
         w::muted(ui, &tr.t("variants-no-step"));
-        return;
+        return false;
     };
     let ctx = ui.ctx().clone();
-    o.variants.open(path, finished.clone(), &s.dir, &ctx);
-    let state = &mut o.variants;
+    state.open(path, finished.clone(), &s.dir, &ctx);
     let Some(source) = &mut state.source else {
-        return;
+        return false;
     };
     if source.answer.is_none() {
         source.answer = source.rx.try_recv().ok();
     }
-    let all = match &source.answer {
-        Some(Ok(v)) => v,
+    match &source.answer {
+        Some(Ok(_)) => true,
         Some(Err(e)) => {
             w::banner(ui, Tone::Error, |ui| match e {
                 VariantsError::NoAnnotation(_) => ui.label(tr.t("variants-no-csq")),
                 VariantsError::OtherAssembly(_) => ui.label(tr.t("variants-assembly")),
                 VariantsError::Io(e) => ui.label(e.to_string()),
             });
-            return;
+            false
         }
         None => {
             let read = source.progress.read.load(Ordering::Relaxed);
@@ -272,8 +282,20 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
             w::progress(ui, read as f32 / source.size.max(1) as f32, &name);
             w::small(ui, &tr.t("variants-reading-text"));
             ctx.request_repaint_after(Duration::from_millis(200));
-            return;
+            false
         }
+    }
+}
+
+pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
+    let Some(o) = &mut app.opened else { return };
+    w::title(ui, &tr.t("tab-variants"), "");
+    let state = &mut o.variants;
+    if !ready(ui, tr, state, s) {
+        return;
+    }
+    let Some(Ok(all)) = state.source.as_ref().and_then(|x| x.answer.as_ref()) else {
+        return;
     };
     filters(ui, tr, all, &mut state.filter);
     if state.shown.as_ref().is_none_or(|(f, _)| *f != state.filter) {
@@ -286,17 +308,17 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
         ("total", &*thousands(all.total)),
     ];
     w::small(ui, &tr.f("variants-count", &args));
-    if shown.is_empty() {
-        w::muted(ui, &tr.t("variants-empty"));
-        return;
-    }
-    let open = w::sheet(ui, |ui| table(ui, tr, all, shown, &mut state.picked));
+    let last = [(tr.t("variant-genotype"), 0.10)];
+    let open = table(ui, tr, &last, shown, &mut state.picked, |i| {
+        let v = &all.list[i];
+        (v, vec![zygosity(tr, v)])
+    });
     if let Some(r) = open {
         crate::map::jump(o, r);
     }
 }
 
-fn filters(ui: &mut Ui, tr: Tr, all: &Variants, f: &mut Filter) {
+pub(crate) fn filters(ui: &mut Ui, tr: Tr, all: &Variants, f: &mut Filter) {
     ui.horizontal_wrapped(|ui| {
         let hint = tr.t("variants-search");
         ui.add(
@@ -335,46 +357,67 @@ fn filters(ui: &mut Ui, tr: Tr, all: &Variants, f: &mut Filter) {
     });
 }
 
-/// Spalten: Überschrift und Anteil an der Breite.
-const COLUMNS: [(&str, f32); 7] = [
+/// Spalten der Variante: Überschrift und Breite; die Genotypen der Proben folgen.
+const COLUMNS: [(&str, f32); 6] = [
     ("variants-col-gene", 0.12),
     ("variants-col-place", 0.18),
     ("variants-col-change", 0.16),
     ("variant-effect", 0.20),
     ("variant-frequency", 0.11),
     ("ClinVar", 0.13),
-    ("variant-genotype", 0.10),
 ];
 
-/// Schreibt in eine Spalte und schneidet an deren Ende ab.
-fn cell(ui: &Ui, row: Rect, column: usize, text: &str, font: FontId, c: egui::Color32) {
-    let before: f32 = COLUMNS[..column].iter().map(|x| x.1).sum();
-    let left = row.left() + 8.0 + before * (row.width() - 8.0);
-    let right = left + COLUMNS[column].1 * (row.width() - 8.0) - 8.0;
-    let area = Rect::from_min_max(pos2(left, row.top()), pos2(right, row.bottom()));
-    let at = Pos2::new(left, row.center().y);
-    let q = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
-    q.text(at, Align2::LEFT_CENTER, text, font, c);
-}
-
-/// Doppelklick öffnet die Stelle in der Karte.
-fn table(
+/// Tabelle der Zeilen `shown`; `row` liefert zu einer Zeile die Variante und ihre Genotypen.
+/// Ein Doppelklick gibt die Stelle für die Karte zurück.
+pub(crate) fn table<'a>(
     ui: &mut Ui,
     tr: Tr,
-    all: &Variants,
+    genotypes: &[(String, f32)],
     shown: &[usize],
     picked: &mut Option<usize>,
+    row: impl Fn(usize) -> (&'a Variant, Vec<String>),
+) -> Option<Region> {
+    if shown.is_empty() {
+        w::muted(ui, &tr.t("variants-empty"));
+        return None;
+    }
+    w::sheet(ui, |ui| rows(ui, tr, genotypes, shown, picked, row))
+}
+
+fn rows<'a>(
+    ui: &mut Ui,
+    tr: Tr,
+    genotypes: &[(String, f32)],
+    shown: &[usize],
+    picked: &mut Option<usize>,
+    row: impl Fn(usize) -> (&'a Variant, Vec<String>),
 ) -> Option<Region> {
     let p = palette(ui);
     let g = Genome::grch38();
+    let widths: Vec<f32> = COLUMNS
+        .iter()
+        .map(|c| c.1)
+        .chain(genotypes.iter().map(|c| c.1))
+        .collect();
+    let whole: f32 = widths.iter().sum();
+    // Schreibt in eine Spalte und schneidet an deren Ende ab.
+    let cell = |ui: &Ui, row: Rect, column: usize, text: &str, font: FontId, c: Color32| {
+        let unit = (row.width() - 8.0) / whole;
+        let left = row.left() + 8.0 + widths[..column].iter().sum::<f32>() * unit;
+        let right = left + widths[column] * unit - 8.0;
+        let area = Rect::from_x_y_ranges(left..=right, row.y_range());
+        let q = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+        let at = pos2(left, row.center().y);
+        q.text(at, Align2::LEFT_CENTER, text, font, c);
+    };
     ui.spacing_mut().item_spacing.y = 0.0;
     let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-    for (i, (key, _)) in COLUMNS.iter().enumerate() {
-        let name = if *key == "ClinVar" {
-            (*key).into()
-        } else {
-            tr.t(key)
-        };
+    let names = COLUMNS.iter().map(|(key, _)| match *key {
+        "ClinVar" => (*key).to_string(),
+        key => tr.t(key),
+    });
+    let names = names.chain(genotypes.iter().map(|c| c.0.clone()));
+    for (i, name) in names.enumerate() {
         cell(ui, head, i, &name, sans(12.0), color(p.muted));
     }
     let line = egui::Stroke::new(1.0, color(p.line));
@@ -411,7 +454,7 @@ fn table(
             let first = (view.top() / ROW).max(0.0) as usize;
             let last = ((view.bottom() / ROW).ceil() as usize).min(shown.len());
             for (n, &i) in shown.iter().enumerate().take(last).skip(first) {
-                let v = &all.list[i];
+                let (v, copies) = row(i);
                 let r = place(n);
                 let resp = ui.interact(r, ui.scope_id().with(i), Sense::click());
                 let on = *picked == Some(i);
@@ -449,7 +492,9 @@ fn table(
                     _ => muted,
                 };
                 cell(ui, r, 5, &known, sans(13.0), tone);
-                cell(ui, r, 6, &zygosity(tr, v), sans(13.0), muted);
+                for (k, c) in copies.iter().enumerate() {
+                    cell(ui, r, COLUMNS.len() + k, c, sans(13.0), muted);
+                }
                 if resp.clicked() {
                     *picked = Some(i);
                 }

@@ -126,6 +126,47 @@ pub struct Variants {
     pub has_clinvar: bool,
 }
 
+/// Ein Allel in zwei Proben, mit seiner Nummer in deren Listen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pair {
+    First(usize),
+    Second(usize),
+    Both(usize, usize),
+}
+
+/// Zwei Proben nebeneinander, nach Stellen sortiert. Gleich heißt gleiche Stelle,
+/// gleiches Referenz- und gleiches anderes Allel.
+pub fn pairs(a: &Variants, b: &Variants) -> Vec<Pair> {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    type Place<'a> = (usize, u32, &'a str, &'a str);
+    fn sorted(v: &Variants) -> Vec<(Place<'_>, usize)> {
+        let list = v.list.iter().enumerate();
+        let mut k: Vec<_> = list
+            .map(|(i, x)| ((x.contig, x.pos, &*x.reference, &*x.alt), i))
+            .collect();
+        k.sort_unstable();
+        k
+    }
+    let (a, b) = (sorted(a), sorted(b));
+    let (mut i, mut j) = (0, 0);
+    let mut out = Vec::with_capacity(a.len().max(b.len()));
+    loop {
+        let order = match (a.get(i), b.get(j)) {
+            (Some(x), Some(y)) => x.0.cmp(&y.0),
+            (Some(_), None) => Less,
+            (None, Some(_)) => Greater,
+            (None, None) => return out,
+        };
+        out.push(match order {
+            Less => Pair::First(a[i].1),
+            Greater => Pair::Second(b[j].1),
+            Equal => Pair::Both(a[i].1, b[j].1),
+        });
+        i += usize::from(order.is_le());
+        j += usize::from(order.is_ge());
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum VariantsError {
     #[error("{0}")]
@@ -817,6 +858,33 @@ mod tests {
         std::fs::write(&path, &b[..b.len() / 2]).unwrap();
         assert!(load(&path, &dir, &Progress::default()).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn two_samples_side_by_side() {
+        let of = |all: &[(u32, &str)]| Variants {
+            list: all
+                .iter()
+                .map(|(pos, alt)| Variant {
+                    pos: *pos,
+                    reference: "A".into(),
+                    alt: (*alt).into(),
+                    ..Variant::default()
+                })
+                .collect(),
+            ..Variants::default()
+        };
+        let a = of(&[(10, "C"), (20, "T"), (20, "G"), (40, "C")]);
+        let b = of(&[(10, "C"), (20, "G"), (30, "C")]);
+        let want = [
+            Pair::Both(0, 0),
+            Pair::Both(2, 1),
+            Pair::First(1),
+            Pair::Second(2),
+            Pair::First(3),
+        ];
+        assert_eq!(pairs(&a, &b), want);
+        assert_eq!(pairs(&of(&[]), &of(&[])), []);
     }
 
     #[test]
