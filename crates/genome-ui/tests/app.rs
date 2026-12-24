@@ -459,6 +459,33 @@ touch "$D/fertig"
     wait(&mut h, "Everything is there. All analyses can run.");
 }
 
+/// Mit dem echten `genome data` und Netz: `GENOME_ECHT` nennt `genome`, `GENOME_TOOLS` den Ordner
+/// mit `kir-wgs`.
+#[test]
+#[ignore = "braucht gebaute Werkzeuge und Netz"]
+fn the_real_kir_database() {
+    let home = Home::new("echte daten");
+    let set = Settings {
+        program: Some(std::env::var_os("GENOME_ECHT").unwrap().into()),
+        data_dir: Some(home.0.join("daten")),
+        ..Settings::default()
+    };
+    let mut h = open(&home, set, Lang::De, [1100.0, 860.0]);
+    wait(&mut h, "Noch keine Proben.");
+    press(&mut h, "Referenzdaten");
+    wait(&mut h, "KIR-Datenbank: Laden");
+    picture(&mut h, "echt-daten");
+    press(&mut h, "KIR-Datenbank: Laden");
+    wait(&mut h, "In Arbeit: KIR-Datenbank");
+    let end = Instant::now() + Duration::from_secs(300);
+    while h.query_by_label("Bereit").is_none() {
+        assert!(Instant::now() < end);
+        h.step();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    picture(&mut h, "echt-daten-fertig");
+}
+
 /// Mit dem echten Programm: `GENOME_ECHT` nennt `genome`, `GENOME_TOOLS` den Ordner mit `apoe-wgs`.
 #[test]
 #[ignore = "braucht gebaute Werkzeuge"]
