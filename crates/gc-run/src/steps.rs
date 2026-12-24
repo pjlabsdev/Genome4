@@ -292,6 +292,9 @@ pub fn arguments(id: &str, c: &Context<'_>) -> Vec<OsString> {
             push(&prefix);
             push(&"--threads");
             push(&threads);
+            push(&"--report");
+            push(&"--sample");
+            push(&c.sample);
         }
         other => unreachable!("unbekannter Schritt {other}"),
     }

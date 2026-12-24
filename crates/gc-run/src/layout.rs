@@ -152,7 +152,14 @@ impl Part {
             Part::Index => vec![d.align_index()],
             Part::Hla => vec![d.hla().join("hladb.json.gz"), d.hla().join("panel.fa")],
             Part::Kir => vec![d.kir().join("kirdb.json.gz")],
-            Part::Anno => vec![d.anno().join("gnomad.agp")],
+            Part::Anno => [
+                "gencode.v49.transkripte.gtf.gz",
+                "clinvar.awt",
+                "gnomad.agp",
+                "gnomad.agp.selten",
+            ]
+            .map(|f| d.anno().join(f))
+            .to_vec(),
             Part::Loci => finished_files(&d.loci()),
         }
     }
