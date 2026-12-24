@@ -51,6 +51,8 @@ pub enum ChartKind {
     Bar,
     /// Verlauf über einer Zahlenachse.
     Line,
+    /// Punkte über das Genom; die Zeilen heißen `chr6:12` (Contig und Stelle in Mb).
+    Scatter,
     StackedBar,
     /// Je Zeile Untergrenze, Wert, Obergrenze.
     Interval,
@@ -238,6 +240,7 @@ fn chart(v: &Value) -> Content {
     let kind = match v["type"].as_str() {
         Some("bar") => ChartKind::Bar,
         Some("line") => ChartKind::Line,
+        Some("scatter") => ChartKind::Scatter,
         Some("stacked_bar") => ChartKind::StackedBar,
         Some("interval") => ChartKind::Interval,
         other => return Content::Other(other.unwrap_or("?").to_string()),
@@ -245,10 +248,10 @@ fn chart(v: &Value) -> Content {
     // Die Seite mit Zahlen sind die Werte, die andere beschriftet die Zeilen. Beim einfachen
     // Balken stehen die Werte meist auf y, bei anno-wgs wie bei den übrigen Arten auf x.
     let (x, y) = (&v["x"], &v["y"]);
-    let (value, row) = if kind == ChartKind::Line || kind == ChartKind::Bar && countable(y) {
-        (y, x)
-    } else {
-        (x, y)
+    let (value, row) = match kind {
+        ChartKind::Line | ChartKind::Scatter => (y, x),
+        ChartKind::Bar if countable(y) => (y, x),
+        _ => (x, y),
     };
     let labels = list(&row["values"]);
     let rows = if kind == ChartKind::Interval && !list(&value["values"]).iter().any(Value::is_array)
@@ -275,6 +278,40 @@ fn chart(v: &Value) -> Content {
         row_label: Msg(row["label"].clone()),
         rows,
     }
+}
+
+/// Eine Strecke gleicher Contigs in einem Punktdiagramm: Name, Punkte (Mb, Wert), Beginn und Länge
+/// auf der gemeinsamen Achse.
+pub struct Stretch<'a> {
+    pub name: &'a str,
+    pub points: Vec<(f64, f64)>,
+    pub start: f64,
+    pub len: f64,
+}
+
+/// Zerlegt `chr6:12` und reiht die Contigs in der Reihenfolge des Berichts aneinander.
+pub fn stretches(rows: &[Series]) -> Vec<Stretch<'_>> {
+    let mut out: Vec<Stretch> = Vec::new();
+    for r in rows {
+        let label = r.label.0.as_str().and_then(|l| l.rsplit_once(':'));
+        let Some((name, at)) = label.and_then(|(n, at)| Some((n, at.parse::<f64>().ok()?))) else {
+            continue;
+        };
+        if out.last().is_none_or(|s| s.name != name) {
+            let start = out.last().map_or(0.0, |s| s.start + s.len);
+            out.push(Stretch {
+                name,
+                points: Vec::new(),
+                start,
+                len: 0.0,
+            });
+        }
+        if let Some(s) = out.last_mut() {
+            s.len = s.len.max(at + 1.0);
+            s.points.extend(r.values.first().map(|v| (at, *v)));
+        }
+    }
+    out
 }
 
 fn block(v: &Value) -> Block {
@@ -533,6 +570,38 @@ mod tests {
         assert_eq!(kind, ChartKind::Line);
         assert_eq!(points[0], (1.into(), Some(1.0), vec![]));
         assert_eq!(points[1], (101.into(), Some(101.0), vec![7.0]));
+        let places = serde_json::json!(["chr6:0", "chr6:1"]);
+        let points =
+            serde_json::json!({"type":"scatter","x":{"values":places},"y":{"values":[null,2.5]}});
+        let (kind, points) = rows(points);
+        assert_eq!(kind, ChartKind::Scatter);
+        assert_eq!(points[0], ("chr6:0".into(), None, vec![]));
+        assert_eq!(points[1], ("chr6:1".into(), None, vec![2.5]));
+    }
+
+    #[test]
+    fn contigs_one_after_the_other() {
+        let row = |label: &str, values: &[f64]| Series {
+            label: Msg(label.into()),
+            at: None,
+            values: values.to_vec(),
+        };
+        let rows = [
+            row("chr6:0", &[2.0]),
+            row("chr6:9", &[]),
+            row("ohne Stelle", &[1.0]),
+            row("chr13:4", &[3.0]),
+        ];
+        let all = stretches(&rows);
+        let got: Vec<_> = all
+            .iter()
+            .map(|s| (s.name, s.start, s.len, s.points.clone()))
+            .collect();
+        let want = [
+            ("chr6", 0.0, 10.0, vec![(0.0, 2.0)]),
+            ("chr13", 10.0, 5.0, vec![(4.0, 3.0)]),
+        ];
+        assert_eq!(got, want);
     }
 
     #[test]

@@ -13,10 +13,10 @@ use crate::widgets::{self as w, Tone};
 use eframe::egui::{
     self, Align2, CornerRadius, Grid, Rect, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
-use genome_engine::genes::Region;
+use genome_engine::genes::{Genome, Region};
 use genome_engine::library::Sample;
 use genome_engine::report::{
-    Block, Certainty, ChartKind, Checksum, Content, Finding, Msg, Part, Series,
+    Block, Certainty, ChartKind, Checksum, Content, Finding, Msg, Part, Series, stretches,
 };
 use genome_engine::run::{self, State};
 
@@ -349,12 +349,12 @@ fn tool(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, click: &mut Option<Click>) 
     };
     ui.label(RichText::new(part.text(&part.title, tr.0)).font(bold(18.0)));
     let mut meta = vec![format!("{} {}", part.tool, part.version)];
-    meta.extend(part.assembly.clone());
-    meta.extend(
-        part.data
-            .iter()
-            .map(|(n, v)| format!("{n} {v}").trim().to_string()),
-    );
+    meta.extend(part.assembly.clone().filter(|a| a != "unknown"));
+    meta.extend(part.data.iter().map(|(n, v)| {
+        format!("{n} {}", v.trim_start_matches("unknown"))
+            .trim()
+            .to_string()
+    }));
     if let Some(t) = part.runtime_s {
         meta.push(tr.duration(t));
     }
@@ -381,7 +381,7 @@ fn tool(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, click: &mut Option<Click>) 
     texts(ui, tr, part, "meaning", &part.meaning);
     for (i, b) in part.results.iter().enumerate() {
         w::heading(ui, &part.text(&b.title, tr.0));
-        block(ui, tr, part, b, i);
+        block(ui, tr, part, b, i, click);
     }
     quality(ui, tr, part);
     texts(ui, tr, part, "method", &part.method);
@@ -478,9 +478,13 @@ fn w_code(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).font(mono(13.0))).extend());
 }
 
-fn block(ui: &mut Ui, tr: Tr, part: &Part, b: &Block, i: usize) {
+fn block(ui: &mut Ui, tr: Tr, part: &Part, b: &Block, i: usize, click: &mut Option<Click>) {
     match &b.content {
-        Content::Table { columns, rows } => table(ui, tr, part, columns, rows, i),
+        Content::Table { columns, rows } => {
+            if let Some(r) = table(ui, tr, part, columns, rows, i) {
+                *click = Some(Click::Map(r));
+            }
+        }
         Content::Chart {
             kind,
             value_label,
@@ -499,12 +503,38 @@ fn block(ui: &mut Ui, tr: Tr, part: &Part, b: &Block, i: usize) {
 /// So viele Zeilen stehen sofort da; längere Tabellen rollen in sich.
 const TABLE_HEIGHT: f32 = 420.0;
 
-fn table(ui: &mut Ui, tr: Tr, part: &Part, columns: &[Msg], rows: &[Vec<Msg>], i: usize) {
+/// Stelle, die eine Tabellenzeile nennt: eine Zelle `chr6:26092913` oder Contig, Anfang und Ende
+/// in den ersten drei Zellen. Dazu die Zelle, die zum Knopf wird.
+fn place(cells: &[String]) -> Option<(usize, Region)> {
+    let g = Genome::grch38();
+    let span = match cells {
+        [c, a, b, ..] if c.starts_with("chr") => g.parse_region(&format!("{c}:{a}-{b}")),
+        _ => None,
+    };
+    // Unter 10.000 beginnt kein Chromosom mit lesbarer Folge: das sind Anzahlen je Chromosom.
+    if let Some(r) = span.filter(|r| r.start >= 10_000) {
+        return Some((0, r));
+    }
+    let single = |c: &String| (c.starts_with("chr") && c.contains(':')).then(|| g.parse_region(c));
+    let mut all = cells.iter().enumerate();
+    all.find_map(|(i, c)| Some((i, single(c)??)))
+}
+
+/// Gibt die Stelle zurück, wenn eine zur Karte führende Zelle angeklickt wurde.
+fn table(
+    ui: &mut Ui,
+    tr: Tr,
+    part: &Part,
+    columns: &[Msg],
+    rows: &[Vec<Msg>],
+    i: usize,
+) -> Option<Region> {
     let p = palette(ui);
     if rows.is_empty() {
         w::muted(ui, &tr.t("table-empty"));
-        return;
+        return None;
     }
+    let mut chosen = None;
     ScrollArea::both()
         .id_salt(("tabelle", i))
         .max_height(TABLE_HEIGHT)
@@ -519,13 +549,26 @@ fn table(ui: &mut Ui, tr: Tr, part: &Part, columns: &[Msg], rows: &[Vec<Msg>], i
                     }
                     ui.end_row();
                     for r in rows {
-                        for m in r {
-                            w_code(ui, &part.text(m, tr.0));
+                        let cells: Vec<String> = r.iter().map(|m| part.text(m, tr.0)).collect();
+                        let place = place(&cells);
+                        for (k, text) in cells.iter().enumerate() {
+                            match &place {
+                                Some((at, region)) if *at == k => {
+                                    let link = w::text_button(ui, text);
+                                    if link.on_hover_text(tr.t("table-map")).clicked() {
+                                        chosen = Some(*region);
+                                    }
+                                }
+                                _ => w_code(ui, text),
+                            }
                         }
                         ui.end_row();
                     }
                 });
+            // Platz für den Balken, der sonst auf der letzten Zeile liegt.
+            ui.add_space(12.0);
         });
+    chosen
 }
 
 /// Schöne Achsenteilung: Schritt 1, 2 oder 5 mal Zehnerpotenz, höchstens fünf Teile.
@@ -659,6 +702,93 @@ fn plot(
     }
 }
 
+/// Kopien über das Genom. Mehr als sechs stehen am oberen Rand, damit eine einzelne Stelle den
+/// Rest nicht zusammendrückt.
+fn genome_wide(ui: &mut Ui, tr: Tr, axis: &str, value_label: &str, rows: &[Series], max: f64) {
+    const TOP: f64 = 6.0;
+    let p = palette(ui);
+    let all = stretches(rows);
+    let Some(whole) = all.last().map(|s| s.start + s.len) else {
+        w::muted(ui, &tr.t("table-empty"));
+        return;
+    };
+    let top = max.ceil().clamp(4.0, TOP);
+    let size = vec2(ui.available_width().min(860.0), 240.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let spoken = format!("{axis}, {value_label}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, &spoken));
+    let q = ui.painter_at(rect);
+    let area = Rect::from_min_max(
+        pos2(rect.left() + 22.0, rect.top() + 26.0),
+        pos2(rect.right() - 8.0, rect.bottom() - 42.0),
+    );
+    let x = |v: f64| area.left() + (v / whole) as f32 * area.width();
+    let y = |v: f64| area.bottom() - (v.clamp(0.0, top) / top) as f32 * area.height();
+    let muted = color(p.muted);
+    q.text(
+        rect.left_top(),
+        Align2::LEFT_TOP,
+        value_label,
+        sans(12.5),
+        muted,
+    );
+    let below = pos2(area.center().x, rect.bottom() - 2.0);
+    q.text(below, Align2::CENTER_BOTTOM, axis, sans(12.5), muted);
+    for (i, s) in all.iter().enumerate() {
+        if i % 2 == 1 {
+            let ground = Rect::from_x_y_ranges(x(s.start)..=x(s.start + s.len), area.y_range());
+            q.rect_filled(ground, CornerRadius::ZERO, color(p.soft));
+        }
+    }
+    for t in 0..=top as usize {
+        // Zwei Kopien sind der Normalfall.
+        let line = if t == 2 { p.muted } else { p.line };
+        q.hline(area.x_range(), y(t as f64), Stroke::new(1.0, color(line)));
+        let at = pos2(area.left() - 6.0, y(t as f64));
+        q.text(at, Align2::RIGHT_CENTER, t.to_string(), mono(12.0), muted);
+    }
+    let mut free = f32::NEG_INFINITY;
+    for (i, s) in all.iter().enumerate() {
+        let ink = color(p.series[i % 2]);
+        for (at, v) in &s.points {
+            q.circle_filled(pos2(x(s.start + at + 0.5), y(*v)), 1.8, ink);
+        }
+        let short = s.name.trim_start_matches("chr").to_string();
+        let g = q.layout_no_wrap(short, mono(12.0), muted);
+        let left = x(s.start + s.len / 2.0) - g.size().x / 2.0;
+        // Kleine Chromosomen stehen eng; was nicht passt, nennt der Zeiger.
+        if left > free {
+            free = left + g.size().x + 3.0;
+            q.galley(pos2(left, area.bottom() + 6.0), g, muted);
+        }
+    }
+    let Some(h) = response.hover_pos().filter(|h| area.contains(*h)) else {
+        return;
+    };
+    let points = all
+        .iter()
+        .flat_map(|s| s.points.iter().map(move |(at, v)| (s, *at, *v)));
+    let near = points
+        .map(|(s, at, v)| (h.distance_sq(pos2(x(s.start + at + 0.5), y(v))), s, at, v))
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((d, s, at, v)) = near
+        && d < 100.0
+    {
+        q.circle_stroke(
+            pos2(x(s.start + at + 0.5), y(v)),
+            4.0,
+            Stroke::new(1.5, color(p.text)),
+        );
+        let place = format!(
+            "{}, {} Mb",
+            s.name,
+            tr.number(at, usize::from(at.fract() != 0.0))
+        );
+        let text = format!("{place}\n{value_label}: {}", tr.number(v, 2));
+        response.on_hover_text_at_pointer(text);
+    }
+}
+
 fn chart(
     ui: &mut Ui,
     tr: Tr,
@@ -674,6 +804,10 @@ fn chart(
         _ => r.values.iter().copied().fold(0.0, f64::max),
     };
     let max = rows.iter().map(total).fold(0.0, f64::max);
+    if kind == ChartKind::Scatter {
+        genome_wide(ui, tr, row_label, value_label, rows, max);
+        return;
+    }
     if rows.is_empty() || !max.is_finite() || max <= 0.0 {
         w::muted(ui, &tr.t("table-empty"));
         return;
@@ -761,7 +895,7 @@ fn chart(
         };
         let mut value = r.values.first().copied().unwrap_or(0.0);
         match kind {
-            ChartKind::Bar | ChartKind::Line => bar(0.0, value, p.series[0]),
+            ChartKind::Bar | ChartKind::Line | ChartKind::Scatter => bar(0.0, value, p.series[0]),
             ChartKind::StackedBar => {
                 let mut at = 0.0;
                 for (k, v) in r.values.iter().enumerate() {
@@ -797,7 +931,24 @@ fn chart(
 
 #[cfg(test)]
 mod tests {
-    use super::step;
+    use super::{place, step};
+    use genome_engine::genes::Genome;
+
+    #[test]
+    fn places_in_table_rows() {
+        let at = |cells: &[&str]| {
+            let cells: Vec<String> = cells.iter().map(|c| c.to_string()).collect();
+            place(&cells).map(|(i, r)| (i, Genome::grch38().label(r)))
+        };
+        let span = at(&["chr17", "45613817", "46277010", "Deletion"]);
+        assert_eq!(span, Some((0, "chr17:45,613,817-46,277,010".into())));
+        let single = at(&["KRT17", "c.784A>T", "chr17:41621643"]);
+        assert_eq!(single, Some((2, "chr17:41,621,643".into())));
+        assert_eq!(at(&["chr6", "13", "20"]), None);
+        assert_eq!(at(&["chr6", "38", "16", "8"]), None);
+        assert_eq!(at(&["chr6", "1.5", "4.3", "1891584"]), None);
+        assert_eq!(at(&["HLA-A", "1"]), None);
+    }
 
     #[test]
     fn round_ticks() {
