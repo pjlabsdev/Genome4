@@ -3,6 +3,7 @@
 
 mod archive;
 mod build;
+mod calls;
 mod check;
 mod layout;
 mod licenses;
