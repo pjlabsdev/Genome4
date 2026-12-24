@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/gc-align", "crates/gc-bam", "crates/gc-gpu", "crates/gc-index", "crates/gc-io", "crates/gc-log", "crates/gc-panel", "crates/gc-report", "crates/gc-run", "crates/gc-schema", "crates/gc-sys", "crates/genome", "crates/genome-paket", "crates/genome-validate"]
+members = ["crates/gc-align", "crates/gc-bam", "crates/gc-data", "crates/gc-gpu", "crates/gc-index", "crates/gc-io", "crates/gc-log", "crates/gc-panel", "crates/gc-report", "crates/gc-run", "crates/gc-schema", "crates/gc-sys", "crates/genome", "crates/genome-engine", "crates/genome-paket", "crates/genome-ui", "crates/genome-validate", "crates/pj-design"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,6 +19,7 @@ thiserror = "2"
 anyhow = "1"
 gc-align = { path = "crates/gc-align" }
 gc-bam = { path = "crates/gc-bam" }
+gc-data = { path = "crates/gc-data" }
 gc-gpu = { path = "crates/gc-gpu" }
 gc-index = { path = "crates/gc-index" }
 gc-io = { path = "crates/gc-io" }
@@ -28,6 +29,10 @@ gc-report = { path = "crates/gc-report" }
 gc-run = { path = "crates/gc-run" }
 gc-schema = { path = "crates/gc-schema" }
 gc-sys = { path = "crates/gc-sys" }
+genome-engine = { path = "crates/genome-engine" }
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "wayland", "wgpu", "x11"] }
+egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu"] }
+pj-design = { path = "crates/pj-design" }
 
 [profile.release]
 lto = "fat"

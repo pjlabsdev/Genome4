@@ -1,0 +1,27 @@
+[package]
+name = "genome-ui"
+version.workspace = true
+edition.workspace = true
+# Vorgabe von egui 0.38.
+rust-version = "1.95"
+publish.workspace = true
+description = "Oberfläche von Genome 4: Proben, Analyse, Befunde, Genom-Karte."
+
+[[bin]]
+name = "genome-app"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { workspace = true }
+genome-engine = { workspace = true }
+gc-sys = { workspace = true }
+open = "5"
+pj-design = { workspace = true }
+pollster = "0.4"
+# Symbole rastern; reines Rust, ohne Text- und Bildformate.
+resvg = { version = "0.45", default-features = false }
+rfd = "0.18"
+sys-locale = "0.3"
+
+[dev-dependencies]
+egui_kittest = { workspace = true }

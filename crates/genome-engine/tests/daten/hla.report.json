@@ -1,0 +1,1199 @@
+{
+  "schema": "genome.report.v1",
+  "head": {
+    "title": {
+      "key": "title"
+    },
+    "tool": "hla-wgs",
+    "version": "0.1.0",
+    "commit": "4b8d845ee615",
+    "sample": "HG002",
+    "inputs": [],
+    "data": [
+      {
+        "name": "IPD-IMGT/HLA",
+        "version": null
+      }
+    ],
+    "date": null,
+    "runtime_s": null,
+    "result": {
+      "file": "HG002.json",
+      "schema": "genome.hla.v1",
+      "crc32": "bbbfbe66"
+    },
+    "notice": {
+      "key": "ruo"
+    }
+  },
+  "findings": [
+    {
+      "id": "hla-A",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "A",
+          "a1": "A*01:01:01:01",
+          "a2": "A*26:01:01:01"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          4,
+          4
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "4 / 4"
+          }
+        }
+      },
+      "alternatives": [],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[0]"
+      }
+    },
+    {
+      "id": "hla-B",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "B",
+          "a1": "B*35:08:01:01",
+          "a2": "B*38:01:01:01"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          4,
+          4
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "4 / 4"
+          }
+        }
+      },
+      "alternatives": [],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[1]"
+      }
+    },
+    {
+      "id": "hla-C",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "C",
+          "a1": "C*04:01:01:06",
+          "a2": "C*12:03:01:01"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          4,
+          4
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "4 / 4"
+          }
+        }
+      },
+      "alternatives": [],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[2]"
+      }
+    },
+    {
+      "id": "hla-DRB1",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "DRB1",
+          "a1": "DRB1*04:02:01",
+          "a2": "DRB1*10:01:01:03"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          3,
+          4
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "3 / 4"
+          }
+        }
+      },
+      "alternatives": [
+        {
+          "allele": "DRB1*04:02:01",
+          "field": "4",
+          "alternative": "",
+          "margin": 22.733459993025576,
+          "text": {
+            "key": "alternative-next",
+            "args": {
+              "allele": "DRB1*04:02:01",
+              "field": "4",
+              "alternative": "",
+              "margin": "22.7"
+            }
+          }
+        }
+      ],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[3]"
+      }
+    },
+    {
+      "id": "hla-DRB4",
+      "text": {
+        "key": "hla-genotype-one",
+        "args": {
+          "gene": "DRB4",
+          "a1": "DRB4*01:03:01"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          3
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "3"
+          }
+        }
+      },
+      "alternatives": [
+        {
+          "allele": "DRB4*01:03:01",
+          "field": "4",
+          "alternative": "DRB4*01:03:01:55",
+          "margin": 0.4043769910260835,
+          "text": {
+            "key": "alternative-next",
+            "args": {
+              "allele": "DRB4*01:03:01",
+              "field": "4",
+              "alternative": "DRB4*01:03:01:55",
+              "margin": "0.4"
+            }
+          }
+        }
+      ],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[5]"
+      }
+    },
+    {
+      "id": "hla-DQA1",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "DQA1",
+          "a1": "DQA1*01:05:01:01",
+          "a2": "DQA1*03:01:01:01"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          4,
+          4
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "4 / 4"
+          }
+        }
+      },
+      "alternatives": [],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[7]"
+      }
+    },
+    {
+      "id": "hla-DQB1",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "DQB1",
+          "a1": "DQB1*05:01:01:05",
+          "a2": "DQB1*03:02:01:01"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          4,
+          4
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "4 / 4"
+          }
+        }
+      },
+      "alternatives": [],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[8]"
+      }
+    },
+    {
+      "id": "hla-DPA1",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "DPA1",
+          "a1": "DPA1*01:03:01:02",
+          "a2": "DPA1*01:03:01:04"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          4,
+          4
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "4 / 4"
+          }
+        }
+      },
+      "alternatives": [],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[9]"
+      }
+    },
+    {
+      "id": "hla-DPB1",
+      "text": {
+        "key": "hla-genotype",
+        "args": {
+          "gene": "DPB1",
+          "a1": "DPB1*04:01:01",
+          "a2": "DPB1*04:01:01"
+        }
+      },
+      "certainty": {
+        "level": "certain",
+        "fields": [
+          3,
+          3
+        ],
+        "of": 4,
+        "text": {
+          "key": "certainty-fields",
+          "args": {
+            "fields": "3 / 3"
+          }
+        }
+      },
+      "alternatives": [
+        {
+          "allele": "DPB1*04:01:01",
+          "field": "4",
+          "alternative": "DPB1*04:01:01:159",
+          "margin": 6.596374911757948,
+          "text": {
+            "key": "alternative-next",
+            "args": {
+              "allele": "DPB1*04:01:01",
+              "field": "4",
+              "alternative": "DPB1*04:01:01:159",
+              "margin": "6.6"
+            }
+          }
+        },
+        {
+          "allele": "DPB1*04:01:01",
+          "field": "4",
+          "alternative": "DPB1*04:01:01:109",
+          "margin": 8.148052508998717,
+          "text": {
+            "key": "alternative-next",
+            "args": {
+              "allele": "DPB1*04:01:01",
+              "field": "4",
+              "alternative": "DPB1*04:01:01:109",
+              "margin": "8.1"
+            }
+          }
+        }
+      ],
+      "source": {
+        "file": "HG002.json",
+        "path": "genes[10]"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "gl-string",
+      "kind": "value",
+      "title": {
+        "key": "gl-string"
+      },
+      "value": "HLA-A*01:01:01:01+HLA-A*26:01:01:01^HLA-B*35:08:01:01+HLA-B*38:01:01:01^HLA-C*04:01:01:06+HLA-C*12:03:01:01^HLA-DRB1*04:02:01+HLA-DRB1*10:01:01:03^HLA-DRB4*01:03:01^HLA-DQA1*01:05:01:01+HLA-DQA1*03:01:01:01^HLA-DQB1*05:01:01:05+HLA-DQB1*03:02:01:01^HLA-DPA1*01:03:01:02+HLA-DPA1*01:03:01:04^HLA-DPB1*04:01:01+HLA-DPB1*04:01:01"
+    },
+    {
+      "id": "alleles",
+      "kind": "table",
+      "title": {
+        "key": "table-alleles"
+      },
+      "columns": [
+        {
+          "key": "col-gene"
+        },
+        {
+          "key": "col-slot"
+        },
+        {
+          "key": "col-allele"
+        },
+        {
+          "key": "col-safe-call"
+        },
+        {
+          "key": "col-resolution"
+        },
+        {
+          "key": "col-g-group"
+        },
+        {
+          "key": "col-p-group"
+        },
+        {
+          "key": "col-serology"
+        },
+        {
+          "key": "col-ligand"
+        },
+        {
+          "key": "col-new-sites"
+        }
+      ],
+      "rows": [
+        [
+          "A",
+          1,
+          "A*01:01:01:01",
+          "A*01:01:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "A",
+          2,
+          "A*26:01:01:01",
+          "A*26:01:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "B",
+          1,
+          "B*35:08:01:01",
+          "B*35:08:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "B",
+          2,
+          "B*38:01:01:01",
+          "B*38:01:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "C",
+          1,
+          "C*04:01:01:06",
+          "C*04:01:01:06",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "C",
+          2,
+          "C*12:03:01:01",
+          "C*12:03:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DRB1",
+          1,
+          "DRB1*04:02:01",
+          "DRB1*04:02:01",
+          3,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DRB1",
+          2,
+          "DRB1*10:01:01:03",
+          "DRB1*10:01:01:03",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DRB3",
+          1,
+          "DRB3*02:02:01:01",
+          "DRB3*02",
+          1,
+          null,
+          null,
+          null,
+          null,
+          1
+        ],
+        [
+          "DRB3",
+          2,
+          "DRB3*02:02:01:01",
+          "DRB3*02",
+          1,
+          null,
+          null,
+          null,
+          null,
+          1
+        ],
+        [
+          "DRB4",
+          1,
+          "DRB4*01:03:01:10",
+          "DRB4*01:03:01",
+          3,
+          null,
+          null,
+          null,
+          null,
+          1
+        ],
+        [
+          "DRB5",
+          1,
+          "DRB5*02:02:01:01",
+          "DRB5*02",
+          1,
+          null,
+          null,
+          null,
+          null,
+          1
+        ],
+        [
+          "DRB5",
+          2,
+          "DRB5*02:02:01:01",
+          "DRB5*02",
+          1,
+          null,
+          null,
+          null,
+          null,
+          1
+        ],
+        [
+          "DQA1",
+          1,
+          "DQA1*01:05:01:01",
+          "DQA1*01:05:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DQA1",
+          2,
+          "DQA1*03:01:01:01",
+          "DQA1*03:01:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DQB1",
+          1,
+          "DQB1*05:01:01:05",
+          "DQB1*05:01:01:05",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DQB1",
+          2,
+          "DQB1*03:02:01:01",
+          "DQB1*03:02:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DPA1",
+          1,
+          "DPA1*01:03:01:02",
+          "DPA1*01:03:01:02",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DPA1",
+          2,
+          "DPA1*01:03:01:04",
+          "DPA1*01:03:01:04",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DPB1",
+          1,
+          "DPB1*04:01:01:01",
+          "DPB1*04:01:01",
+          3,
+          null,
+          null,
+          null,
+          null,
+          1
+        ],
+        [
+          "DPB1",
+          2,
+          "DPB1*04:01:01:03",
+          "DPB1*04:01:01",
+          3,
+          null,
+          null,
+          null,
+          null,
+          1
+        ],
+        [
+          "DRA",
+          1,
+          "DRA*01:01:01:03",
+          "DRA*01:01:01:03",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "DRA",
+          2,
+          "DRA*01:01:01:11",
+          "DRA*01:01:01:11",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "E",
+          1,
+          "E*01:01:01:01",
+          "E*01:01:01",
+          3,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "E",
+          2,
+          "E*01:03:01:01",
+          "E*01:03:01",
+          3,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "F",
+          1,
+          "F*01:01:01:08",
+          "F*01:01:01:08",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "F",
+          2,
+          "F*01:01:01:09",
+          "F*01:01:01:09",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "G",
+          1,
+          "G*01:01:02:01",
+          "G*01:01:02:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "G",
+          2,
+          "G*01:06:01:01",
+          "G*01:06:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "H",
+          1,
+          "H*01:02:01:02",
+          "H*01:02:01:02",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "H",
+          2,
+          "H*02:01:01:01",
+          "H*02:01:01:01",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "K",
+          1,
+          "K*01:01:01:02",
+          "K*01:01:01:02",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "K",
+          2,
+          "K*01:01:01:03",
+          "K*01:01:01:03",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "V",
+          1,
+          "V*01:01:01:02",
+          "V*01:01:01:02",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ],
+        [
+          "V",
+          2,
+          "V*01:01:01:03",
+          "V*01:01:01:03",
+          4,
+          null,
+          null,
+          null,
+          null,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "genes",
+      "kind": "table",
+      "title": {
+        "key": "table-genes"
+      },
+      "columns": [
+        {
+          "key": "col-gene"
+        },
+        {
+          "key": "col-called"
+        },
+        {
+          "key": "col-copies"
+        },
+        {
+          "key": "col-reads"
+        },
+        {
+          "key": "col-copy-ratio"
+        }
+      ],
+      "rows": [
+        [
+          "A",
+          true,
+          2,
+          361,
+          null
+        ],
+        [
+          "B",
+          true,
+          2,
+          408,
+          null
+        ],
+        [
+          "C",
+          true,
+          2,
+          484,
+          null
+        ],
+        [
+          "DRB1",
+          true,
+          2,
+          1532,
+          null
+        ],
+        [
+          "DRB3",
+          true,
+          0,
+          35,
+          0.013470345105921287
+        ],
+        [
+          "DRB4",
+          true,
+          1,
+          821,
+          0.9740840224645152
+        ],
+        [
+          "DRB5",
+          true,
+          0,
+          134,
+          0.034882760778460704
+        ],
+        [
+          "DQA1",
+          true,
+          2,
+          771,
+          null
+        ],
+        [
+          "DQB1",
+          true,
+          2,
+          796,
+          null
+        ],
+        [
+          "DPA1",
+          true,
+          2,
+          1155,
+          null
+        ],
+        [
+          "DPB1",
+          true,
+          2,
+          1161,
+          null
+        ],
+        [
+          "DRA",
+          true,
+          2,
+          625,
+          null
+        ],
+        [
+          "E",
+          true,
+          2,
+          419,
+          null
+        ],
+        [
+          "F",
+          true,
+          2,
+          305,
+          null
+        ],
+        [
+          "G",
+          true,
+          2,
+          299,
+          null
+        ],
+        [
+          "H",
+          true,
+          2,
+          365,
+          2.292713567839196
+        ],
+        [
+          "K",
+          true,
+          2,
+          398,
+          2.5
+        ],
+        [
+          "V",
+          true,
+          2,
+          192,
+          null
+        ]
+      ]
+    },
+    {
+      "id": "resolution",
+      "kind": "chart",
+      "title": {
+        "key": "chart-resolution"
+      },
+      "chart": {
+        "type": "bar",
+        "x": {
+          "label": {
+            "key": "col-resolution"
+          },
+          "values": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "y": {
+          "label": {
+            "key": "chart-alleles"
+          },
+          "values": [
+            0,
+            4,
+            0,
+            6,
+            25
+          ]
+        }
+      }
+    }
+  ],
+  "quality": {
+    "ok": false,
+    "items": [
+      {
+        "id": "depth",
+        "label": {
+          "key": "qc-depth"
+        },
+        "value": null,
+        "unit": "x",
+        "ok": null,
+        "requirement": {
+          "key": "qc-depth-req",
+          "args": {
+            "min": 18
+          }
+        }
+      },
+      {
+        "id": "repeat_mask",
+        "label": {
+          "key": "qc-mask"
+        },
+        "value": false,
+        "ok": false,
+        "requirement": {
+          "key": "qc-mask-req"
+        }
+      },
+      {
+        "id": "database_release",
+        "label": {
+          "key": "qc-release"
+        },
+        "value": null,
+        "ok": false,
+        "requirement": {
+          "key": "qc-release-req"
+        }
+      },
+      {
+        "id": "groups",
+        "label": {
+          "key": "qc-groups"
+        },
+        "value": null,
+        "ok": null,
+        "requirement": {
+          "key": "qc-optional"
+        }
+      },
+      {
+        "id": "serology",
+        "label": {
+          "key": "qc-serology"
+        },
+        "value": null,
+        "ok": null,
+        "requirement": {
+          "key": "qc-optional"
+        }
+      },
+      {
+        "id": "loci_typed",
+        "label": {
+          "key": "qc-typed"
+        },
+        "value": true,
+        "ok": true,
+        "requirement": {
+          "key": "qc-typed-req"
+        }
+      }
+    ]
+  },
+  "method": {
+    "text": {
+      "key": "method-text"
+    },
+    "paper": {
+      "text": {
+        "key": "method-paper",
+        "args": {
+          "doi": "https://doi.org/10.5281/zenodo.24367469"
+        }
+      },
+      "doi": "10.5281/zenodo.24367469",
+      "url": "https://pjlabs.dev/forschung/hla-wgs"
+    }
+  },
+  "validation": [
+    {
+      "id": "dev80_main",
+      "text": {
+        "key": "val-dev80",
+        "args": {
+          "samples": 80,
+          "alleles": 2489,
+          "two": 2486,
+          "three": 2482,
+          "safe4": 1806,
+          "safe4_exact": 1787
+        }
+      },
+      "source": "validation/results/dev80_main"
+    },
+    {
+      "id": "hgsvc59_main",
+      "text": {
+        "key": "val-hgsvc59",
+        "args": {
+          "samples": 59,
+          "alleles": 1833,
+          "two": 1833,
+          "three": 1830,
+          "safe4": 1353,
+          "safe4_exact": 1339
+        }
+      },
+      "source": "validation/results/hgsvc59_main"
+    }
+  ],
+  "limits": [
+    {
+      "text": {
+        "key": "limit-phase"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-repeats"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-expression"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-new"
+      },
+      "sample": false
+    },
+    {
+      "text": {
+        "key": "limit-no-mask"
+      },
+      "sample": true
+    }
+  ],
+  "references": [
+    {
+      "id": "hla-wgs",
+      "apa": "Jungwirth, P. (2026). hla-wgs: HLA typing from whole-genome sequencing with a per-allele statement of what is certain (Version 0.1.0) [Computer software]. Zenodo.",
+      "doi": "10.5281/zenodo.24367469"
+    },
+    {
+      "id": "imgt",
+      "apa": "Barker, D. J., Maccari, G., Georgiou, X., Cooper, M. A., Flicek, P., Robinson, J., & Marsh, S. G. E. (2023). The IPD-IMGT/HLA Database. Nucleic Acids Research, 51(D1), D1053–D1060.",
+      "doi": "10.1093/nar/gkac1011"
+    },
+    {
+      "id": "hprc",
+      "apa": "Liao, W.-W., Asri, M., Ebler, J., et al. (2023). A draft human pangenome reference. Nature, 617, 312–324.",
+      "doi": "10.1038/s41586-023-05896-x"
+    }
+  ],
+  "messages": {
+    "de": "title = HLA-Typisierung\nruo = Nur für Forschung (RUO). Kein Medizinprodukt. Vor jeder medizinischen Entscheidung ist eine Bestätigung durch ein akkreditiertes HLA-Labor nötig.\nsec-findings = Kernaussagen\nsec-results = Ergebnisse\nsec-quality = Qualität des Laufs\nsec-method = Methode\nsec-validation = Validierungsstand\nsec-limits = Grenzen\nsec-references = Literatur\nhla-genotype = HLA-{ $gene }: { $a1 } und { $a2 }\nhla-genotype-one = HLA-{ $gene }: { $a1 }, eine Kopie\nhla-gene-absent = HLA-{ $gene }: nicht vorhanden\nhla-gene-not-typed = HLA-{ $gene }: nicht bestimmt ({ $reason })\nreason-few-reads = zu wenige Reads\nreason-no-call = kein Allelpaar\ncertainty-fields = von den Reads gestützt: { $fields } von 4 Feldern\nalternative-next = { $allele }: nächstes Allel im Feld { $field } ist { $alternative } (Vorsprung { $margin })\nhla-new-allele = { $allele }: mögliches neues Allel (Abweichungen: { $sites }, davon mit Folge für das Protein: { $coding })\npgx-carrier = Träger von HLA-{ $allele } (Kopien: { $copies }): betrifft { $drugs }\npgx-not-carrier = Kein Träger von HLA-{ $allele } (betrifft { $drugs })\npgx-unclear = HLA-{ $allele }: nicht sicher zu entscheiden (betrifft { $drugs })\ncol-gene = Gen\ncol-slot = Kopie\ncol-allele = Nächstes Allel\ncol-safe-call = Gesicherter Name\ncol-resolution = Felder\ncol-g-group = G-Gruppe\ncol-p-group = P-Gruppe\ncol-serology = Serologie\ncol-ligand = Ligand\ncol-new-sites = Neue Stellen\ncol-called = Bestimmt\ncol-copies = Kopien\ncol-reads = Read-Paare\ncol-copy-ratio = Kopienverhältnis\ntable-alleles = Alle Allele\ntable-genes = Gene\ngl-string = GL-String (gestützte Felder)\nchart-resolution = Allele nach gestützten Feldern\nchart-alleles = Allele\nqc-depth = Geschätzte Tiefe über den HLA-Genen\nqc-depth-req = mindestens { $min }x für die volle Auflösung\nqc-mask = Wiederholungsmaske verwendet\nqc-mask-req = nötig, damit Reads aus anderen Teilen des Genoms nicht mitzählen\nqc-release = IPD-IMGT/HLA-Version\nqc-release-req = Version der Datenbank bekannt\nqc-groups = G- und P-Gruppen geladen\nqc-serology = Serologie geladen\nqc-optional = optional\nqc-typed = Klinische Loci bestimmt\nqc-typed-req = jeder vorhandene Locus bestimmt\nqc-pairs = Read-Paare gelesen\nqc-assigned = Read-Paare einem Gen zugeordnet\nqc-info = zur Information\nmethod-text = Reads aus der Gesamtgenom-Sequenzierung werden mit dem eigenen Aligner gegen alle Allele der IPD-IMGT/HLA-Datenbank verglichen. Für jedes Gen wählt das Programm das Allelpaar, das die Reads am besten erklärt, und gibt je Allel nur die Felder an, bei denen der Vorsprung vor dem nächsten Konkurrenten eine feste, an Assemblies geprüfte Schwelle erreicht. Abweichungen, die die Reads einheitlich zeigen, werden als mögliches neues Allel gemeldet.\nmethod-paper = Forschungsbericht und Software: { $doi }\nval-dev80 = { $samples } Genome mit assemblierten Haplotypen (HPRC, Entwicklung): zwei Felder { $two } von { $alleles } Allelen richtig, drei Felder { $three }; gesicherte vier Felder { $safe4_exact } von { $safe4 } exakt\nval-hgsvc59 = { $samples } weitere, nie verwendete Genome (HGSVC3): zwei Felder { $two } von { $alleles } richtig, drei Felder { $three }; gesicherte vier Felder { $safe4_exact } von { $safe4 } exakt\nlimit-phase = Welche Allele verschiedener Gene auf demselben Chromosom liegen (Haplotyp), lässt sich mit kurzen Reads nicht bestimmen.\nlimit-repeats = Die Länge langer Einzelbasen-Läufe und Wiederholungen ist nicht messbar; Strecken ohne eindeutig zuordenbare Reads bleiben ungeprüft.\nlimit-expression = Ob ein Allel exprimiert wird, folgt nur aus seinem Namen in der Datenbank.\nlimit-new = Neue Allele sollten mit langen Reads oder Sanger-Sequenzierung bestätigt werden.\nlimit-low-depth = Die geschätzte Tiefe liegt mit { $depth }x unter { $min }x: weniger Felder sind gestützt, das vierte Feld ist etwas seltener exakt.\nlimit-not-typed = Nicht bestimmt in dieser Probe: { $genes }.\nlimit-no-mask = Ohne Wiederholungsmaske können Reads aus anderen Teilen des Genoms mitgezählt worden sein.\npgx-rec-B5701 = Abacavir nicht anwenden (Überempfindlichkeitsreaktion).\npgx-drugs-B5701 = Abacavir\npgx-rec-B1502 = Carbamazepin und Oxcarbazepin bei Erstgabe nicht anwenden, Phenytoin und Fosphenytoin nicht neu beginnen (SJS/TEN).\npgx-drugs-B1502 = Carbamazepin, Oxcarbazepin, Phenytoin, Fosphenytoin\npgx-rec-A3101 = Carbamazepin bei Erstgabe möglichst durch eine Alternative ersetzen; ohne Alternative engmaschig überwachen (SJS/TEN, DRESS).\npgx-drugs-A3101 = Carbamazepin\npgx-rec-B5801 = Allopurinol nicht anwenden (SJS/TEN, DRESS).\npgx-drugs-B5801 = Allopurinol\n",
+    "en": "title = HLA typing\nruo = Research use only (RUO). Not a medical device. Any medical decision needs confirmation by an accredited HLA laboratory.\nsec-findings = Key findings\nsec-results = Results\nsec-quality = Run quality\nsec-method = Method\nsec-validation = Validation\nsec-limits = Limits\nsec-references = References\nhla-genotype = HLA-{ $gene }: { $a1 } and { $a2 }\nhla-genotype-one = HLA-{ $gene }: { $a1 }, one copy\nhla-gene-absent = HLA-{ $gene }: absent\nhla-gene-not-typed = HLA-{ $gene }: not determined ({ $reason })\nreason-few-reads = too few reads\nreason-no-call = no allele pair\ncertainty-fields = supported by the reads: { $fields } of 4 fields\nalternative-next = { $allele }: nearest allele at field { $field } is { $alternative } (lead { $margin })\nhla-new-allele = { $allele }: possible new allele (differences: { $sites }, of them changing the protein: { $coding })\npgx-carrier = Carrier of HLA-{ $allele } (copies: { $copies }): concerns { $drugs }\npgx-not-carrier = Not a carrier of HLA-{ $allele } (concerns { $drugs })\npgx-unclear = HLA-{ $allele }: cannot be decided with certainty (concerns { $drugs })\ncol-gene = Gene\ncol-slot = Copy\ncol-allele = Nearest allele\ncol-safe-call = Supported name\ncol-resolution = Fields\ncol-g-group = G group\ncol-p-group = P group\ncol-serology = Serology\ncol-ligand = Ligand\ncol-new-sites = New sites\ncol-called = Typed\ncol-copies = Copies\ncol-reads = Read pairs\ncol-copy-ratio = Copy ratio\ntable-alleles = All alleles\ntable-genes = Genes\ngl-string = GL string (supported fields)\nchart-resolution = Alleles by supported fields\nchart-alleles = Alleles\nqc-depth = Estimated depth over the HLA genes\nqc-depth-req = at least { $min }x for the full resolution\nqc-mask = Repeat mask used\nqc-mask-req = needed so that reads from elsewhere in the genome do not count\nqc-release = IPD-IMGT/HLA release\nqc-release-req = release of the database known\nqc-groups = G and P groups loaded\nqc-serology = Serology loaded\nqc-optional = optional\nqc-typed = Clinical loci typed\nqc-typed-req = every present locus typed\nqc-pairs = Read pairs read\nqc-assigned = Read pairs assigned to a gene\nqc-info = for information\nmethod-text = Reads from whole-genome sequencing are compared with all alleles of the IPD-IMGT/HLA database by the program's own aligner. For each gene the program chooses the allele pair that explains the reads best and reports, per allele, only the fields where the lead over the nearest competitor reaches a fixed threshold validated on assemblies. Differences the reads show consistently are reported as a possible new allele.\nmethod-paper = Research report and software: { $doi }\nval-dev80 = { $samples } genomes with assembled haplotypes (HPRC, development): two fields right for { $two } of { $alleles } alleles, three fields { $three }; supported four fields exact for { $safe4_exact } of { $safe4 }\nval-hgsvc59 = { $samples } further genomes never used (HGSVC3): two fields right for { $two } of { $alleles }, three fields { $three }; supported four fields exact for { $safe4_exact } of { $safe4 }\nlimit-phase = Which alleles of different genes lie on the same chromosome (haplotype) cannot be determined with short reads.\nlimit-repeats = The length of long single-base runs and repeats cannot be measured; stretches without uniquely placed reads stay unchecked.\nlimit-expression = Whether an allele is expressed follows only from its name in the database.\nlimit-new = New alleles should be confirmed with long reads or Sanger sequencing.\nlimit-low-depth = The estimated depth of { $depth }x is below { $min }x: fewer fields are supported and the fourth field is somewhat less often exact.\nlimit-not-typed = Not determined in this sample: { $genes }.\nlimit-no-mask = Without the repeat mask, reads from elsewhere in the genome may have been counted.\npgx-rec-B5701 = Do not use abacavir (hypersensitivity reaction).\npgx-drugs-B5701 = abacavir\npgx-rec-B1502 = Do not start carbamazepine or oxcarbazepine, do not start phenytoin or fosphenytoin (SJS/TEN).\npgx-drugs-B1502 = carbamazepine, oxcarbazepine, phenytoin, fosphenytoin\npgx-rec-A3101 = Prefer an alternative to carbamazepine when starting; without one, monitor closely (SJS/TEN, DRESS).\npgx-drugs-A3101 = carbamazepine\npgx-rec-B5801 = Do not use allopurinol (SJS/TEN, DRESS).\npgx-drugs-B5801 = allopurinol\n"
+  },
+  "checksum": {
+    "algorithm": "crc32",
+    "scope": "the part as compact JSON without this field",
+    "value": "889b7762"
+  }
+}

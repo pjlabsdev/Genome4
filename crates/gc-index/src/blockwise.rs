@@ -616,6 +616,7 @@ pub(crate) fn build_with(
     let mut items: Vec<Item> = Vec::new();
     let mut offsets: Vec<usize> = Vec::new();
     let mut done = 0u64;
+    let started = std::time::Instant::now();
     let deep_ties = AtomicUsize::new(0);
     for (bi, &(b0, b1)) in blocks.iter().enumerate() {
         offsets.clear();
@@ -639,8 +640,12 @@ pub(crate) fn build_with(
             builder.push(item.prev, item.pos());
         }
         done += items.len() as u64;
-        st.heartbeat(10, || {
-            json!({ "block": bi + 1, "bloecke": blocks.len(), "suffixe_fertig": done, "anteil": done as f64 / n as f64 })
+        // Ein Block dauert beim ganzen Genom rund 20 s: nach jedem ein Lebenszeichen, mit den
+        // Feldern done, total, unit und eta_s, die die Oberfläche für den Balken liest.
+        st.heartbeat(0, || {
+            let left = (n - done) as f64 / done.max(1) as f64 * started.elapsed().as_secs_f64();
+            json!({ "block": bi + 1, "bloecke": blocks.len(), "suffixe_fertig": done, "anteil": done as f64 / n as f64,
+                    "done": done, "total": n, "unit": "suffixe", "eta_s": left.round() as u64 })
         });
     }
     debug_assert_eq!(done, n);

@@ -19,6 +19,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 ### Grundlagen
 - [Überblick](ueberblick.md): was Genome 4.0 ist, Grundsätze, Stand aller Bausteine
 - [Bauen und Starten](bauen-und-starten.md)
+- [Die App](app.md): Oberfläche für macOS, Linux und Windows
 - [Installationspakete](pakete.md): ein Paket je System mit allen Werkzeugen, Aufbau, Bau, Prüfung
 - [Architektur](architektur.md): Crates, Schichten, Regeln für macOS, Linux und Windows
 - [Validierung](validierung.md): wie eine Aussage belegt wird
@@ -42,6 +43,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [`genome flagstat`](werkzeuge/flagstat.md)
 - [`genome fq2bam`](werkzeuge/fq2bam.md)
 - [`genome-validate`](werkzeuge/genome-validate.md): Prüfprogramm, Messung gegen eine bekannte Wahrheit
+- [`genome data`](werkzeuge/data.md)
 - [Vorlage für neue Werkzeugseiten](werkzeuge/vorlage.md)
 
 ### Verfahren
@@ -70,6 +72,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [Duplikate markieren](verfahren/duplikate-markieren.md)
 - [BAM-Index](verfahren/bam-index.md)
 - [Überblick über eine BAM: Zahlen und Abdeckung in einem Durchlauf](verfahren/bam-ueberblick.md)
+- [Daten der Genom-Karte](verfahren/karte.md)
 - [Panel-Alignment: Reads gegen viele ähnliche Sequenzen einer Genfamilie](verfahren/panel-alignment.md)
 
 ### Formate
@@ -81,6 +84,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [Indexdatei `*.gcfm`](formate/gcfm.md)
 - [Sortier-Teil `*.gcsort`](formate/gcsort.md)
 - [Überblick über eine BAM `genome.bamqc.v1`](formate/genome-bamqc-v1.md)
+- [Probe der App `genome.sample.v1`](formate/genome-sample-v1.md)
 - [Werkzeugliste `genome.tools.v1` und Paketinhalt `genome.tools-lock.v1`](formate/genome-tools.md)
 
 ### Messungen
