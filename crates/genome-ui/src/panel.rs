@@ -9,6 +9,7 @@ use crate::map;
 use crate::report::certainty_name;
 use crate::sample::{Opened, Tab, input_rows, step_name};
 use crate::theme::{bold, color, palette, sans};
+use crate::variants;
 use crate::widgets as w;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, ScrollArea,
@@ -16,7 +17,7 @@ use eframe::egui::{
 };
 use genome_engine::genes::{Genome, Region, thousands};
 use genome_engine::library::Sample;
-use genome_engine::run::{self, State};
+use genome_engine::run::State;
 
 pub(crate) const WIDTH: f32 = 274.0;
 
@@ -76,6 +77,10 @@ pub(crate) fn show(app: &mut App, root: &mut Ui) {
                         .show(ui, |ui| match view {
                             Some(Tab::Findings) => {
                                 finding(ui, tr, &s, o, &mut click);
+                                sample(ui, tr, &s);
+                            }
+                            Some(Tab::Variants) => {
+                                variant(ui, tr, o, &mut click);
                                 sample(ui, tr, &s);
                             }
                             Some(Tab::Map) => {
@@ -210,9 +215,8 @@ fn analysis(ui: &mut Ui, tr: Tr, s: &Sample) {
         let (done, all) = r.counts();
         let args = [("done", &*done.to_string()), ("all", &*all.to_string())];
         value(ui, &tr.t("progress"), &tr.f("status-running", &args));
-        let time = |t: &Option<String>| t.as_deref().and_then(run::seconds);
-        if let (Some(a), Some(b)) = (time(&r.started), time(&r.finished)) {
-            value(ui, &tr.t("duration"), &tr.duration((b - a) as f64));
+        if r.finished.is_some() {
+            value(ui, &tr.t("duration"), &tr.duration(r.worked() as f64));
         }
         let failed: Vec<_> = r
             .steps
@@ -226,6 +230,101 @@ fn analysis(ui: &mut Ui, tr: Tr, s: &Sample) {
     });
 }
 
+/// Nichts gewählt: sagt, was hier stehen kann.
+fn nothing(ui: &mut Ui, tr: Tr, text: &str) {
+    let p = palette(ui);
+    ui.add_space(24.0);
+    ui.vertical_centered(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+        icons::paint(
+            ui.painter(),
+            r.center(),
+            36.0,
+            Icon::Select,
+            color(p.muted),
+            false,
+        );
+        ui.label(RichText::new(tr.t("nothing-picked")).font(bold(14.0)));
+        w::small(ui, &tr.t(text));
+    });
+    ui.add_space(24.0);
+}
+
+fn variant(ui: &mut Ui, tr: Tr, o: &Opened, click: &mut Option<Click>) {
+    let Some(v) = o.variants.picked() else {
+        nothing(ui, tr, "variant-none-picked");
+        return;
+    };
+    let p = palette(ui);
+    let g = Genome::grch38();
+    let place = g.label(v.region());
+    let title = if v.gene.is_empty() { &place } else { &v.gene };
+    let what = variants::change(v);
+    card(ui, color(p.accent), title, &format!("{place}  {what}"));
+    if w::secondary(ui, &tr.f("on-map", &[("gene", &place)])).clicked() {
+        *click = Some(Click::Map(v.region()));
+    }
+    if w::secondary(ui, &tr.t("copy-place")).clicked() {
+        ui.ctx().copy_text(place);
+    }
+    ui.add_space(6.0);
+    section(ui, &tr.t("variant-effect"), |ui| {
+        value(
+            ui,
+            &tr.t("variant-consequence"),
+            &variants::consequence(tr, &v.consequence),
+        );
+        for (key, text) in [
+            ("variant-protein", &v.protein),
+            ("variant-coding", &v.coding),
+        ] {
+            if !text.is_empty() {
+                value(ui, &tr.t(key), text);
+            }
+        }
+        if !v.transcript.is_empty() {
+            let mane = if v.mane { " (MANE Select)" } else { "" };
+            let text = format!("{}{mane}", v.transcript);
+            value(ui, &tr.t("variant-transcript"), &text);
+        }
+        if let Some((c, t)) = &v.elsewhere {
+            let c = variants::consequence(tr, c);
+            let args = [("effect", &*c), ("transcript", t)];
+            w::small(ui, &tr.f("variant-elsewhere", &args));
+        }
+    });
+    section(ui, &tr.t("group-sample"), |ui| {
+        let text = format!("{} ({})", variants::zygosity(tr, v), v.genotype);
+        value(ui, &tr.t("variant-genotype"), &text);
+        if let (Some(a), Some(d)) = (v.alt_depth, v.depth) {
+            let args = [("alt", &*a.to_string()), ("all", &*d.to_string())];
+            value(ui, &tr.t("variant-reads"), &tr.f("variant-reads-of", &args));
+        }
+    });
+    section(ui, &tr.t("variant-known"), |ui| {
+        value(ui, "gnomAD", &variants::frequency(tr, v.frequency));
+        if !v.rsid.is_empty() {
+            value(ui, "dbSNP", &v.rsid);
+        }
+        let Some(c) = &v.clinvar else {
+            value(ui, "ClinVar", &tr.t("variant-no-clinvar"));
+            return;
+        };
+        // Wortlaut von ClinVar, nicht übersetzt.
+        value(ui, "ClinVar", &c.text);
+        for (key, text) in [
+            ("variant-review", &c.review),
+            ("variant-disease", &c.disease),
+            ("variant-clinvar-id", &c.id),
+        ] {
+            if !text.is_empty() {
+                value(ui, &tr.t(key), text);
+            }
+        }
+        w::small(ui, &tr.t("variant-clinvar-note"));
+    });
+}
+
 fn finding(ui: &mut Ui, tr: Tr, s: &Sample, o: &Opened, click: &mut Option<Click>) {
     let picked = o.picked.as_ref().and_then(|(step, i)| {
         let (k, l) = o.parts.iter().enumerate().find(|(_, l)| l.step == *step)?;
@@ -234,21 +333,7 @@ fn finding(ui: &mut Ui, tr: Tr, s: &Sample, o: &Opened, click: &mut Option<Click
     });
     let p = palette(ui);
     let Some((k, l, part, f)) = picked else {
-        ui.add_space(24.0);
-        ui.vertical_centered(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-            icons::paint(
-                ui.painter(),
-                r.center(),
-                36.0,
-                Icon::Select,
-                color(p.muted),
-                false,
-            );
-            ui.label(RichText::new(tr.t("nothing-picked")).font(bold(14.0)));
-            w::small(ui, &tr.t("nothing-picked-text"));
-        });
-        ui.add_space(24.0);
+        nothing(ui, tr, "nothing-picked-text");
         return;
     };
     let step = s.run.as_ref().and_then(|r| r.step(&l.step));

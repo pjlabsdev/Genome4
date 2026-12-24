@@ -18,6 +18,7 @@ mod ribbon;
 mod sample;
 mod settings;
 mod theme;
+mod variants;
 mod widgets;
 mod window;
 mod work;

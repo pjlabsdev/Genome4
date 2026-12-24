@@ -25,7 +25,7 @@ Aufbau, Farben, Symbole und Bedienmuster stammen aus Mindfrei, der Gedankenkarte
 |---|---|
 | Titelleiste | Start, neue Probe, Ordner öffnen, vorige und nächste Probe; rechts hell oder dunkel, die Suche und ein gefüllter Knopf mit der Handlung, die gerade weiterhilft (Analyse starten, anhalten, fortsetzen oder Bericht öffnen) |
 | Menüband | Register Datei, Start, Befunde, Karte, Ansicht, Hilfe. Ausgegraute Schaltflächen sagen am Zeiger, warum sie gerade nicht gehen. Ein Klick auf das offene Register klappt das Band ein. In schmalen Fenstern bleiben von kleinen Schaltflächen die Symbole, der Rest lässt sich zur Seite rollen |
-| Arbeitsfläche | Befunde, Karte, Analyse oder Protokoll der offenen Probe |
+| Arbeitsfläche | Befunde, Varianten, Karte, Analyse oder Protokoll der offenen Probe |
 | Eigenschaften | rechts: Einzelheiten zum gewählten Befund oder Kartenausschnitt, dazu Angaben zur Probe. In schmalen Fenstern ausgeblendet |
 | Statusleiste | Fortschritt, Proben als Reiter, Zahl der Befunde, Umschalter der Ansichten, in der Karte der Zoomregler |
 | Datei | ganze Seite mit Start, neue Probe, Öffnen, Informationen, Berichte, Referenzdaten, Einstellungen. „Zurück“ oder Esc führt zur Probe |
@@ -39,6 +39,7 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 |---|---|
 | Neue Probe | Dateien auswählen oder ins Fenster ziehen (FASTQ-Paar, BAM, CRAM); die zweite FASTQ-Datei wird gefunden. Name, Analysen, eigene Referenz, freier Speicherplatz. Analysen, denen Daten fehlen, stehen mit dem Grund da |
 | Befunde | Tafel mit den Kernaussagen, je Werkzeug eine farbige Gruppe. Ein Klick auf eine Karte zeigt rechts Sicherheit, Alternativen, Quelle und Gen. Ein Klick auf den Gruppennamen öffnet das ganze Ergebnis: Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur. Im Register Befunde lassen sich Sicherheitsstufen ausblenden; die Zahl der ausgeblendeten steht oben |
+| Varianten | alle Varianten mit Wirkung auf ein Gen oder Eintrag in ClinVar als Tabelle. Auswahl nach ClinVar, Wirkung und Häufigkeit, Suche nach Gen, rsID oder Stelle. Ein Klick zeigt rechts Folge, Genotyp, Reads und bekannte Angaben, ein Doppelklick die Stelle auf der Karte; Pfeiltasten wandern durch die Liste. Regeln: [Varianten in der App](verfahren/varianten-in-der-app.md) |
 | Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
@@ -49,6 +50,7 @@ Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
 
 Cmd+K oder Cmd+F (Windows und Linux: Strg) öffnet ein Feld für alles: Gen (`BRCA2`), Stelle
 (`chr19:44.9M`, `6p21.3`), Befund (`rs429358`, `HLA-B`), Probe oder jede Handlung des Menübands.
+Zu Genen und rsIDs führt ein Treffer auch in die Varianten.
 Pfeiltasten wählen, Eingabe springt hin. Alle Tastenkürzel zeigt F1.
 
 ## Karte bedienen
@@ -97,7 +99,7 @@ dabei keine eigenen Daten. Verweise auf Literatur öffnet der Browser des System
 
 `crates/genome-ui/tests/app.rs` bedient die App ohne Bildschirm: Probe anlegen, Analyse starten und
 anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Menüband, Datei-Bereich,
-Fehler beim Start, Referenzdaten laden, Karte und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
+Fehler beim Start, Referenzdaten laden, Varianten, Karte und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
 Bedienelement einen Namen für Bildschirmleser hat.
 Mit `GENOME_APP_BILDER=ORDNER` entstehen Bilder aller Ansichten.
 Ein weiterer Test (`a_real_run_from_file_to_findings`, von Hand) führt mit dem echten `genome run` von der BAM bis zum

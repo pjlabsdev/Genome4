@@ -340,7 +340,7 @@ pub(crate) fn status_bar(app: &mut App, root: &mut Ui) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
                     zoom(app, ui, &mut run);
-                    for t in [Tab::Log, Tab::Analysis, Tab::Map, Tab::Findings] {
+                    for t in Tab::ALL.into_iter().rev() {
                         let c = Cmd::View(t);
                         let (r, resp) = ui.allocate_exact_size(vec2(26.0, 20.0), Sense::click());
                         let on = app.is_on(c);

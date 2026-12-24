@@ -40,12 +40,17 @@ pub struct Finding {
 pub struct Series {
     /// Beschriftung der Zeile.
     pub label: Msg,
+    /// Ort auf der Achse, wenn die Beschriftung eine Zahl ist.
+    pub at: Option<f64>,
+    /// Leer: an dieser Stelle gibt es keinen Wert.
     pub values: Vec<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartKind {
     Bar,
+    /// Verlauf über einer Zahlenachse.
+    Line,
     StackedBar,
     /// Je Zeile Untergrenze, Wert, Obergrenze.
     Interval,
@@ -178,17 +183,24 @@ fn numbers(v: &Value) -> Vec<f64> {
     }
 }
 
+fn countable(side: &Value) -> bool {
+    list(&side["values"])
+        .iter()
+        .all(|v| v.is_number() || v.is_null())
+}
+
 fn chart(v: &Value) -> Content {
     let kind = match v["type"].as_str() {
         Some("bar") => ChartKind::Bar,
+        Some("line") => ChartKind::Line,
         Some("stacked_bar") => ChartKind::StackedBar,
         Some("interval") => ChartKind::Interval,
         other => return Content::Other(other.unwrap_or("?").to_string()),
     };
     // Die Seite mit Zahlen sind die Werte, die andere beschriftet die Zeilen. Beim einfachen
-    // Balken von hla-wgs und kir-wgs stehen die Werte auf y, sonst auf x.
+    // Balken stehen die Werte meist auf y, bei anno-wgs wie bei den übrigen Arten auf x.
     let (x, y) = (&v["x"], &v["y"]);
-    let (value, row) = if kind == ChartKind::Bar {
+    let (value, row) = if kind == ChartKind::Line || kind == ChartKind::Bar && countable(y) {
         (y, x)
     } else {
         (x, y)
@@ -198,6 +210,7 @@ fn chart(v: &Value) -> Content {
     {
         vec![Series {
             label: Msg(row["label"].clone()),
+            at: None,
             values: numbers(&value["values"]),
         }]
     } else {
@@ -206,6 +219,7 @@ fn chart(v: &Value) -> Content {
             .enumerate()
             .map(|(i, n)| Series {
                 label: Msg(labels.get(i).cloned().unwrap_or(Value::Null)),
+                at: labels.get(i).and_then(Value::as_f64),
                 values: numbers(n),
             })
             .collect()
@@ -439,6 +453,28 @@ fn link(v: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charts_with_values_on_either_side_and_gaps() {
+        let rows = |v: Value| match chart(&v) {
+            Content::Chart { kind, rows, .. } => {
+                let rows = rows.into_iter().map(|r| (r.label.0, r.at, r.values));
+                (kind, rows.collect::<Vec<_>>())
+            }
+            _ => panic!("kein Diagramm"),
+        };
+        let words = serde_json::json!(["stop", "missense"]);
+        let on_x = serde_json::json!({"type":"bar","x":{"values":[3,4]},"y":{"values":words}});
+        let on_y = serde_json::json!({"type":"bar","x":{"values":words},"y":{"values":[3,4]}});
+        assert_eq!(rows(on_x.clone()), rows(on_y));
+        assert_eq!(rows(on_x).1[1], ("missense".into(), None, vec![4.0]));
+        let line =
+            serde_json::json!({"type":"line","x":{"values":[1,101]},"y":{"values":[null,7]}});
+        let (kind, points) = rows(line);
+        assert_eq!(kind, ChartKind::Line);
+        assert_eq!(points[0], (1.into(), Some(1.0), vec![]));
+        assert_eq!(points[1], (101.into(), Some(101.0), vec![7.0]));
+    }
 
     #[test]
     fn values_are_never_read_as_placeholders() {

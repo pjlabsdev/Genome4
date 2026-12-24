@@ -38,13 +38,14 @@ pub(crate) enum Cmd {
     Quit,
 }
 
-pub(crate) const ALL: [Cmd; 32] = [
+pub(crate) const ALL: [Cmd; 33] = [
     Cmd::File(FilePage::New),
     Cmd::OpenFolder,
     Cmd::Start,
     Cmd::Stop,
     Cmd::Report,
     Cmd::View(Tab::Findings),
+    Cmd::View(Tab::Variants),
     Cmd::View(Tab::Map),
     Cmd::View(Tab::Analysis),
     Cmd::View(Tab::Log),
@@ -160,9 +161,10 @@ impl Cmd {
             Cmd::OpenFolder => cmd(Key::O),
             Cmd::Report => cmd(Key::P),
             Cmd::View(Tab::Findings) => cmd(Key::Num1),
-            Cmd::View(Tab::Map) => cmd(Key::Num2),
-            Cmd::View(Tab::Analysis) => cmd(Key::Num3),
-            Cmd::View(Tab::Log) => cmd(Key::Num4),
+            Cmd::View(Tab::Variants) => cmd(Key::Num2),
+            Cmd::View(Tab::Map) => cmd(Key::Num3),
+            Cmd::View(Tab::Analysis) => cmd(Key::Num4),
+            Cmd::View(Tab::Log) => cmd(Key::Num5),
             Cmd::Find => cmd(Key::K),
             Cmd::File(FilePage::Settings) => cmd(Key::Comma),
             Cmd::Panel => cmd(Key::I),

@@ -6,6 +6,7 @@ use crate::icons::Icon;
 use crate::map::{self, MapState};
 use crate::report;
 use crate::theme::{color, mono, palette};
+use crate::variants::{self, VariantsState};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Ui};
 use genome_engine::journal::{self, Journal, Level};
@@ -19,15 +20,25 @@ use std::time::{Duration, Instant, SystemTime};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Tab {
     Findings,
+    Variants,
     Map,
     Analysis,
     Log,
 }
 
 impl Tab {
+    pub const ALL: [Tab; 5] = [
+        Tab::Findings,
+        Tab::Variants,
+        Tab::Map,
+        Tab::Analysis,
+        Tab::Log,
+    ];
+
     pub fn icon(self) -> Icon {
         match self {
             Tab::Findings => Icon::Findings,
+            Tab::Variants => Icon::Variants,
             Tab::Map => Icon::Map,
             Tab::Analysis => Icon::Steps,
             Tab::Log => Icon::Log,
@@ -37,6 +48,7 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Findings => "tab-findings",
+            Tab::Variants => "tab-variants",
             Tab::Map => "tab-map",
             Tab::Analysis => "tab-analysis",
             Tab::Log => "tab-log",
@@ -62,6 +74,7 @@ pub(crate) struct Opened {
     pub picked: Option<(String, usize)>,
     pub parts: Vec<Loaded>,
     pub map: MapState,
+    pub variants: VariantsState,
     journal: Journal,
     polled: Option<Instant>,
     journal_error: Option<String>,
@@ -80,6 +93,7 @@ impl Opened {
             picked: None,
             parts: Vec::new(),
             map: MapState::default(),
+            variants: VariantsState::default(),
             journal: Journal::new(dir.join(journal::FILE)),
             polled: None,
             journal_error: None,
@@ -219,6 +233,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     }
     match app.view() {
         Some(Tab::Findings) => report::show(app, ui, tr, &s),
+        Some(Tab::Variants) => variants::show(app, ui, tr, &s),
         Some(Tab::Map) => map::show(app, ui, tr, &s),
         Some(Tab::Analysis) => analysis(app, ui, tr, &s),
         Some(Tab::Log) => log(app, ui, tr, &s),
@@ -241,6 +256,7 @@ fn error_text(ui: &mut Ui, tr: Tr, e: &StepError) {
 
 fn analysis(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     let Some(o) = &mut app.opened else { return };
+    let mut page = None;
     w::title(ui, &tr.t("tab-analysis"), &status_text(tr, s));
     ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -285,11 +301,18 @@ fn analysis(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
                     }
                     let has_report = o.parts.iter().any(|p| p.step == step.id);
                     if step_row(ui, tr, s, step, has_report) {
-                        o.show_tool(Some(step.id.clone()));
+                        if has_report {
+                            o.show_tool(Some(step.id.clone()));
+                        } else {
+                            page = page_of(s, step);
+                        }
                     }
                 }
             });
         });
+    if let Some(page) = page {
+        app.open_external(page);
+    }
 }
 
 fn now_running(ui: &mut Ui, tr: Tr, run: &Run) {
@@ -324,6 +347,13 @@ fn now_running(ui: &mut Ui, tr: Tr, run: &Run) {
         w::small(ui, &parts.join(" "));
     });
     ui.add_space(6.0);
+}
+
+/// Ergebnisseite eines fertigen Schritts; der Gesamtbericht hat seinen eigenen Knopf.
+fn page_of(s: &Sample, step: &Step) -> Option<PathBuf> {
+    let html =
+        (step.state == State::Done && step.id != "report").then_some(step.files.html.as_ref()?)?;
+    run::resolve(&s.dir, html).filter(|p| p.is_file())
 }
 
 /// Eine Zeile je Schritt; `true`, wenn der Bericht geöffnet werden soll.
@@ -364,9 +394,15 @@ fn step_row(ui: &mut Ui, tr: Tr, s: &Sample, step: &Step, has_report: bool) -> b
                 tool = format!("{tool} {v}");
             }
             ui.label(RichText::new(tool).font(mono(12.0)).color(color(p.muted)));
-            if has_report {
-                let r = w::text_button(ui, &tr.t("view-result"));
-                let name = format!("{}: {}", step_name(tr, step), tr.t("view-result"));
+            // Ohne Berichtsbaustein (Ausrichten) führt der Weg zur Webseite des Schritts.
+            if has_report || page_of(s, step).is_some() {
+                let text = tr.t(if has_report {
+                    "view-result"
+                } else {
+                    "open-page"
+                });
+                let r = w::text_button(ui, &text);
+                let name = format!("{}: {text}", step_name(tr, step));
                 open = r.accessible_name(name).clicked();
             }
         });

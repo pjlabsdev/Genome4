@@ -8,6 +8,7 @@ use crate::icons::{self, Icon};
 use crate::map::{self, gene_of};
 use crate::sample::{Opened, Tab, step_name};
 use crate::theme::{color, palette, sans};
+use crate::variants;
 use eframe::egui::{self, Align2, Context, CornerRadius, Key, Modifiers, Sense, Ui, vec2};
 use genome_engine::genes::{Genome, Hit, Region};
 use genome_engine::library::Sample;
@@ -28,6 +29,8 @@ enum Target {
     Sample(PathBuf),
     Map(Region),
     Finding(String, usize, Option<Region>),
+    /// Varianten zu einem Gen, einer Stelle oder rsID.
+    Variants(String),
 }
 
 struct Item {
@@ -49,6 +52,7 @@ fn items(app: &App, ctx: &Context, tr: Tr, text: &str) -> Vec<Item> {
             Target::Sample(_) => Icon::New,
             Target::Map(_) => Icon::Focus,
             Target::Finding(..) => Icon::Findings,
+            Target::Variants(_) => Icon::Variants,
         };
         let key = match &target {
             Target::Run(c) => c.shortcut().map(|k| actions::keys_text(ctx, &k)),
@@ -67,7 +71,14 @@ fn items(app: &App, ctx: &Context, tr: Tr, text: &str) -> Vec<Item> {
         {
             findings(o, s, tr, &q, &mut add);
             let g = Genome::grch38();
-            for h in g.search(text, 5) {
+            let hits = g.search(text, 5);
+            let about = match hits.first() {
+                Some(Hit::Gene(i)) => Some(g.genes[*i].name.clone()),
+                Some(Hit::Region(r)) => Some(g.label(*r)),
+                None if q.starts_with("rs") => Some(q.clone()),
+                None => None,
+            };
+            for h in hits {
                 match h {
                     Hit::Gene(i) => {
                         let x = &g.genes[i];
@@ -80,6 +91,10 @@ fn items(app: &App, ctx: &Context, tr: Tr, text: &str) -> Vec<Item> {
                     }
                     Hit::Region(r) => add(g.label(r), "cmd-place", Target::Map(r)),
                 }
+            }
+            if let Some(a) = about.filter(|_| variants::annotated(s).is_some()) {
+                let title = tr.f("variants-of", &[("what", &a)]);
+                add(title, "tab-variants", Target::Variants(a));
             }
         }
     }
@@ -218,6 +233,12 @@ fn go(app: &mut App, ctx: &Context, t: Target) {
             app.file = None;
             if let Some(o) = &mut app.opened {
                 map::jump(o, r);
+            }
+        }
+        Target::Variants(what) => {
+            app.file = None;
+            if let Some(o) = &mut app.opened {
+                variants::find(o, &what);
             }
         }
         Target::Finding(step, i, gene) => {

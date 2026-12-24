@@ -33,7 +33,7 @@ icons! {
     Light "lightMode" Up "chevronUp" Down "chevronDown" Left "chevronLeft" Right "chevronRight"
     Keyboard "keyboard" Info "info" Settings "options" Close "close"
     Plus "plus" Minus "minus" ZoomIn "zoomIn" ZoomOut "zoomOut" Focus "focus" Report "print"
-    Data "data" Home "railHome" Back "railBack" Select "select"
+    Data "data" Variants "variants" Home "railHome" Back "railBack" Select "select"
     Level1 "level1" Level2 "level2" Level3 "level3"
 }
 
