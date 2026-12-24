@@ -45,7 +45,12 @@ fn start() -> Result<(), Box<dyn std::error::Error>> {
         "genome-4",
         options,
         Box::new(move |cc| {
-            let mut app = genome_ui::App::new(&cc.egui_ctx, library, lang);
+            let mut app = genome_ui::App::new(
+                &cc.egui_ctx,
+                library,
+                lang,
+                Box::new(genome_ui::work::System),
+            );
             if let Some(f) = folder {
                 app.open_folder(f);
             }

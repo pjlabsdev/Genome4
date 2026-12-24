@@ -22,7 +22,7 @@ mod theme;
 mod variants;
 mod widgets;
 mod window;
-mod work;
+pub mod work;
 
 pub use app::App;
 pub use window::viewport;
