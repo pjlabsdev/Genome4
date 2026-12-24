@@ -452,6 +452,7 @@ pub(crate) fn status_text(tr: Tr, s: &Sample) -> String {
         None => tr.t("status-new"),
         Some(r) => match r.state {
             State::Done if !r.complete() => tr.t("status-partial"),
+            State::Done if r.skipped() > 0 => tr.n("status-skipped", r.skipped()),
             State::Done => tr.t("status-done"),
             State::Failed => tr.t("status-failed"),
             State::Cancelled => tr.t("status-cancelled"),

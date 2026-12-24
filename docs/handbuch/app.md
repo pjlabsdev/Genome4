@@ -95,3 +95,5 @@ anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Men�
 Fehler beim Start, Karte und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
 Bedienelement einen Namen für Bildschirmleser hat.
 Mit `GENOME_APP_BILDER=ORDNER` entstehen Bilder aller Ansichten.
+Ein weiterer Test (`a_real_run_from_file_to_findings`, von Hand) führt mit dem echten `genome run` von der BAM bis zum
+Befund.

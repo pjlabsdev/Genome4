@@ -19,6 +19,8 @@ pub struct Missing {
 pub struct Tool {
     pub id: String,
     pub name: Text,
+    /// Name des Programms, das den Schritt rechnet.
+    pub tool: String,
     pub version: Option<String>,
     pub available: bool,
     pub inputs: Vec<String>,

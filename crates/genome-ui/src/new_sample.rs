@@ -96,7 +96,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         return;
     };
     name(app, ui, tr);
-    tools(app, ui, tr, &input);
+    ui.scope(|ui| tools(app, ui, tr, &input));
     reference(app, ui, tr, &input);
     finish(app, ui, tr, input);
 }
@@ -168,6 +168,8 @@ fn tools(app: &mut App, ui: &mut Ui, tr: Tr, input: &Input) {
         Tools::Known(t) => t,
     };
     w::muted(ui, &tr.t("analyses-text"));
+    ui.spacing_mut().interact_size.y = 20.0;
+    ui.spacing_mut().item_spacing.y = 3.0;
     for t in list
         .iter()
         .filter(|t| t.accepts(input.id()) && t.id != "report")
@@ -190,6 +192,12 @@ fn tools(app: &mut App, ui: &mut Ui, tr: Tr, input: &Input) {
                 }
             }
         });
+        if !t.available && t.missing.is_empty() {
+            ui.horizontal(|ui| {
+                ui.add_space(26.0);
+                w::small(ui, &tr.f("tool-no-program", &[("name", &t.tool)]));
+            });
+        }
         for m in &t.missing {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(26.0);

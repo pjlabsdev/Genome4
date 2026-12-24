@@ -183,6 +183,13 @@ impl Run {
         self.state == State::Done && !self.steps.iter().any(|s| s.state == State::Failed)
     }
 
+    /// Ausgelassene Schritte: ihnen fehlt ein Programm, Daten oder ein Ergebnis davor. Ein neuer
+    /// Aufruf holt sie nach, sobald das da ist.
+    pub fn skipped(&self) -> usize {
+        let skipped = |s: &&Step| s.state == State::Skipped;
+        self.steps.iter().filter(skipped).count()
+    }
+
     pub fn step(&self, id: &str) -> Option<&Step> {
         self.steps.iter().find(|s| s.id == id)
     }

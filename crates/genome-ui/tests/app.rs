@@ -397,6 +397,29 @@ exit 4
     wait(&mut h, "error: no reference data");
 }
 
+/// Mit dem echten Programm: `GENOME_ECHT` nennt `genome`, `GENOME_TOOLS` den Ordner mit `apoe-wgs`.
+#[test]
+#[ignore = "braucht gebaute Werkzeuge"]
+fn a_real_run_from_file_to_findings() {
+    let home = Home::new("echt");
+    let set = Settings {
+        program: Some(std::env::var_os("GENOME_ECHT").unwrap().into()),
+        ..Settings::default()
+    };
+    let mut h = open(&home, set, Lang::De, [1360.0, 860.0]);
+    wait(&mut h, "Noch keine Proben.");
+    h.state_mut()
+        .take_files(vec![data().join("apoe_hg002.bam")]);
+    wait(&mut h, "Das Programm lpa-wgs wurde nicht gefunden");
+    picture(&mut h, "echt-neu");
+    press(&mut h, "Anlegen und starten");
+    wait(&mut h, "Fertig, 8 ausgelassen");
+    picture(&mut h, "echt-analyse");
+    press(&mut h, "Ansicht: Befunde");
+    wait(&mut h, "ε2/ε3");
+    picture(&mut h, "echt-befunde");
+}
+
 /// Befehlszeile: ein Tippen führt zum Befund, zum Gen oder zu einer Handlung.
 #[test]
 fn the_command_line_finds_findings_genes_and_actions() {

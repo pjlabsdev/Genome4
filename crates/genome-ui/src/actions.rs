@@ -212,7 +212,8 @@ impl App {
                 let s = sample()?;
                 ok(!s.alive, "gate-running")?;
                 ok(s.file.is_some(), "start-no-input")?;
-                ok(!s.run.as_ref().is_some_and(Run::complete), "gate-complete")?;
+                let all = |r: &Run| r.complete() && r.skipped() == 0;
+                ok(!s.run.as_ref().is_some_and(all), "gate-complete")?;
                 ok(self.program.is_some(), "program-missing")
             }
             Cmd::Stop => {
