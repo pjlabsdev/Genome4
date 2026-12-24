@@ -20,6 +20,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [Überblick](ueberblick.md): was Genome 4.0 ist, Grundsätze, Stand aller Bausteine
 - [Bauen und Starten](bauen-und-starten.md)
 - [Die App](app.md): Oberfläche für macOS, Linux und Windows
+- [Installationspakete](pakete.md): ein Paket je System mit allen Werkzeugen, Aufbau, Bau, Prüfung
 - [Architektur](architektur.md): Crates, Schichten, Regeln für macOS, Linux und Windows
 - [Validierung](validierung.md): wie eine Aussage belegt wird
 - [Protokollierung](protokollierung.md): Lauf-Protokoll lesen, Fehler finden
@@ -75,6 +76,7 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [Sortier-Teil `*.gcsort`](formate/gcsort.md)
 - [Überblick über eine BAM `genome.bamqc.v1`](formate/genome-bamqc-v1.md)
 - [Probe der App `genome.sample.v1`](formate/genome-sample-v1.md)
+- [Werkzeugliste `genome.tools.v1` und Paketinhalt `genome.tools-lock.v1`](formate/genome-tools.md)
 
 ### Messungen
 - [Verzeichnis der Messungen](messungen.md)

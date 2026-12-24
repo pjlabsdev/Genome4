@@ -30,6 +30,9 @@ Aufbau, Farben, Symbole und Bedienmuster stammen aus Mindfrei, der Gedankenkarte
 | Statusleiste | Fortschritt, Proben als Reiter, Zahl der Befunde, Umschalter der Ansichten, in der Karte der Zoomregler |
 | Datei | ganze Seite mit Start, neue Probe, Öffnen, Informationen, Berichte, Einstellungen. „Zurück“ oder Esc führt zur Probe |
 
+Das Programmsymbol liegt als SVG und PNG in `crates/genome-ui/symbol`: drei Chromosomenpaare in den
+Farben von PJ Labs. Die PNG-Dateien sind aus der SVG gerechnet.
+
 ## Ansichten
 
 | Ansicht | Inhalt |
