@@ -3240,7 +3240,7 @@ checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
 [[package]]
 name = "qc-wgs"
 version = "0.2.0"
-source = "git+https://github.com/pjlabsdev/qc-wgs?rev=acf91b97ef9231d915867766776c120a6f2a2e22#acf91b97ef9231d915867766776c120a6f2a2e22"
+source = "git+https://github.com/pjlabsdev/qc-wgs?rev=e1d6fe0d7e5cc82f1b74b069fd15eda0924a9a64#e1d6fe0d7e5cc82f1b74b069fd15eda0924a9a64"
 dependencies = [
  "serde_json",
 ]

@@ -11,7 +11,7 @@ publish = false
 [workspace.dependencies]
 libc = "0.2"
 # Zählt Probenqualität (Abdeckung, Lesequalität, Fingerabdruck); ohne `program` höchstens serde_json
-qc-wgs = { git = "https://github.com/pjlabsdev/qc-wgs", rev = "acf91b97ef9231d915867766776c120a6f2a2e22", default-features = false }
+qc-wgs = { git = "https://github.com/pjlabsdev/qc-wgs", rev = "e1d6fe0d7e5cc82f1b74b069fd15eda0924a9a64", default-features = false }
 noodles = { version = "0.119", features = ["bam", "sam", "bgzf"] }
 gcio = { package = "gc-io", git = "https://github.com/pjlabsdev/gc-io", rev = "605aff3e3a2f356ac455bca01b318da16ee01c3c", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
