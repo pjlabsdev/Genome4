@@ -9,7 +9,7 @@ use crate::format::{Tr, moment};
 use crate::report::certainty_name;
 use crate::sample::{Loaded, Opened, step_name};
 use crate::theme::{bold, color, palette};
-use crate::variants::{self, Cell, Filter, VariantsState};
+use crate::variants::{self, Cell, Filter, Has, VariantsState};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{self, RichText, ScrollArea, Ui, vec2};
 use genome_engine::genes::Region;
@@ -31,7 +31,7 @@ enum Side {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Mode {
+pub(crate) enum Mode {
     #[default]
     Findings,
     Variants,
@@ -138,10 +138,6 @@ impl CompareState {
         self.follow(samples);
     }
 
-    pub fn has_earlier(&self) -> bool {
-        !self.earlier.is_empty()
-    }
-
     /// Zahl der Aussagen, die im jüngsten früheren Stand anders lauteten, und dieser Stand.
     pub fn news(&self, parts: &[Loaded]) -> Option<(usize, &Rc<Sample>)> {
         let changed = twins(parts, &self.latest.as_ref()?.parts)
@@ -181,13 +177,13 @@ impl CompareState {
     }
 
     pub fn shows_variants(&self) -> bool {
-        self.mode != Mode::Findings && self.other.is_some()
+        self.shown_mode() != Mode::Findings && self.other.is_some()
     }
 
     /// Gewählte Variante, aus der Probe, die sie hat.
     pub fn picked<'a>(&'a self, first: &'a VariantsState) -> Option<&'a Variant> {
         let list = |s: &'a VariantsState, i: usize| s.list()?.0.list.get(i);
-        if self.mode == Mode::Family {
+        if self.shown_mode() == Mode::Family {
             return list(first, self.family.picked?);
         }
         match *self.pairs.as_ref()?.1.get(self.picked?)? {
@@ -223,83 +219,188 @@ fn choice(
     chosen
 }
 
-pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
-    let Some(o) = &mut app.opened else { return };
-    w::title(ui, &tr.t("tab-compare"), "");
-    // Frühere Stände stehen als eigene Einträge vor den anderen Proben.
+/// Womit sich die offene Probe vergleichen lässt: ihre früheren Stände, dann die anderen Proben.
+fn others(app: &App, tr: Tr) -> (Vec<Rc<Sample>>, usize) {
+    let Some(o) = &app.opened else {
+        return (Vec::new(), 0);
+    };
     let named = |e: &Rc<Sample>| {
         Rc::new(Sample {
             name: state_name(tr, e),
             ..(**e).clone()
         })
     };
-    let mut samples: Vec<Rc<Sample>> = o.compare.earlier.iter().map(named).collect();
-    let states = samples.len();
-    samples.extend(app.samples.iter().filter(|x| x.dir != s.dir).cloned());
-    let find = |dir: &Option<PathBuf>| samples.iter().find(|x| Some(&x.dir) == dir.as_ref());
-    let dir = |x: &Option<Box<Opened>>| x.as_ref().map(|x| x.dir.clone());
-    let (other, parent) = (dir(&o.compare.other), dir(&o.compare.family.parent));
-    let (second, third) = (find(&other).cloned(), find(&parent).cloned());
-    let past = samples[..states]
-        .iter()
-        .any(|x| Some(&x.dir) == other.as_ref());
-    if past && o.compare.mode == Mode::Family {
-        o.compare.mode = Mode::Findings;
+    let mut all: Vec<Rc<Sample>> = o.compare.earlier.iter().map(named).collect();
+    let states = all.len();
+    all.extend(app.samples.iter().filter(|x| x.dir != o.dir).cloned());
+    (all, states)
+}
+
+/// Was im Menüband geändert wurde.
+pub(crate) enum Change {
+    Other(PathBuf),
+    Parent(PathBuf),
+    Mode(Mode),
+    OnlyDifferences(bool),
+    Filter(Filter),
+}
+
+pub(crate) fn change(app: &mut App, c: Change) {
+    let Some(o) = &mut app.opened else { return };
+    let state = &mut o.compare;
+    match c {
+        Change::Other(dir) => state.choose(&dir, &app.samples),
+        Change::Parent(dir) => state.choose_parent(&dir, &app.samples),
+        Change::Mode(m) => state.mode = m,
+        Change::OnlyDifferences(on) => state.all_findings = !on,
+        Change::Filter(f) => state.filter = f,
     }
-    let others: Vec<&Rc<Sample>> = samples.iter().collect();
-    let mut chosen = None;
-    let mut chosen_parent = None;
-    ui.horizontal_wrapped(|ui| {
-        let (label, empty) = (tr.t("compare-other"), tr.t("compare-choose"));
-        chosen = choice(ui, label, empty, &others, other.as_deref());
-        if second.is_some() {
-            for (mode, key) in [
-                (Mode::Findings, "tab-findings"),
-                (Mode::Variants, "tab-variants"),
-                (Mode::Family, "compare-family"),
-            ] {
-                if !past || mode != Mode::Family {
-                    ui.radio_value(&mut o.compare.mode, mode, tr.t(key));
-                }
+}
+
+impl CompareState {
+    fn is_past(&self) -> bool {
+        let other = self.other.as_ref();
+        other.is_some_and(|o| self.earlier.iter().any(|e| e.dir == o.dir))
+    }
+
+    /// Gezeigter Inhalt; ein früherer Stand ist kein Elternteil.
+    fn shown_mode(&self) -> Mode {
+        match self.mode {
+            Mode::Family if self.is_past() => Mode::Findings,
+            m => m,
+        }
+    }
+}
+
+/// Auswahl der Proben im Menüband, untereinander.
+pub(crate) fn pickers(app: &App, ui: &mut Ui, tr: Tr) -> Option<Change> {
+    let state = &app.opened.as_ref()?.compare;
+    let (all, states) = others(app, tr);
+    let all: Vec<&Rc<Sample>> = all.iter().collect();
+    let other = state.other.as_ref().map(|x| &*x.dir);
+    let mut change = None;
+    let empty = || tr.t("compare-choose");
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        let label = tr.t("compare-other");
+        change = choice(ui, label, empty(), &all, other).map(Change::Other);
+        if other.is_some() && state.shown_mode() == Mode::Family {
+            let rest = all[states..].iter().copied();
+            let rest: Vec<_> = rest.filter(|x| Some(&*x.dir) != other).collect();
+            let parent = state.family.parent.as_ref().map(|x| &*x.dir);
+            if let Some(d) = choice(ui, tr.t("family-parent"), empty(), &rest, parent) {
+                change = Some(Change::Parent(d));
             }
         }
     });
-    let jump = match second {
-        Some(b) => match o.compare.mode {
-            Mode::Findings => {
-                let now = tr.t("history-now");
-                let first = if past { &now } else { &s.name };
-                findings_view(ui, tr, o, s, [first, &b.name], past);
-                None
-            }
-            Mode::Variants => variants_view(ui, tr, o, s, &b, past),
-            Mode::Family => {
-                let rest = others[states..].iter().copied();
-                let rest: Vec<_> = rest.filter(|x| x.dir != b.dir).collect();
-                ui.horizontal_wrapped(|ui| {
-                    let (label, empty) = (tr.t("family-parent"), tr.t("compare-choose"));
-                    chosen_parent = choice(ui, label, empty, &rest, parent.as_deref());
-                });
-                if let Some(c) = third {
-                    family_view(ui, tr, o, [s, &b, &c])
-                } else {
-                    let args = [("child", &*s.name), ("name", &*b.name)];
-                    w::muted(ui, &tr.f("family-text", &args));
-                    None
-                }
-            }
-        },
-        None => {
+    change
+}
+
+/// Der Inhalt des Vergleichs für die drei Schaltflächen im Menüband: Name, ob er gerade geht und
+/// ob er zu sehen ist.
+pub(crate) fn modes(app: &App) -> [(Mode, &'static str, bool, bool); 3] {
+    let state = app.opened.as_ref().map(|o| &o.compare);
+    let ready = state.is_some_and(|c| c.other.is_some());
+    let past = state.is_some_and(CompareState::is_past);
+    let now = state.map(CompareState::shown_mode);
+    [
+        (Mode::Findings, "tab-findings"),
+        (Mode::Variants, "tab-variants"),
+        (Mode::Family, "compare-family"),
+    ]
+    .map(|(m, key)| {
+        let enabled = ready && !(past && m == Mode::Family);
+        (m, key, enabled, ready && now == Some(m))
+    })
+}
+
+/// Filter zum gezeigten Inhalt.
+pub(crate) fn filters(app: &App, ui: &mut Ui, tr: Tr) -> Option<Change> {
+    let o = app.opened.as_ref()?;
+    let state = &o.compare;
+    let mode = state.shown_mode();
+    if mode == Mode::Findings {
+        let mut only = !state.all_findings;
+        let ready = state.other.is_some();
+        let mut changed = false;
+        crate::ribbon::choices(ui, |ui| {
+            let text = tr.t("compare-differences");
+            let r = ui.add_enabled(ready, egui::Checkbox::new(&mut only, text));
+            changed = r.changed();
+        });
+        return changed.then_some(Change::OnlyDifferences(only));
+    }
+    let has = |v: &VariantsState| Some(Has::of(v.list()?.0));
+    let second = || has(&state.other.as_ref()?.variants);
+    // In einer Familie zählen die Angaben beim Kind.
+    let has = match mode {
+        Mode::Family => has(&o.variants),
+        _ => has(&o.variants).and_then(|a| Some(a.and(second()?))),
+    };
+    variants::filters(ui, tr, has, &state.filter).map(Change::Filter)
+}
+
+pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
+    let (samples, states) = others(app, tr);
+    let Some(o) = &mut app.opened else { return };
+    let find = |x: &Option<Box<Opened>>| {
+        let dir = &x.as_ref()?.dir;
+        samples.iter().find(|x| x.dir == *dir).cloned()
+    };
+    let (second, third) = (find(&o.compare.other), find(&o.compare.family.parent));
+    let past = o.compare.is_past();
+    let Some(b) = second else {
+        w::title(ui, &tr.t("tab-compare"), "");
+        let mut chosen = None;
+        if samples.is_empty() {
+            w::muted(ui, &tr.t("compare-none"));
+        } else {
             w::muted(ui, &tr.t("compare-text"));
+            ui.add_space(6.0);
+            ScrollArea::vertical()
+                .id_salt("vergleich-auswahl")
+                .show(ui, |ui| {
+                    w::page_keys(ui);
+                    ui.set_max_width(ui.available_width().min(780.0));
+                    for (i, x) in samples.iter().enumerate() {
+                        if i == states && states > 0 {
+                            ui.add_space(8.0);
+                        }
+                        if crate::file::sample_tile(ui, tr, x, &x.name).clicked() {
+                            chosen = Some(x.dir.clone());
+                        }
+                    }
+                });
+        }
+        if let Some(dir) = chosen {
+            change(app, Change::Other(dir));
+        }
+        return;
+    };
+    let mode = o.compare.shown_mode();
+    let mut names = vec![&*s.name, &*b.name];
+    if mode == Mode::Family {
+        names.extend(third.as_ref().map(|x| &*x.name));
+    }
+    w::title(ui, &tr.t("tab-compare"), &names.join(" · "));
+    let jump = match mode {
+        Mode::Findings => {
+            let now = tr.t("history-now");
+            let first = if past { &now } else { &s.name };
+            findings_view(ui, tr, o, s, [first, &b.name], past);
             None
         }
+        Mode::Variants => variants_view(ui, tr, o, s, &b, past),
+        Mode::Family => {
+            if let Some(c) = third {
+                family_view(ui, tr, o, [s, &b, &c])
+            } else {
+                let args = [("child", &*s.name), ("name", &*b.name)];
+                w::muted(ui, &tr.f("family-text", &args));
+                None
+            }
+        }
     };
-    if let Some(dir) = chosen {
-        o.compare.choose(&dir, &app.samples);
-    }
-    if let Some(dir) = chosen_parent {
-        o.compare.choose_parent(&dir, &app.samples);
-    }
     if let Some(r) = jump {
         crate::map::jump(o, r);
     }
@@ -389,17 +490,14 @@ fn findings_view(ui: &mut Ui, tr: Tr, o: &mut Opened, s: &Sample, names: [&str; 
         let all = tools.iter().flat_map(|t| &t.3);
         all.filter(|l| l.alike == k).count().to_string()
     };
-    ui.horizontal_wrapped(|ui| {
-        let mut only = !c.all_findings;
-        ui.checkbox(&mut only, tr.t("compare-differences"));
-        c.all_findings = !only;
+    {
         let args = [
             ("different", &*count(Alike::Different)),
             ("numbers", &*count(Alike::Numbers)),
             ("same", &*count(Alike::Same)),
         ];
         w::small(ui, &tr.f("compare-count", &args));
-    });
+    }
     let all = c.all_findings;
     let p = palette(ui);
     w::sheet(ui, |ui| {
@@ -566,13 +664,7 @@ fn variants_view(
             ui.radio_value(&mut c.side, side, text);
         }
     });
-    // Die Schalter für Häufigkeit und ClinVar gelten nur, wenn beide Dateien die Angaben haben.
-    let poorer = if a.has_frequency && a.has_clinvar {
-        b
-    } else {
-        a
-    };
-    variants::filters(ui, tr, poorer, &mut c.filter);
+    variants::search(ui, tr, Has::of(a).and(Has::of(b)), &mut c.filter);
     let known = c.shown.as_ref();
     if known.is_none_or(|(side, f, _)| *side != c.side || *f != c.filter) {
         let wanted = variants::wanted(&c.filter, a.has_frequency && b.has_frequency);
@@ -744,7 +836,7 @@ fn family_view(ui: &mut Ui, tr: Tr, o: &mut Opened, samples: [&Sample; 3]) -> Op
         }
     });
     let filter = &mut o.compare.filter;
-    variants::filters(ui, tr, c, filter);
+    variants::search(ui, tr, Has::of(c), filter);
     let known = f.shown.as_ref();
     if known.is_none_or(|(from, x, _)| *from != f.from || x != filter) {
         let wanted = variants::wanted(filter, c.has_frequency);

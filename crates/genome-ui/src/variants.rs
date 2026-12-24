@@ -75,7 +75,7 @@ impl Drop for Source {
 #[derive(Default)]
 pub(crate) struct VariantsState {
     source: Option<Source>,
-    filter: Filter,
+    pub filter: Filter,
     shown: Option<(Filter, Vec<usize>)>,
     picked: Option<usize>,
 }
@@ -341,7 +341,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     let Some(Ok(all)) = state.source.as_ref().and_then(|x| x.answer.as_ref()) else {
         return;
     };
-    filters(ui, tr, all, &mut state.filter);
+    search(ui, tr, Has::of(all), &mut state.filter);
     if state.shown.as_ref().is_none_or(|(f, _)| *f != state.filter) {
         state.shown = Some((state.filter.clone(), choose(all, &state.filter)));
     }
@@ -412,7 +412,8 @@ impl Cell {
     }
 }
 
-pub(crate) fn filters(ui: &mut Ui, tr: Tr, all: &Variants, f: &mut Filter) {
+/// Suchfeld über der Liste, daneben die Auswahl, die im Menüband gilt.
+pub(crate) fn search(ui: &mut Ui, tr: Tr, has: Has, f: &mut Filter) {
     ui.horizontal_wrapped(|ui| {
         let hint = tr.t("variants-search");
         ui.add(
@@ -422,33 +423,88 @@ pub(crate) fn filters(ui: &mut Ui, tr: Tr, all: &Variants, f: &mut Filter) {
                 .desired_width(200.0),
         )
         .accessible_name(hint);
-        for (c, key, hint, on) in [
-            (
-                Choice::Pathogenic,
-                "variants-pathogenic",
-                "variants-pathogenic-hint",
-                all.has_clinvar,
-            ),
-            (Choice::High, "variants-high", "variants-high-hint", true),
-            (Choice::Protein, "variants-protein", "", true),
-            (Choice::All, "variants-all", "", true),
-        ] {
-            let r = ui.add_enabled(on, egui::RadioButton::new(f.choice == c, tr.t(key)));
-            if r.clicked() {
-                f.choice = c;
-            }
-            if !hint.is_empty() {
+        let mut now = tr.t(f.choice.label());
+        if f.rare && has.frequency {
+            now += &format!(" · {}", tr.t("variants-rare"));
+        }
+        w::small(ui, &tr.f("variants-now", &[("what", &now)]));
+    });
+}
+
+/// Welche Angaben die Annotation enthält; ohne sie geht der Filter dazu nicht.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Has {
+    clinvar: bool,
+    frequency: bool,
+}
+
+impl Has {
+    pub fn of(v: &Variants) -> Has {
+        Has {
+            clinvar: v.has_clinvar,
+            frequency: v.has_frequency,
+        }
+    }
+
+    /// Ein Vergleich braucht die Angabe auf beiden Seiten.
+    pub fn and(self, other: Has) -> Has {
+        Has {
+            clinvar: self.clinvar && other.clinvar,
+            frequency: self.frequency && other.frequency,
+        }
+    }
+}
+
+impl Choice {
+    /// Spalten im Menüband.
+    const COLUMNS: [[Choice; 2]; 2] = [
+        [Choice::Pathogenic, Choice::High],
+        [Choice::Protein, Choice::All],
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Choice::Pathogenic => "variants-pathogenic",
+            Choice::High => "variants-high",
+            Choice::Protein => "variants-protein",
+            Choice::All => "variants-all",
+        }
+    }
+}
+
+/// Die Filter als Gruppe im Menüband; `has` fehlt, solange keine Liste da ist. Gibt den neuen
+/// Filter zurück, wenn einer angeklickt wurde.
+pub(crate) fn filters(ui: &mut Ui, tr: Tr, has: Option<Has>, f: &Filter) -> Option<Filter> {
+    let mut new = f.clone();
+    let any = has.is_some();
+    let has = has.unwrap_or_default();
+    for two in Choice::COLUMNS {
+        crate::ribbon::choices(ui, |ui| {
+            for c in two {
+                let on = any && (c != Choice::Pathogenic || has.clinvar);
+                let r = ui.add_enabled(on, egui::RadioButton::new(f.choice == c, tr.t(c.label())));
+                if r.clicked() {
+                    new.choice = c;
+                }
+                let hint = match c {
+                    Choice::Pathogenic => "variants-pathogenic-hint",
+                    Choice::High => "variants-high-hint",
+                    _ => continue,
+                };
                 r.on_hover_text(tr.t(hint));
             }
-        }
-        let mut rare = f.rare && all.has_frequency;
+        });
+    }
+    crate::ribbon::choices(ui, |ui| {
+        let mut rare = f.rare && (has.frequency || !any);
         let label = tr.t("variants-rare");
-        let r = ui.add_enabled(all.has_frequency, egui::Checkbox::new(&mut rare, label));
+        let r = ui.add_enabled(has.frequency, egui::Checkbox::new(&mut rare, label));
         if r.changed() {
-            f.rare = rare;
+            new.rare = rare;
         }
         r.on_hover_text(tr.t("variants-rare-hint"));
     });
+    (new != *f).then_some(new)
 }
 
 /// Spalten der Variante: Überschrift und Breite; die Genotypen der Proben folgen.

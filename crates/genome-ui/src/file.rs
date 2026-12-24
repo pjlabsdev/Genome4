@@ -1,7 +1,7 @@
 //! Bereich „Datei“ wie in Mindfrei: links die Seiten, rechts der Inhalt. Er ersetzt Menüband und
 //! Arbeitsfläche, bis „Zurück“ oder Esc zur Probe führt.
 
-use crate::actions::{Cmd, overall_report};
+use crate::actions::Cmd;
 use crate::app::{App, FilePage, paint_sample, status_text};
 use crate::format::{Tr, short_path};
 use crate::icons::{self, Icon};
@@ -13,7 +13,7 @@ use eframe::egui::{
     self, Align, Align2, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Response, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui, accesskit::Role, vec2,
 };
-use genome_engine::run::{self, State};
+use genome_engine::library::Sample;
 
 const NAV: f32 = 196.0;
 const CONTENT: f32 = 780.0;
@@ -25,7 +25,6 @@ impl FilePage {
             FilePage::New => Icon::New,
             FilePage::Open => Icon::Open,
             FilePage::Info => Icon::Info,
-            FilePage::Reports => Icon::Report,
             FilePage::Data => Icon::Data,
             FilePage::Settings => Icon::Settings,
         }
@@ -37,7 +36,6 @@ impl FilePage {
             FilePage::New => "new-sample",
             FilePage::Open => "file-open",
             FilePage::Info => "file-info",
-            FilePage::Reports => "file-reports",
             FilePage::Data => "data-folder",
             FilePage::Settings => "settings",
         }
@@ -79,7 +77,6 @@ pub(crate) fn show(app: &mut App, root: &mut Ui, page: FilePage) {
             ui.painter().hline(x, y, Stroke::new(1.0, color(p.line)));
             ui.add_space(8.0);
             entry(ui, FilePage::Info, sample);
-            entry(ui, FilePage::Reports, sample);
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                 if item(ui, Icon::Close, &tr.t("quit"), None, true).clicked() {
                     run = Some(Cmd::Quit);
@@ -119,7 +116,6 @@ pub(crate) fn show(app: &mut App, root: &mut Ui, page: FilePage) {
                             FilePage::New => new_sample::show(app, ui),
                             FilePage::Open => open(app, ui, tr, &mut run),
                             FilePage::Info => info(app, ui, tr, &mut run),
-                            FilePage::Reports => reports(app, ui, tr, &mut run),
                             FilePage::Data => data::show(app, ui),
                             FilePage::Settings => settings::show(app, ui),
                         }
@@ -171,14 +167,14 @@ fn item(ui: &mut Ui, icon: Icon, name: &str, on: Option<bool>, enabled: bool) ->
     resp
 }
 
-fn section(ui: &mut Ui, text: &str) {
+pub(crate) fn section(ui: &mut Ui, text: &str) {
     ui.add_space(14.0);
     ui.label(RichText::new(text).font(bold(15.0)));
     ui.add_space(4.0);
 }
 
 /// Breite Zeile mit Symbol, Name und Erklärung.
-fn tile(ui: &mut Ui, icon: Icon, name: &str, text: &str) -> Response {
+pub(crate) fn tile(ui: &mut Ui, icon: Icon, name: &str, text: &str) -> Response {
     let (r, resp) = tile_ground(ui, name, text);
     let ink = color(palette(ui).text);
     icons::paint(
@@ -262,6 +258,18 @@ fn missing(app: &mut App, ui: &mut Ui, tr: Tr) {
     }
 }
 
+/// Zeile einer Probe: Zustand, Name, Eingabe und Ordner.
+pub(crate) fn sample_tile(ui: &mut Ui, tr: Tr, s: &Sample, name: &str) -> Response {
+    let mut text = vec![status_text(tr, s)];
+    if let Some(f) = &s.file {
+        text.push(tr.t(&format!("input-kind-{}", f.input.id())));
+    }
+    text.push(short_path(&s.dir, 60));
+    let (r, resp) = tile_ground(ui, name, &text.join(" · "));
+    paint_sample(ui, r.left_center() + vec2(30.0, 0.0), s);
+    resp
+}
+
 fn samples(app: &mut App, ui: &mut Ui, tr: Tr) {
     missing(app, ui, tr);
     if app.loaded && app.samples.is_empty() && app.missing.is_empty() {
@@ -269,14 +277,7 @@ fn samples(app: &mut App, ui: &mut Ui, tr: Tr) {
     }
     let mut chosen = None;
     for s in &app.samples {
-        let mut text = vec![status_text(tr, s)];
-        if let Some(f) = &s.file {
-            text.push(tr.t(&format!("input-kind-{}", f.input.id())));
-        }
-        text.push(short_path(&s.dir, 60));
-        let (r, resp) = tile_ground(ui, &s.name, &text.join(" · "));
-        paint_sample(ui, r.left_center() + vec2(30.0, 0.0), s);
-        if resp.clicked() {
+        if sample_tile(ui, tr, s, &s.name).clicked() {
             chosen = Some(s.dir.clone());
         }
     }
@@ -305,46 +306,5 @@ fn info(app: &mut App, ui: &mut Ui, tr: Tr, run: &mut Option<Cmd>) {
                 w::code(ui, format!("{} {v}", x.tool).trim());
             });
         }
-    }
-}
-
-fn reports(app: &mut App, ui: &mut Ui, tr: Tr, run: &mut Option<Cmd>) {
-    let Some(s) = app.current() else { return };
-    let mut target = None;
-    if overall_report(&s).is_some() {
-        let text = tr.t("open-report-hint");
-        if tile(ui, Icon::Report, &tr.t("open-report"), &text).clicked() {
-            *run = Some(Cmd::Report);
-        }
-    } else {
-        w::muted(ui, &tr.t("gate-no-report"));
-    }
-    let pages: Vec<_> = s
-        .run
-        .iter()
-        .flat_map(|r| &r.steps)
-        .filter(|x| x.state == State::Done && x.id != "report")
-        .filter_map(|x| {
-            let p = run::resolve(&s.dir, x.files.html.as_ref()?)?;
-            p.is_file().then_some((x, p))
-        })
-        .collect();
-    if !pages.is_empty() {
-        section(ui, &tr.t("file-single"));
-    }
-    for (x, path) in pages {
-        let v = x.version.as_deref().unwrap_or("");
-        let text = format!("{} {v}", x.tool);
-        if tile(ui, Icon::WebPage, &step_name(tr, x), text.trim()).clicked() {
-            target = Some(path);
-        }
-    }
-    section(ui, &tr.t("folder"));
-    let text = short_path(&s.dir, 90);
-    if tile(ui, Icon::Folder, &tr.t("show-folder"), &text).clicked() {
-        *run = Some(Cmd::Folder);
-    }
-    if let Some(t) = target {
-        app.open_external(t);
     }
 }

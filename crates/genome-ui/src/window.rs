@@ -340,21 +340,6 @@ pub(crate) fn status_bar(app: &mut App, root: &mut Ui) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
                     zoom(app, ui, &mut run);
-                    for t in Tab::ALL.into_iter().rev() {
-                        let c = Cmd::View(t);
-                        let (r, resp) = ui.allocate_exact_size(vec2(26.0, 20.0), Sense::click());
-                        let on = app.is_on(c);
-                        let name = tr.f("view-button", &[("name", &tr.t(t.label()))]);
-                        resp.widget_info(|| {
-                            egui::WidgetInfo::selected(Role::Button, true, on, &name)
-                        });
-                        w::button_ground(ui, r, &resp, on);
-                        let ink = color(if on { p.text } else { p.muted });
-                        icons::paint(ui.painter(), r.center(), 18.0, t.icon(), ink, true);
-                        if resp.on_hover_text(app.tip(ui.ctx(), c)).clicked() {
-                            run = Some(c);
-                        }
-                    }
                     ui.add_space(12.0);
                     if let (Some(o), Some(_)) = (&app.opened, app.current()) {
                         let n: usize = o

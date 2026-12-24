@@ -272,7 +272,7 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         );
         h.run_steps(3);
         h.get_by_label_contains(say("Map of chr6:29,9", "Karte von chr6:29,9"));
-        press(&mut h, say("View: Findings", "Ansicht: Befunde"));
+        tab(&mut h, say("Findings", "Befunde"));
         h.run_steps(3);
         // Messwerte, Herkunft und Validierung; von dort zu den Reads der Stelle.
         h.get_by_label_contains("rs429358").click();
@@ -289,7 +289,7 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         );
         h.run_steps(3);
         h.get_by_label_contains(say("Map of chr19:44,908,6", "Karte von chr19:44,908,6"));
-        press(&mut h, say("View: Findings", "Ansicht: Befunde"));
+        tab(&mut h, say("Findings", "Befunde"));
         h.run_steps(3);
         press(
             &mut h,
@@ -300,13 +300,16 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         );
         h.run_steps(3);
         picture(&mut h, &format!("hla-{code}"));
-        press(&mut h, say("All findings", "Alle Befunde"));
+        h.get_all_by_label(say("All findings", "Alle Befunde"))
+            .last()
+            .unwrap()
+            .click();
         h.run_steps(3);
         press(&mut h, say("APOE: Full result", "APOE: Ganzes Ergebnis"));
         h.run_steps(3);
         assert!(h.query_all_by_label_contains("Christchurch").count() > 0);
         picture(&mut h, &format!("apoe-{code}"));
-        press(&mut h, say("View: Analysis", "Ansicht: Analyse"));
+        tab(&mut h, say("Analysis", "Analyse"));
         h.run_steps(3);
         // Fehler mit Ursache und Abhilfe.
         h.get_by_label(if lang == Lang::En {
@@ -315,7 +318,7 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
             "Verwende die ganze BAM."
         });
         picture(&mut h, &format!("analyse-{code}"));
-        press(&mut h, say("View: Log", "Ansicht: Protokoll"));
+        press(&mut h, say("Log", "Protokoll"));
         wait(&mut h, "300 ");
         press(
             &mut h,
@@ -334,7 +337,10 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         picture(&mut h, &format!("protokoll-{code}"));
         for (r, name) in [
             (say("Findings", "Befunde"), "befunde"),
+            (say("Variants", "Varianten"), "varianten"),
             (say("Map", "Karte"), "karte"),
+            (say("Compare", "Vergleich"), "vergleich"),
+            (say("Report", "Bericht"), "bericht"),
             (say("View", "Ansicht"), "ansicht"),
         ] {
             tab(&mut h, r);
@@ -346,7 +352,6 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         picture(&mut h, &format!("datei-{code}"));
         for (page, name) in [
             (say("Information", "Informationen"), "info"),
-            (say("Reports", "Berichte"), "berichte"),
             (say("Settings", "Einstellungen"), "einstellungen"),
         ] {
             tab(&mut h, page);
@@ -356,7 +361,8 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         // Esc führt zurück zur Probe.
         h.key_press(eframe::egui::Key::Escape);
         h.run_steps(3);
-        h.get_by_label(say("View: Log", "Ansicht: Protokoll"));
+        // Das Register „Ansicht“ steht noch offen, dahinter der Bericht.
+        h.get_by_label(say("Overall report", "Gesamtbericht"));
     }
 }
 
@@ -563,7 +569,7 @@ fn a_real_run_from_file_to_findings() {
     press(&mut h, "Anlegen und starten");
     wait(&mut h, "Fertig, 8 ausgelassen");
     picture(&mut h, "echt-analyse");
-    press(&mut h, "Ansicht: Befunde");
+    tab(&mut h, "Befunde");
     wait(&mut h, "ε2/ε3");
     picture(&mut h, "echt-befunde");
 }
@@ -604,6 +610,46 @@ fn the_command_line_finds_findings_genes_and_actions() {
     assert!(h.query_by_label("Nothing found.").is_none());
 }
 
+/// Der Knopf rechts führt von der Analyse bis zum Bericht, Schritt für Schritt.
+#[test]
+fn one_button_leads_from_the_analysis_to_the_report() {
+    let home = Home::new("ablauf");
+    let dir = finished(&home);
+    let vcf = std::fs::read_to_string(data().join("varianten.vcf")).unwrap();
+    annotated(&dir, &vcf, None);
+    let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
+    wait(&mut h, "ε2/ε3");
+    let open_tab = |h: &Harness<'_, App>| {
+        let on = h.get_by(|n| {
+            n.role() == Role::Tab && n.toggled() == Some(eframe::egui::accesskit::Toggled::True)
+        });
+        on.accesskit_node().label().unwrap_or_default()
+    };
+    assert_eq!(open_tab(&h), "Findings");
+    press(&mut h, "Next: Variants");
+    wait(&mut h, "variants in all");
+    assert_eq!(open_tab(&h), "Variants");
+    // Das Menüband bietet an, was mit der gewählten Variante als Nächstes zu tun ist.
+    let on_map = |h: &Harness<'_, App>| h.get_by_label("On the map").accesskit_node().is_disabled();
+    assert!(on_map(&h));
+    h.get_by_label_contains("p.Cys282Tyr").click();
+    h.run_steps(3);
+    assert!(!on_map(&h));
+    press(&mut h, "On the map");
+    h.run_steps(3);
+    assert_eq!(open_tab(&h), "Map");
+    press(&mut h, "Next: Report");
+    h.run_steps(3);
+    assert_eq!(open_tab(&h), "Report");
+    h.get_by_label("Check before you pass it on");
+    picture(&mut h, "bericht-pruefen-en");
+    // Zurück zu genau den Befunden, die noch zu prüfen sind.
+    press(&mut h, "Partly certain: Show");
+    h.run_steps(3);
+    assert_eq!(open_tab(&h), "Findings");
+    h.get_by_label_contains("hidden");
+}
+
 /// Im kleinsten erlaubten Fenster bleibt alles bedienbar; ein Klick auf einen Befund öffnet dann
 /// das ganze Ergebnis, weil die Seitenleiste keinen Platz hat.
 #[test]
@@ -612,15 +658,28 @@ fn the_smallest_window() {
     finished(&home);
     let mut h = open(&home, some_program(&home), Lang::De, [760.0, 500.0]);
     wait(&mut h, "ε2/ε3");
-    for r in ["Befunde", "Karte", "Ansicht", "Hilfe", "Start"] {
+    for r in [
+        "Analyse",
+        "Varianten",
+        "Karte",
+        "Vergleich",
+        "Bericht",
+        "Ansicht",
+        "Befunde",
+    ] {
         tab(&mut h, r);
         h.run_steps(3);
         picture(&mut h, &format!("klein-{r}"));
     }
-    // Noch einmal auf das offene Register: das Band klappt ein.
-    tab(&mut h, "Start");
+    press(&mut h, "Menüband einklappen");
     h.run_steps(3);
     picture(&mut h, "klein-eingeklappt");
+    // Auch eingeklappt führen die Register durch die Ansichten.
+    tab(&mut h, "Bericht");
+    h.run_steps(3);
+    h.get_by_label("Gesamtbericht");
+    tab(&mut h, "Befunde");
+    h.run_steps(3);
     h.get_by_label_contains("ε2/ε3").click();
     h.run_steps(3);
     h.get_by_label("APOE aus dem Genom: rs429358, rs7412 und ε-Genotyp");
@@ -645,14 +704,7 @@ fn the_map_from_chromosomes_to_single_reads() {
         };
         let mut h = open(&home, set, lang, [1360.0, 860.0]);
         wait(&mut h, "ε2/ε3");
-        press(
-            &mut h,
-            if lang == Lang::En {
-                "View: Map"
-            } else {
-                "Ansicht: Karte"
-            },
-        );
+        press(&mut h, if lang == Lang::En { "Map" } else { "Karte" });
         h.run_steps(4);
         assert!(h.query_all_by_label_contains("HLA-A: A*01:01").count() > 0);
         picture(&mut h, &format!("karte-alle-{code}"));
@@ -767,10 +819,10 @@ fn what_changed_since_the_previous_run() {
         ));
         picture(&mut h, &format!("stand-hinweis-{code}"));
         // Ein früheres Ergebnis genügt für die Ansicht, eine zweite Probe gibt es hier nicht.
-        press(&mut h, word("View: Compare", "Ansicht: Vergleich"));
+        tab(&mut h, word("Compare", "Vergleich"));
         h.run_steps(3);
         h.get_by(|n| n.role() == Role::ComboBox);
-        press(&mut h, word("View: Findings", "Ansicht: Befunde"));
+        tab(&mut h, word("Findings", "Befunde"));
         h.run_steps(3);
         press(&mut h, word("Show changes", "Änderungen zeigen"));
         h.run_steps(3);
@@ -785,12 +837,13 @@ fn what_changed_since_the_previous_run() {
         );
         let family = word("Family", "Familie");
         assert!(
-            h.query_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(family))
-                .is_none()
+            h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(family))
+                .accesskit_node()
+                .is_disabled()
         );
         picture(&mut h, &format!("stand-befunde-{code}"));
         let variants = word("Variants", "Varianten");
-        h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(variants))
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(variants))
             .click();
         // Häufige Varianten zählen erst mit, wenn „selten“ aus ist.
         wait(
@@ -834,13 +887,13 @@ fn what_changed_in_a_real_genome() {
     let mut h = open(&home, some_program(&home), Lang::De, [1360.0, 860.0]);
     h.state_mut().open_folder(now);
     wait(&mut h, "ε2/ε3");
-    press(&mut h, "Ansicht: Vergleich");
+    tab(&mut h, "Vergleich");
     h.run_steps(3);
     h.get_by(|n| n.role() == Role::ComboBox).click();
     h.run_steps(3);
     h.get_by_label_contains("Ergebnis vom 01.12.2026").click();
     h.run_steps(3);
-    h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some("Varianten"))
+    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Varianten"))
         .click();
     wait(&mut h, " geändert, ");
     for (choice, name) in [
@@ -928,7 +981,7 @@ fn two_samples_side_by_side() {
         h.run_steps(3);
         assert_eq!(h.query_all_by_label_contains("HLA-B:").count(), 2);
         let variants = word("Variants", "Varianten");
-        h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(variants))
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(variants))
             .click();
         wait(&mut h, word(" in both, ", " in beiden, "));
         picture(&mut h, &format!("vergleich-varianten-{code}"));
@@ -994,7 +1047,7 @@ fn a_child_and_its_parents() {
         h.state_mut().open_folder(child.clone());
         wait(&mut h, "ε2/ε3");
         wait(&mut h, "HG004,");
-        press(&mut h, word("Compare", "Vergleich"));
+        tab(&mut h, word("Compare", "Vergleich"));
         h.run_steps(3);
         let combo = |h: &mut Harness<App>, label: &'static str, name: &'static str| {
             h.get_by(|n| n.role() == Role::ComboBox && n.label().as_deref() == Some(label))
@@ -1080,11 +1133,11 @@ fn variants_from_the_list_to_the_map() {
         };
         let mut h = open(&home, set, lang, [1360.0, 860.0]);
         wait(&mut h, "ε2/ε3");
-        press(&mut h, word("View: Variants", "Ansicht: Varianten"));
+        tab(&mut h, word("Variants", "Varianten"));
         wait(&mut h, word("variants in all", "Insgesamt hat die Probe"));
         picture(&mut h, &format!("varianten-{code}"));
         if real.is_some() {
-            press(&mut h, word("View: Map", "Ansicht: Karte"));
+            tab(&mut h, word("Map", "Karte"));
             for (n, place) in ["chr13:32310000-32400000", "chr1:1-248956422"]
                 .into_iter()
                 .enumerate()
@@ -1175,7 +1228,8 @@ fn pictures_of_a_real_sample() {
             h.run_steps(3);
             let name = t.trim_end_matches(full).replace(' ', "-");
             picture(&mut h, &format!("probe-{name}-{code}"));
-            press(&mut h, if en { "All findings" } else { "Alle Befunde" });
+            let all = if en { "All findings" } else { "Alle Befunde" };
+            h.get_all_by_label(all).last().unwrap().click();
             h.run_steps(3);
         }
         // Rechts daneben, worauf ein Befund beruht.
@@ -1186,14 +1240,14 @@ fn pictures_of_a_real_sample() {
             picture(&mut h, &format!("probe-beweis-{name}-{code}"));
         }
         for (view, name) in [
-            ("View: Analysis", "analyse"),
-            ("View: Variants", "varianten"),
-            ("View: Map", "karte"),
+            ("Analysis", "analyse"),
+            ("Variants", "varianten"),
+            ("Map", "karte"),
         ] {
             let de = match name {
-                "analyse" => "Ansicht: Analyse",
-                "varianten" => "Ansicht: Varianten",
-                _ => "Ansicht: Karte",
+                "analyse" => "Analyse",
+                "varianten" => "Varianten",
+                _ => "Karte",
             };
             press(&mut h, if en { view } else { de });
             h.run_steps(3);
@@ -1281,11 +1335,12 @@ fn how_fast_is_the_window() {
     wait(&mut h, ": Ganzes Ergebnis");
     println!("Befunde stehen nach {:.1?}", start.elapsed());
     let start = Instant::now();
-    press(&mut h, "Ansicht: Varianten");
+    tab(&mut h, "Varianten");
     wait(&mut h, "Insgesamt");
     println!("Varianten stehen nach {:.1?}", start.elapsed());
     for view in ["Analyse", "Protokoll", "Befunde", "Karte", "Varianten"] {
-        press(&mut h, &format!("Ansicht: {view}"));
+        // Das Protokoll ist eine Schaltfläche im Register Analyse.
+        press(&mut h, view);
         frames(&mut h, view, 60, 100);
     }
     press(&mut h, "Alle mit Wirkung oder in ClinVar");
@@ -1303,7 +1358,7 @@ fn how_fast_is_the_window() {
         frames(&mut h, "Buchstabe in der Suche", 3, 100);
     }
     h.key_press(Key::Escape);
-    press(&mut h, "Ansicht: Karte");
+    tab(&mut h, "Karte");
     h.run_steps(3);
     h.state_mut().search_map("BRCA2");
     h.run_steps(3);
@@ -1381,23 +1436,20 @@ fn everything_clickable_has_a_name_and_takes_the_focus() {
     let mut bad = Vec::new();
     check(&h, "Start", &mut bad);
     wait(&mut h, "ε2/ε3");
-    for view in ["Findings", "Variants", "Map", "Analysis", "Log"] {
-        press(&mut h, &format!("View: {view}"));
+    for view in [
+        "Findings", "Variants", "Map", "Compare", "Report", "View", "Analysis",
+    ] {
+        tab(&mut h, view);
         h.run_steps(5);
         check(&h, view, &mut bad);
     }
-    for name in ["Findings", "Map", "View", "Help", "File"] {
-        tab(&mut h, name);
-        h.run_steps(5);
-        check(&h, &format!("Register {name}"), &mut bad);
-    }
-    for page in [
-        "New sample",
-        "Settings",
-        "Reference data",
-        "Information",
-        "Reports",
-    ] {
+    press(&mut h, "Log");
+    h.run_steps(5);
+    check(&h, "Log", &mut bad);
+    tab(&mut h, "File");
+    h.run_steps(5);
+    check(&h, "File", &mut bad);
+    for page in ["New sample", "Settings", "Reference data", "Information"] {
         tab(&mut h, page);
         h.run_steps(5);
         check(&h, page, &mut bad);
@@ -1448,7 +1500,7 @@ fn what_is_uncertain_says_so() {
     press(&mut h, "Show the reasons");
     h.run_steps(3);
     h.get_by_label("Too few reads.");
-    press(&mut h, "View: Variants");
+    tab(&mut h, "Variants");
     wait(&mut h, "variants in all");
     h.get_by_label_contains("variant caller and not listed: 1.");
     h.get_by_label_contains("fewer than 10 reads");
@@ -1465,7 +1517,7 @@ fn what_is_uncertain_says_so() {
     h.run_steps(3);
     h.get_by_label("HFE p.Cys282Tyr, Amino acid change, ClinVar: Pathogenic, Uncertain");
     picture(&mut h, "karte-unsicher-en");
-    press(&mut h, "View: Variants");
+    tab(&mut h, "Variants");
     h.run_steps(3);
     h.get_by_label("Rare only (under 1 %)").click();
     h.run_steps(3);
@@ -1509,6 +1561,8 @@ fn one_analysis_at_a_time() {
     let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
     wait(&mut h, "HG003");
     h.state_mut().select(&dir);
+    h.run_steps(3);
+    tab(&mut h, "Analysis");
     h.run_steps(3);
     let start = h.get_all_by_label("Continue analysis").next().unwrap();
     assert!(start.accesskit_node().is_disabled());

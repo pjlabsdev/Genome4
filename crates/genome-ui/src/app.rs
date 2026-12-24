@@ -5,7 +5,7 @@ use crate::actions::{self, Cmd};
 use crate::command::{self, Command};
 use crate::format::Tr;
 use crate::new_sample::Draft;
-use crate::ribbon::{self, Register};
+use crate::ribbon;
 use crate::sample::{self, Opened, Tab};
 use crate::theme::{self, bold, color, palette};
 use crate::widgets::{self as w, Tone};
@@ -30,7 +30,6 @@ pub(crate) enum FilePage {
     New,
     Open,
     Info,
-    Reports,
     Data,
     Settings,
 }
@@ -51,7 +50,9 @@ pub struct App {
     pub(crate) loaded: bool,
     /// Offene Seite im Bereich „Datei“; `None`: die Probe ist zu sehen.
     pub(crate) file: Option<FilePage>,
-    pub(crate) register: Register,
+    /// Ansicht, bei der das Register „Ansicht“ aufgeschlagen wurde; wechselt sie, folgt ihr das
+    /// Menüband wieder.
+    pub(crate) view_register: Option<Tab>,
     /// Ausgeblendete Sicherheitsstufen der Befunde.
     pub(crate) hidden: Vec<Certainty>,
     /// Die Seitenleiste hat im Fenster Platz.
@@ -94,7 +95,7 @@ impl App {
             samples: Vec::new(),
             loaded: false,
             file: Some(FilePage::Start),
-            register: Register::default(),
+            view_register: None,
             hidden: Vec::new(),
             panel_fits: true,
             keys: false,
