@@ -200,11 +200,18 @@ fn progress_line(part: &str, line: &str) -> Option<Value> {
         &v
     };
     let (done, total) = (f["done"].as_f64()?, f["total"].as_f64()?);
+    let step = f["stage"]
+        .as_str()
+        .or(f["step"].as_str())
+        .or(f["stufe"].as_str());
+    let step = step.unwrap_or("");
+    // anno-wgs nennt beim Laden keine Einheit, es sind Bytes.
+    let unit = if step == "pack_download" { "bytes" } else { "" };
     Some(json!({
         "teil": part,
-        "stufe": f["stage"].as_str().or(f["step"].as_str()).or(f["stufe"].as_str()).unwrap_or(""),
+        "stufe": step,
         "done": done as u64, "total": total as u64,
-        "unit": f["unit"].as_str().unwrap_or(""), "eta_s": f["eta_s"],
+        "unit": f["unit"].as_str().unwrap_or(unit), "eta_s": f["eta_s"],
     }))
 }
 

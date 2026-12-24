@@ -135,6 +135,7 @@ pub fn get(dir: &Path, options: &GetOptions<'_>) -> Result<Vec<(Part, DataError)
     let _lock = lock(dir)?;
     let mut state = state::load(dir);
     let mut open = Vec::new();
+    let mut keep = 0;
     for &part in &options.parts {
         let s = part.status(dir, &state);
         if s.state == PartState::Ready {
@@ -144,10 +145,11 @@ pub fn get(dir: &Path, options: &GetOptions<'_>) -> Result<Vec<(Part, DataError)
                 json!({ "teil": part.id(), "version": s.version }),
             );
         } else {
+            keep += s.bytes_needed.unwrap_or(0);
             open.push(part);
         }
     }
-    check_space(dir, &open)?;
+    check_space(dir, &open, keep)?;
     let mut failed: Vec<(Part, DataError)> = Vec::new();
     for part in open {
         gc_log::info(
@@ -188,9 +190,9 @@ pub fn verify(dir: &Path) -> Result<Vec<(Part, DataError)>> {
     Ok(failed)
 }
 
-fn check_space(dir: &Path, parts: &[Part]) -> Result<()> {
+/// `keep`: Platz, den die fertigen Teile zusammen belegen.
+fn check_space(dir: &Path, parts: &[Part], keep: u64) -> Result<()> {
     // Zwischendateien eines Teils sind weg, bevor der nächste beginnt: es zählt die größte.
-    let keep: u64 = parts.iter().map(|p| p.final_bytes().unwrap_or(0)).sum();
     let temp = parts.iter().map(|p| p.temp_bytes()).max().unwrap_or(0);
     let present: u64 = parts.iter().map(|p| p.part_bytes(dir)).sum();
     let need = (keep + temp).saturating_sub(present);

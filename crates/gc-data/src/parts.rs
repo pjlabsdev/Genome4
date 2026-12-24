@@ -199,9 +199,7 @@ impl Part {
             s.note = Some(format!("Das Programm {name} fehlt"));
             return;
         };
-        if s.state == PartState::Missing {
-            return;
-        }
+        // Auch ohne Ordner fragen: so steht die Größe schon vor dem Laden fest.
         let folder = folder.to_string_lossy();
         let answer = match self {
             Part::Anno => tools::ask(
@@ -214,7 +212,9 @@ impl Part {
             if code == 0 {
                 s.state = PartState::Ready;
             }
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+            if self == Part::Loci {
+                s.bytes_needed = Some(s.bytes_present + missing_bytes(&text));
+            } else if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
                 s.bytes_needed = v["bytes_needed"].as_u64();
                 if let Some(x) = v["pack_version"].as_str() {
                     s.version = x.to_string();
@@ -297,7 +297,10 @@ impl Part {
                 Part::Anno => vec!["paket".as_ref(), "pruefen".as_ref(), folder.as_os_str()],
                 _ => vec!["setup".as_ref(), folder.as_os_str(), "--check".as_ref()],
             };
-            return tools::run(self.id(), &program, &args, &log, None);
+            return tools::run(self.id(), &program, &args, &log, None).map_err(|e| DataError {
+                action: format!("genome data get {} stellt den Teil wieder her", self.id()),
+                ..e
+            });
         }
         let Some(entry) = state.parts.get(self.id()).cloned() else {
             return Ok(());
@@ -328,6 +331,13 @@ impl Part {
         );
         Ok(())
     }
+}
+
+/// Zeilen `pfad<TAB>bytes<TAB>adresse` aus `loci-wgs setup DIR --check`: was noch zu laden ist.
+fn missing_bytes(text: &str) -> u64 {
+    text.lines()
+        .filter_map(|l| l.split('\t').nth(1)?.parse::<u64>().ok())
+        .sum()
 }
 
 fn self_missing(part: Part, dir: &Path, state: &State) -> bool {
@@ -771,6 +781,14 @@ mod tests {
         assert_eq!(get_index(&d, &build).unwrap_err().code, "DATEN.INDEX");
         assert!(!d.join(INDEX).exists());
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn missing_files_of_loci_are_summed_up() {
+        let text = "[setup] 2 of 44 files missing in x, 3 MB to download\n\
+                    mt/tree.xml\t1949319\thttps://a/b\ny/pos.txt\t681\thttps://a/c";
+        assert_eq!(missing_bytes(text), 1_950_000);
+        assert_eq!(missing_bytes(""), 0);
     }
 
     #[test]

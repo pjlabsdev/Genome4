@@ -1,7 +1,7 @@
 # `genome data`
 
-Stand: gebaut. Referenz, HLA und KIR sind in einem echten Lauf aus dem Netz geladen und gebaut
-(siehe Validierung). `anno` und `loci` hängen an den Programmen anno-wgs und loci-wgs.
+Stand: gebaut. Alle Teile sind in echten Läufen geladen oder gebaut, `anno` aus einem Ordner mit den Stücken,
+weil das Datenpaket noch nicht im Netz liegt (siehe Validierung).
 
 ## Zweck
 Lädt, prüft und baut alles, was Genome 4.0 neben dem Programm braucht: Referenz, Index,
@@ -51,8 +51,8 @@ genome data get all
 | `index` | `ref/GRCh38.gcfm` ([Format](../formate/gcfm.md)) | 7,8 GB | fq2bam |
 | `hla` | `hla/`: Datenbank von hla-wgs, Wiederholungsmaske, WMDA-Tabellen | 30 MB | hla |
 | `kir` | `kir/`: Datenbank von kir-wgs | 3,2 MB | kir |
-| `anno` | `anno/`: Datenpaket von anno-wgs | nennt anno-wgs | anno |
-| `loci` | `loci/`: Daten von loci-wgs | nennt loci-wgs | loci |
+| `anno` | `anno/`: Datenpaket von anno-wgs | 5,7 GB (nennt anno-wgs) | anno |
+| `loci` | `loci/`: Daten von loci-wgs | 25 MB (nennt loci-wgs) | loci |
 
 Beim Laden der Referenz sind zwischendurch bis zu 3,3 GB mehr belegt. Vor dem Laden wird der freie
 Platz geprüft.
@@ -85,7 +85,7 @@ wird in `GENOME_TOOLS`, dann im Ordner `tools` neben `genome`, dann neben `genom
 |---|---|
 | `id` | `ref`, `index`, `hla`, `kir`, `anno`, `loci` |
 | `state` | `missing` (nichts da), `partial` (angefangen, unvollständig oder ungeprüft), `ready`, `outdated` (fertig, aber ein anderer Stand als vorgesehen) |
-| `bytes_needed` | Platz des fertigen Teils; `null`, wenn nur das zuständige Programm es weiß |
+| `bytes_needed` | Platz des fertigen Teils; bei `anno` und `loci` nennt es das zuständige Programm (fehlt es: `null`); bei `loci` zählt für Fehlendes die Größe des Downloads |
 | `bytes_present` | belegter Platz, auch von Angefangenem |
 | `version`, `version_present` | vorgesehener und vorhandener Stand |
 | `source`, `license` | Herkunft und Lizenz |
@@ -119,6 +119,8 @@ wird in `GENOME_TOOLS`, dann im Ordner `tools` neben `genome`, dann neben `genom
 | Lauf nach 1,7 GB hart beendet, neu gestartet | setzt fort, SHA-256 stimmt |
 | Index: Bau über `genome data` gegen `genome index build` | gleiche SHA-256 |
 | HLA und KIR: Bau über `genome data` gegen den Aufruf der Programme von Hand | byte-gleich |
+| Annotationspaket (5,7 GB) aus einem Ordner, bei 1,2 GB hart beendet, neu gestartet | setzt fort, alle Prüfsummen stimmen |
+| loci-Daten aus dem Netz, danach ein Byte verändert | `status` und `verify` melden es, `get loci` stellt die Datei her |
 | Abgerissene Verbindung, späterer Lauf, Server ohne Bereiche, falsche Größe, tote Quelle | Tests in `gc-data` gegen einen Server auf dem eigenen Rechner |
 | Eine veränderte Base bei gleicher Dateigröße | `verify` findet sie (Test) |
 | Andere Referenz (fehlendes Contig, andere Länge, andere Basen) | abgelehnt, mit Ort (Test) |
@@ -127,13 +129,13 @@ Gemessen am 24.12.2026 in einem Linux-Container (4 Kerne, 15 GB). HLA und KIR zu
 der Index 26 Minuten.
 
 ## Grenzen
+- Das Annotationspaket ist noch nicht veröffentlicht. Bis dahin geht `anno` nur mit `--from ORDNER`.
 - Nur GRCh38. GRCh37 ist nicht vorgesehen.
 - Der Index-Bau braucht bis zu 12,3 GB Arbeitsspeicher (gemessen); unter 16 GB warnt das Programm.
 - Der Download braucht einen Prozessor mit AES, AVX2 und ADX (x86-64, etwa seit 2015) oder AES und SHA-2 (arm64).
   Ohne sie geht `ref` nur mit `--from`.
 - Wird `genome data` hart beendet, während ein Programm die HLA- oder KIR-Datenbank baut, kann dieses
   Programm noch bis zu seinem Ende weiterlaufen.
-- Die Platzprüfung kennt den Bedarf von `anno` und `loci` nicht; das prüfen deren Programme.
 
 ## Fehler und was zu tun ist
 Alle Kennungen mit `DATEN.` stehen unter [Ereignisse und Fehlercodes](../ereignisse-und-fehlercodes.md). Fast immer gilt:
