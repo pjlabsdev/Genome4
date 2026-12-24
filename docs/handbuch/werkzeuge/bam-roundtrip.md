@@ -24,7 +24,11 @@ identisch, `samtools quickcheck`, `samtools index` und eine Regionenabfrage ohne
 (über pysam) dient als unabhängiger Prüfer.
 
 ## Grenzen
-- Eine Probe, ein Aligner, nur gemappte Lesungen einer Region. Offen: ungemappte Lesungen, MGI, CRAM.
+- Eine Probe, ein Aligner, nur gemappte Lesungen einer Region. Offen: ungemappte Lesungen, MGI.
+- Seit dem Umstieg auf gc-io (24.12.2026) gehen die Sätze roh durch. Vorher rechnete noodles das
+  Feld `bin` neu; bei 1000G chr20 (2,9 Mio Sätze) wich es so an 15 Sätzen von der Eingabe und von
+  samtools ab. Jetzt ist der entpackte Inhalt gleich dem von `samtools view --no-PG -b`.
+- Eine CRAM als Eingabe wird gelesen und als BAM geschrieben.
 - Die Zeiten im Messdokument sind kein fairer Tempo-Vergleich.
 - Die komprimierte Datei ist nicht bytegleich mit der von samtools (anderer Kompressor), der
   Inhalt ist es.

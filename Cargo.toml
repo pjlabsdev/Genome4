@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 libc = "0.2"
 noodles = { version = "0.119", features = ["bam", "sam", "bgzf"] }
+gcio = { package = "gc-io", git = "https://github.com/pjlabsdev/gc-io", rev = "605aff3e3a2f356ac455bca01b318da16ee01c3c", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }

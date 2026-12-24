@@ -8,5 +8,6 @@ publish.workspace = true
 
 [dependencies]
 noodles.workspace = true
+gcio.workspace = true
 flate2.workspace = true
 thiserror.workspace = true
