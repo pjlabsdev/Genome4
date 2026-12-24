@@ -1,31 +1,35 @@
-//! Zustand der App, Seitenleiste und Wechsel zwischen den Ansichten.
+//! Zustand der App und Aufbau des Fensters: Titelleiste, Menüband, Arbeitsfläche, Eigenschaften,
+//! Statusleiste.
 
+use crate::actions::{self, Cmd};
 use crate::command::{self, Command};
 use crate::format::Tr;
-use crate::new_sample::{self, Draft};
-use crate::sample::{self, Opened};
-use crate::theme::{self, color, medium, palette};
+use crate::new_sample::Draft;
+use crate::ribbon::{self, Register};
+use crate::sample::{self, Opened, Tab};
+use crate::theme::{self, bold, color, palette};
 use crate::widgets::{self as w, Tone};
 use crate::work::{Msg, Pick, Work};
-use crate::{settings, work};
-use eframe::egui::{
-    self, Align, Context, CornerRadius, Frame, Layout, Margin, RichText, ScrollArea, Sense, Stroke,
-    Ui, vec2,
-};
+use crate::{file, panel, window, work};
+use eframe::egui::{self, Context, CornerRadius, Frame, Key, Margin, Stroke, Ui};
 use genome_engine::input;
 use genome_engine::launch::{self, Launch};
 use genome_engine::library::{Library, Sample};
-use genome_engine::run::State;
+use genome_engine::report::Certainty;
+use genome_engine::run::{self, State};
 use genome_engine::text::Lang;
 use genome_engine::tools::Tool;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Page {
-    Welcome,
+/// Seiten im Bereich „Datei“.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum FilePage {
+    Start,
     New,
-    Sample,
+    Open,
+    Info,
+    Reports,
     Settings,
 }
 
@@ -42,8 +46,18 @@ pub struct App {
     system_lang: Lang,
     pub(crate) samples: Vec<Rc<Sample>>,
     /// Die erste Liste ist da.
-    loaded: bool,
-    pub(crate) page: Page,
+    pub(crate) loaded: bool,
+    /// Offene Seite im Bereich „Datei“; `None`: die Probe ist zu sehen.
+    pub(crate) file: Option<FilePage>,
+    pub(crate) register: Register,
+    /// Ausgeblendete Sicherheitsstufen der Befunde.
+    pub(crate) hidden: Vec<Certainty>,
+    /// Die Seitenleiste hat im Fenster Platz.
+    pub(crate) panel_fits: bool,
+    /// Übersicht der Tasten.
+    pub(crate) keys: bool,
+    /// Probe, deren Reiter schon ins Bild gerollt wurde.
+    pub(crate) shown_page: Option<PathBuf>,
     pub(crate) draft: Draft,
     pub(crate) opened: Option<Opened>,
     pub(crate) program: Option<PathBuf>,
@@ -55,7 +69,7 @@ pub struct App {
 
 impl App {
     pub fn new(ctx: &Context, library: Library, system_lang: Lang) -> App {
-        theme::install(ctx);
+        theme::install(ctx, true);
         theme::choose(ctx, library.settings.theme);
         let mut app = App {
             work: Work::new(ctx, library.home.clone(), library.settings.clone()),
@@ -63,7 +77,12 @@ impl App {
             system_lang,
             samples: Vec::new(),
             loaded: false,
-            page: Page::Welcome,
+            file: Some(FilePage::Start),
+            register: Register::default(),
+            hidden: Vec::new(),
+            panel_fits: true,
+            keys: false,
+            shown_page: None,
             draft: Draft::default(),
             opened: None,
             program: None,
@@ -130,7 +149,7 @@ impl App {
         if self.opened.as_ref().is_none_or(|o| o.dir != dir) {
             self.opened = Some(Opened::new(dir));
         }
-        self.page = Page::Sample;
+        self.file = None;
         self.sync_reports();
     }
 
@@ -215,7 +234,7 @@ impl App {
         if paths.is_empty() {
             return;
         }
-        self.page = Page::New;
+        self.file = Some(FilePage::New);
         self.draft.set_files(paths, &self.library.samples_dir());
     }
 
@@ -233,7 +252,7 @@ impl App {
                 self.sync_reports();
                 // Nach dem Öffnen gleich zeigen, was gerade läuft, sonst die erste Probe.
                 if first
-                    && self.page == Page::Welcome
+                    && self.file == Some(FilePage::Start)
                     && let Some(s) = self.samples.first()
                 {
                     let dir = s.dir.clone();
@@ -256,7 +275,7 @@ impl App {
                 match what {
                     Pick::Input => return self.take_files(paths),
                     Pick::SampleFolder => return self.open_folder(first),
-                    Pick::Reference if self.page == Page::New => {
+                    Pick::Reference if self.file == Some(FilePage::New) => {
                         self.draft.reference = Some(first);
                         return;
                     }
@@ -280,84 +299,31 @@ impl App {
         );
     }
 
-    fn sidebar(&mut self, ui: &mut Ui) {
-        let tr = self.tr();
-        let p = palette(ui);
-        ui.add_space(4.0);
-        ui.label(RichText::new("Genome 4").font(medium(19.0)));
-        ui.add_space(8.0);
-        let new = egui::Button::new(tr.t("new-sample")).min_size(vec2(ui.available_width(), 36.0));
-        // Auf der Seite „Neue Probe“ und bei leerer Liste steht die wichtigste Handlung rechts.
-        if ui.add(new).clicked() {
-            if self.page != Page::New && self.draft.is_done() {
-                self.draft = Draft::default();
-            }
-            self.page = Page::New;
+    pub(crate) fn show_file(&mut self, page: FilePage) {
+        if page == FilePage::New && self.file != Some(page) && self.draft.is_done() {
+            self.draft = Draft::default();
         }
-        ui.add_space(6.0);
-        w::small(ui, &tr.t("samples"));
-        let bottom = 156.0;
-        let mut open = None;
-        ScrollArea::vertical()
-            .max_height((ui.available_height() - bottom).max(80.0))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                for s in &self.samples {
-                    let on = self.page == Page::Sample
-                        && self.opened.as_ref().is_some_and(|o| o.dir == s.dir);
-                    if sample_row(ui, tr, s, on) {
-                        open = Some(s.dir.clone());
-                    }
-                }
-                if self.loaded && self.samples.is_empty() {
-                    w::small(ui, &tr.t("no-samples"));
-                }
-            });
-        if let Some(d) = open {
-            self.select(&d);
-        }
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            ui.add_space(4.0);
-            w::small(ui, &tr.t("local-only"));
-            if ui
-                .add(egui::Button::new(tr.t("settings")).frame(false))
-                .clicked()
-            {
-                self.page = Page::Settings;
-            }
-            if ui
-                .add(egui::Button::new(tr.t("open-folder")).frame(false))
-                .clicked()
-            {
-                self.work
-                    .pick(Pick::SampleFolder, &tr.t("open-folder"), None);
-            }
-            let find = egui::Button::new(tr.t("cmd-open"))
-                .shortcut_text(command::shortcut_text())
-                .min_size(vec2(ui.available_width(), 0.0))
-                .frame(false);
-            if ui.add(find).clicked() {
-                self.command = Some(Command::default());
-            }
-            let y = ui.cursor().bottom() - 2.0;
-            ui.painter()
-                .hline(ui.max_rect().x_range(), y, Stroke::new(1.0, color(p.line)));
-        });
+        self.file = Some(page);
     }
 
-    fn welcome(&mut self, ui: &mut Ui) {
-        let tr = self.tr();
-        ui.add_space(40.0);
-        w::title(ui, &tr.t("welcome-title"));
-        w::muted(ui, &tr.t("welcome-text"));
-        ui.add_space(10.0);
-        if new_sample::drop_zone(ui, tr) {
-            self.pick_input();
+    /// Ansicht der offenen Probe; `None`, solange eine Seite im Bereich „Datei“ offen ist.
+    pub(crate) fn view(&self) -> Option<Tab> {
+        if self.file.is_some() {
+            return None;
         }
+        let (s, o) = (self.current()?, self.opened.as_ref()?);
+        Some(o.view(&s))
     }
 
-    fn notices(&mut self, ui: &mut Ui) {
+    /// Ergebnisseite des gezeigten Werkzeugs.
+    pub(crate) fn tool_page(&self) -> Option<PathBuf> {
+        let s = self.current()?;
+        let step = s.run.as_ref()?.step(self.opened.as_ref()?.tool.as_ref()?)?;
+        let html = (step.state == State::Done).then_some(step.files.html.as_ref()?)?;
+        run::resolve(&s.dir, html).filter(|p| p.is_file())
+    }
+
+    pub(crate) fn notices(&mut self, ui: &mut Ui) {
         let tr = self.tr();
         if let Some((tone, text)) = &self.notice {
             let mut close = false;
@@ -373,10 +339,10 @@ impl App {
             }
         }
         // Nur dort, wo das Programm für den nächsten Schritt fehlt.
-        let needed = match self.page {
-            Page::Welcome | Page::New => true,
-            Page::Settings => false,
-            Page::Sample => self.current().is_some_and(|s| {
+        let needed = match self.file {
+            Some(FilePage::Start | FilePage::New) => true,
+            Some(_) => false,
+            None => self.current().is_some_and(|s| {
                 !s.alive && s.file.is_some() && s.run.as_ref().is_none_or(|r| !r.complete())
             }),
         };
@@ -388,6 +354,31 @@ impl App {
                 }
             });
             ui.add_space(8.0);
+        }
+    }
+
+    fn keys_window(&mut self, ctx: &Context) {
+        if !self.keys {
+            return;
+        }
+        let tr = self.tr();
+        let r = egui::Modal::new(egui::Id::unique("tasten")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            w::title(ui, &tr.t("keys"), "");
+            ui.add_space(4.0);
+            for c in actions::ALL.into_iter().chain([Cmd::Find]) {
+                if let Some(k) = c.shortcut() {
+                    w::row(ui, &tr.t(c.label()), |ui| {
+                        ui.label(actions::keys_text(ctx, &k));
+                    });
+                }
+            }
+            ui.add_space(8.0);
+            w::small(ui, &tr.t("map-hint"));
+            w::primary(ui, true, &tr.t("window-close")).clicked()
+        });
+        if r.inner || r.should_close() || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.keys = false;
         }
     }
 
@@ -419,7 +410,7 @@ impl App {
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 self.tr().t("drop-now"),
-                medium(18.0),
+                bold(18.0),
                 color(p.text),
             );
         }
@@ -427,56 +418,16 @@ impl App {
     }
 }
 
-fn sample_row(ui: &mut Ui, tr: Tr, s: &Sample, on: bool) -> bool {
-    let p = palette(ui);
+/// Zustand einer Probe als Zeichen; fertig mit Fehlern ist ein Ausrufezeichen, kein Haken.
+pub(crate) fn paint_sample(ui: &Ui, at: egui::Pos2, s: &Sample) {
     let state = shown_state(s);
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
-    let status = status_text(tr, s);
-    r.widget_info(|| {
-        egui::WidgetInfo::selected(
-            egui::accesskit::Role::Button,
-            true,
-            on,
-            format!("{}, {status}", s.name),
-        )
-    });
-    if on || r.hovered() || r.has_focus() {
-        let fill = if on { p.surface } else { p.paper };
-        ui.painter().rect(
-            rect,
-            CornerRadius::same(pj_design::RADIUS_CONTROL),
-            color(fill),
-            Stroke::new(
-                1.0,
-                color(if r.has_focus() { p.accent_text } else { p.line }),
-            ),
-            egui::StrokeKind::Inside,
-        );
-    }
-    let center = rect.left_center() + vec2(17.0, 0.0);
     match &s.run {
-        Some(r) if state == State::Done && !r.complete() => w::paint_attention(ui, center),
-        _ => w::paint_state(ui, center, state),
+        Some(r) if state == State::Done && !r.complete() => w::paint_attention(ui, at),
+        _ => w::paint_state(ui, at, state),
     }
-    let q = ui.painter_at(rect.shrink2(vec2(6.0, 0.0)));
-    q.text(
-        rect.left_top() + vec2(34.0, 7.0),
-        egui::Align2::LEFT_TOP,
-        &s.name,
-        theme::mono(14.0),
-        color(p.text),
-    );
-    q.text(
-        rect.left_top() + vec2(34.0, 26.0),
-        egui::Align2::LEFT_TOP,
-        status,
-        theme::sans(12.0),
-        color(p.muted),
-    );
-    r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-pub(crate) fn shown_state(s: &Sample) -> State {
+fn shown_state(s: &Sample) -> State {
     match &s.run {
         _ if s.problem.is_some() || s.interrupted() => State::Failed,
         _ if s.alive => State::Running,
@@ -514,31 +465,40 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.receive(&ctx);
         self.drops(ui);
+        self.shortcuts(&ctx);
         command::show(self, &ctx);
+        self.keys_window(&ctx);
+        // Ohne offene Probe gibt es keine Arbeitsfläche.
+        if self.current().is_none() && self.file.is_none() {
+            self.file = Some(FilePage::Start);
+        }
+        window::title_bar(self, ui);
+        if let Some(page) = self.file {
+            file::show(self, ui, page);
+            return;
+        }
+        ribbon::show(self, ui);
+        window::status_bar(self, ui);
+        // In einem schmalen Fenster braucht der Inhalt den Platz.
+        self.panel_fits = ui.available_width() > 3.0 * panel::WIDTH;
+        if self.panel_fits && !self.library.settings.panel_closed {
+            panel::show(self, ui);
+        }
+        // Eine Handlung im Menüband kann eben zu „Datei“ gewechselt haben.
+        if self.file.is_some() {
+            ctx.request_repaint();
+        }
         let p = palette(ui);
-        egui::Panel::left("proben")
-            .exact_size(244.0)
-            .resizable(false)
-            .frame(
-                Frame::new()
-                    .fill(color(p.soft))
-                    .inner_margin(Margin::symmetric(14, 14)),
-            )
-            .show(ui, |ui| self.sidebar(ui));
         egui::CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(color(p.paper))
-                    .inner_margin(Margin::symmetric(30, 22)),
-            )
+            .frame(Frame::new().fill(color(p.paper)).inner_margin(Margin {
+                left: 14,
+                right: 12,
+                top: 4,
+                bottom: 4,
+            }))
             .show(ui, |ui| {
                 self.notices(ui);
-                match self.page {
-                    Page::Welcome => self.welcome(ui),
-                    Page::New => new_sample::show(self, ui),
-                    Page::Settings => settings::show(self, ui),
-                    Page::Sample => sample::show(self, ui),
-                }
+                sample::show(self, ui);
             });
     }
 }

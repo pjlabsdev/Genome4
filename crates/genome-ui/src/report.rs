@@ -3,11 +3,12 @@
 //! Alles stammt aus den Berichtsbausteinen. Die Ansicht rechnet nichts und lässt nichts weg: was
 //! sie nicht zeichnen kann, nennt sie.
 
+use crate::actions::Cmd;
 use crate::app::App;
 use crate::format::Tr;
 use crate::map;
-use crate::sample::{Loaded, step_name};
-use crate::theme::{color, medium, mono, palette, sans};
+use crate::sample::{Loaded, Opened, step_name};
+use crate::theme::{bold, color, mono, palette, sans};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{
     self, Align2, CornerRadius, Grid, Rect, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
@@ -22,6 +23,8 @@ use genome_engine::run::{self, State};
 /// Was der Nutzer angeklickt hat; ausgeführt wird es nach dem Zeichnen.
 enum Click {
     Tool(Option<String>),
+    /// Schritt und Nummer des Befunds.
+    Pick(String, usize),
     Open(std::ffi::OsString),
     Map(Region),
 }
@@ -29,6 +32,7 @@ enum Click {
 pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     let Some(o) = &app.opened else { return };
     if o.parts.is_empty() {
+        w::title(ui, &tr.t("tab-findings"), "");
         let key = if s.alive {
             "findings-soon"
         } else {
@@ -37,51 +41,47 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
         w::muted(ui, &tr.t(key));
         return;
     }
-    let name = |id: &str| {
-        s.run
-            .as_ref()
-            .and_then(|r| r.step(id))
-            .map_or_else(|| id.to_string(), |x| step_name(tr, x))
-    };
     let mut click = None;
-    ui.horizontal_wrapped(|ui| {
-        if chip(ui, o.tool.is_none(), &tr.t("all-findings")) {
-            click = Some(Click::Tool(None));
-        }
-        for l in &o.parts {
-            if chip(ui, o.tool.as_ref() == Some(&l.step), &name(&l.step)) {
-                click = Some(Click::Tool(Some(l.step.clone())));
-            }
-        }
-    });
-    ui.add_space(6.0);
     let one = o
         .tool
         .as_ref()
         .and_then(|t| o.parts.iter().find(|l| l.step == *t));
-    ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .id_salt(("befunde", &o.tool))
-        .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(980.0));
-            match one {
-                Some(l) => tool(ui, tr, s, l, &mut click),
-                None => {
-                    if s.alive {
-                        w::small(ui, &tr.t("findings-more"));
-                    }
-                    for l in &o.parts {
-                        overview(ui, tr, s, l, &name(&l.step), &mut click);
-                    }
-                    w::small(ui, &tr.t("ruo"));
+    match one {
+        Some(l) => {
+            ui.horizontal(|ui| {
+                if w::secondary(ui, &tr.t("all-findings")).clicked() {
+                    click = Some(Click::Tool(None));
                 }
-            }
-            ui.add_space(24.0);
-        });
+                ui.label(RichText::new(name(tr, s, &l.step)).font(sans(18.0)));
+            });
+            w::sheet(ui, |ui| {
+                ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .id_salt(("befunde", &o.tool))
+                    .show(ui, |ui| {
+                        ui.set_max_width(ui.available_width().min(960.0));
+                        tool(ui, tr, s, l, &mut click);
+                        ui.add_space(16.0);
+                    });
+            });
+        }
+        None => overview(app, o, ui, tr, s, &mut click),
+    }
     match click {
         Some(Click::Tool(t)) => {
             if let Some(o) = &mut app.opened {
-                o.tool = t;
+                o.show_tool(t);
+            }
+        }
+        Some(Click::Pick(step, i)) => {
+            let Some(o) = &mut app.opened else { return };
+            // Ohne Platz für die Seitenleiste zeigt das ganze Ergebnis die Einzelheiten.
+            if !app.panel_fits {
+                o.tool = Some(step.clone());
+            }
+            o.picked = Some((step, i));
+            if app.library.settings.panel_closed && app.panel_fits {
+                app.run(ui.ctx(), Cmd::Panel);
             }
         }
         Some(Click::Open(t)) => app.open_external(t),
@@ -94,19 +94,9 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     }
 }
 
-fn chip(ui: &mut Ui, on: bool, text: &str) -> bool {
-    let p = palette(ui);
-    let fill = color(if on { p.surface } else { p.paper });
-    let line = color(if on { p.accent_text } else { p.line });
-    let r = ui.add(
-        egui::Button::new(RichText::new(text).color(color(p.text)))
-            .fill(fill)
-            .stroke(Stroke::new(1.0, line))
-            .min_size(vec2(0.0, 32.0)),
-    );
-    let label = text.to_string();
-    r.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, on, &label));
-    r.clicked()
+fn name(tr: Tr, s: &Sample, id: &str) -> String {
+    let step = s.run.as_ref().and_then(|r| r.step(id));
+    step.map_or_else(|| id.to_string(), |x| step_name(tr, x))
 }
 
 pub(crate) fn certainty_name(tr: Tr, c: Certainty) -> String {
@@ -136,41 +126,189 @@ fn warnings(ui: &mut Ui, tr: Tr, s: &Sample, part: &Part) {
 }
 
 /// Höchstens so viele Aussagen je Werkzeug in der Übersicht; der Rest steht im Bericht.
-const SHOWN: usize = 6;
+const SHOWN: usize = 8;
+/// Schmaler wird eine Spalte nicht.
+const COLUMN: f32 = 268.0;
+const GAP: f32 = 12.0;
 
-fn overview(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, name: &str, click: &mut Option<Click>) {
-    w::card(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(name).font(medium(16.0)));
-            let r = w::text_button(ui, &tr.t("full-result"));
-            let label = format!("{name}: {}", tr.t("full-result"));
-            if r.accessible_name(label).clicked() {
-                *click = Some(Click::Tool(Some(l.step.clone())));
+/// Alle Kernaussagen als Tafel: je Werkzeug eine farbige Gruppe aus Karten, in Spalten verteilt.
+fn overview(app: &App, o: &Opened, ui: &mut Ui, tr: Tr, s: &Sample, click: &mut Option<Click>) {
+    let all: Vec<_> = o
+        .parts
+        .iter()
+        .filter_map(|l| l.part.as_ref().ok())
+        .flat_map(|p| &p.findings)
+        .collect();
+    let hidden = all
+        .iter()
+        .filter(|f| app.hidden.contains(&f.certainty))
+        .count();
+    let mut note = tr.n("count-findings", all.len());
+    if hidden > 0 {
+        note += &format!(" · {}", tr.n("findings-hidden", hidden));
+    }
+    if s.alive {
+        note += &format!(" · {}", tr.t("findings-more"));
+    }
+    w::title(ui, &tr.t("tab-findings"), &note);
+    ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .id_salt("befunde")
+        .show(ui, |ui| {
+            let width = ui.available_width() - 4.0;
+            let n = ((width + GAP) / (COLUMN + GAP)).floor() as usize;
+            let n = n.clamp(1, o.parts.len().max(1));
+            let each = ((width + GAP) / n as f32 - GAP).min(380.0);
+            // Jede Gruppe kommt in die bisher kürzeste Spalte. Geschätzt wird nach Textlänge,
+            // damit nichts springt.
+            let mut heights = vec![0.0_f32; n];
+            let mut columns: Vec<Vec<usize>> = vec![Vec::new(); n];
+            for (i, l) in o.parts.iter().enumerate() {
+                let at = (0..n)
+                    .min_by(|a, b| heights[*a].total_cmp(&heights[*b]))
+                    .unwrap_or(0);
+                columns[at].push(i);
+                heights[at] += 60.0;
+                for f in l.part.iter().flat_map(|p| {
+                    p.findings
+                        .iter()
+                        .take(SHOWN)
+                        .map(move |f| p.text(&f.text, tr.0))
+                }) {
+                    heights[at] += 30.0 + (f.len() as f32 * 7.0 / (each - 50.0)).ceil() * 17.0;
+                }
             }
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for c in &columns {
+                    let layout = egui::Layout::top_down(egui::Align::Min);
+                    ui.allocate_ui_with_layout(vec2(each, 0.0), layout, |ui| {
+                        ui.set_width(each);
+                        for &i in c {
+                            group(app, o, ui, tr, s, i, click);
+                            ui.add_space(12.0);
+                        }
+                    });
+                }
+            });
+            w::small(ui, &tr.t("ruo"));
+            ui.add_space(8.0);
         });
-        let part = match &l.part {
-            Ok(p) => p,
-            Err(e) => {
-                ui.label(tr.t("report-unreadable"));
-                w::code(ui, e);
-                return;
-            }
-        };
-        warnings(ui, tr, s, part);
-        for f in part.findings.iter().take(SHOWN) {
-            finding(ui, tr, part, f, false, click);
-        }
-        if part.findings.len() > SHOWN {
-            w::small(ui, &tr.n("more-findings", part.findings.len() - SHOWN));
-        }
-        if part.findings.is_empty() {
-            w::muted(ui, &tr.t("no-findings"));
-        }
-    });
-    ui.add_space(4.0);
 }
 
-fn finding(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, full: bool, click: &mut Option<Click>) {
+fn group(
+    app: &App,
+    o: &Opened,
+    ui: &mut Ui,
+    tr: Tr,
+    s: &Sample,
+    i: usize,
+    click: &mut Option<Click>,
+) {
+    let p = palette(ui);
+    let l = &o.parts[i];
+    let ink = color(p.branches[i % p.branches.len()]);
+    let name = name(tr, s, &l.step);
+    let count = l.part.as_ref().map_or(0, |p| p.findings.len());
+    // Kopf: Farbstreifen, Name, Anzahl; ein Klick öffnet das ganze Ergebnis.
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+    let label = format!("{name}: {}", tr.t("full-result"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &label));
+    w::button_ground(ui, r, &resp, false);
+    let q = ui.painter();
+    let bar = Rect::from_min_size(r.left_top() + vec2(4.0, 6.0), vec2(4.0, 18.0));
+    q.rect_filled(bar, 2, ink);
+    let at = r.left_center() + vec2(16.0, 0.0);
+    q.text(at, Align2::LEFT_CENTER, &name, bold(14.5), color(p.text));
+    let at = r.right_center() - vec2(8.0, 0.0);
+    q.text(at, Align2::RIGHT_CENTER, count, sans(12.5), color(p.muted));
+    if resp.on_hover_text(tr.t("full-result")).clicked() {
+        *click = Some(Click::Tool(Some(l.step.clone())));
+    }
+    let part = match &l.part {
+        Ok(p) => p,
+        Err(e) => {
+            ui.label(tr.t("report-unreadable"));
+            w::code(ui, e);
+            return;
+        }
+    };
+    warnings(ui, tr, s, part);
+    let shown = part.findings.iter().enumerate();
+    let shown = shown.filter(|(_, f)| !app.hidden.contains(&f.certainty));
+    for (k, f) in shown.clone().take(SHOWN) {
+        let on = o
+            .picked
+            .as_ref()
+            .is_some_and(|(s, n)| *s == l.step && *n == k);
+        let r = finding_card(ui, tr, part, f, ink, on);
+        if r.clicked() {
+            *click = Some(Click::Pick(l.step.clone(), k));
+        }
+        if r.double_clicked() {
+            *click = Some(Click::Tool(Some(l.step.clone())));
+        }
+    }
+    let rest = shown.count().saturating_sub(SHOWN);
+    if rest > 0 && w::text_button(ui, &tr.n("more-findings", rest)).clicked() {
+        *click = Some(Click::Tool(Some(l.step.clone())));
+    }
+    if part.findings.is_empty() {
+        w::muted(ui, &tr.t("no-findings"));
+    }
+}
+
+/// Karte einer Kernaussage mit Farbstreifen und Sicherheitsring.
+fn finding_card(
+    ui: &mut Ui,
+    tr: Tr,
+    part: &Part,
+    f: &Finding,
+    stripe: egui::Color32,
+    on: bool,
+) -> egui::Response {
+    let p = palette(ui);
+    let text = part.text(&f.text, tr.0);
+    let width = ui.available_width();
+    let inner = width - 52.0;
+    let q = ui.painter();
+    let body = q.layout(text.clone(), sans(13.5), color(p.text), inner);
+    let certainty = certainty_name(tr, f.certainty);
+    // Was sicher ist, braucht keinen Zusatz; der Ring sagt es schon.
+    let note = (f.certainty != Certainty::Certain)
+        .then(|| q.layout(certainty.clone(), sans(12.0), color(p.muted), inner));
+    let extra = note.as_ref().map_or(0.0, |n| n.size().y + 2.0);
+    let size = vec2(width, (body.size().y + extra + 16.0).max(34.0));
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    let spoken = format!("{text}, {certainty}");
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::accesskit::Role::Button, true, on, &spoken)
+    });
+    if !ui.is_rect_visible(r) {
+        return resp;
+    }
+    let hot = resp.hovered() || resp.has_focus();
+    let q = ui.painter();
+    let round = CornerRadius::same(6);
+    let (fill, line) = match (on, hot) {
+        (true, _) => (p.accent_soft, Stroke::new(1.5, color(p.accent))),
+        (_, true) => (p.soft, Stroke::new(1.0, color(p.line))),
+        _ => (p.surface, Stroke::new(1.0, color(p.line))),
+    };
+    q.rect(r, round, color(fill), line, egui::StrokeKind::Inside);
+    let bar = Rect::from_min_max(r.min + vec2(5.0, 7.0), pos2(r.min.x + 8.0, r.max.y - 7.0));
+    q.rect_filled(bar, 2, stripe);
+    w::paint_certainty(ui, q, r.min + vec2(24.0, 17.0), 6.0, f.certainty);
+    let at = r.min + vec2(40.0, 8.0);
+    let below = body.size().y + 2.0;
+    q.galley(at, body, color(p.text));
+    if let Some(n) = note {
+        q.galley(at + vec2(0.0, below), n, color(p.muted));
+    }
+    resp.on_hover_text(certainty)
+}
+
+fn finding(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, click: &mut Option<Click>) {
     ui.horizontal_top(|ui| {
         w::certainty(ui, f.certainty, &certainty_name(tr, f.certainty));
         ui.vertical(|ui| {
@@ -180,21 +318,17 @@ fn finding(ui: &mut Ui, tr: Tr, part: &Part, f: &Finding, full: bool, click: &mu
             if let Some(t) = &f.certainty_text {
                 note = format!("{note}. {}", part.text(t, tr.0));
             }
-            if full || f.certainty != Certainty::Certain {
-                w::small(ui, &note);
+            w::small(ui, &note);
+            for a in &f.alternatives {
+                w::small(ui, &part.text(a, tr.0));
             }
-            if full {
-                for a in &f.alternatives {
-                    w::small(ui, &part.text(a, tr.0));
-                }
-                if let Some((file, path)) = &f.source {
-                    w::small(ui, &tr.f("source", &[("file", file), ("path", path)]));
-                }
-                if let Some(g) = map::gene_of(&part.tool, f) {
-                    let r = w::text_button(ui, &tr.f("on-map", &[("gene", &g.name)]));
-                    if r.clicked() {
-                        *click = Some(Click::Map(g.region()));
-                    }
+            if let Some((file, path)) = &f.source {
+                w::small(ui, &tr.f("source", &[("file", file), ("path", path)]));
+            }
+            if let Some(g) = map::gene_of(&part.tool, f) {
+                let r = w::text_button(ui, &tr.f("on-map", &[("gene", &g.name)]));
+                if r.clicked() {
+                    *click = Some(Click::Map(g.region()));
                 }
             }
         });
@@ -213,7 +347,7 @@ fn tool(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, click: &mut Option<Click>) 
             return;
         }
     };
-    ui.label(RichText::new(part.text(&part.title, tr.0)).font(medium(18.0)));
+    ui.label(RichText::new(part.text(&part.title, tr.0)).font(bold(18.0)));
     let mut meta = vec![format!("{} {}", part.tool, part.version)];
     meta.extend(part.assembly.clone());
     meta.extend(
@@ -238,14 +372,12 @@ fn tool(ui: &mut Ui, tr: Tr, s: &Sample, l: &Loaded, click: &mut Option<Click>) 
     warnings(ui, tr, s, part);
 
     w::heading(ui, &tr.t("findings"));
-    w::card(ui, |ui| {
-        for f in &part.findings {
-            finding(ui, tr, part, f, true, click);
-        }
-        if part.findings.is_empty() {
-            w::muted(ui, &tr.t("no-findings"));
-        }
-    });
+    for f in &part.findings {
+        finding(ui, tr, part, f, click);
+    }
+    if part.findings.is_empty() {
+        w::muted(ui, &tr.t("no-findings"));
+    }
     texts(ui, tr, part, "meaning", &part.meaning);
     for (i, b) in part.results.iter().enumerate() {
         w::heading(ui, &part.text(&b.title, tr.0));

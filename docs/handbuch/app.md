@@ -16,22 +16,36 @@ target/release/genome-app [PROBENORDNER]
 
 Das Programm `genome` wird in dieser Reihenfolge gesucht: Einstellung, Ordner der App, Suchpfad.
 
+## Aufbau des Fensters
+
+Aufbau, Farben, Symbole und Bedienmuster stammen aus Mindfrei, der Gedankenkarten-App von PJ Labs
+(MIT oder Apache 2.0). Beide Apps verwenden dieselbe Zeichenbibliothek (egui).
+
+| Bereich | Inhalt |
+|---|---|
+| Titelleiste | Start, neue Probe, Ordner öffnen, vorige und nächste Probe; rechts hell oder dunkel, die Suche und ein gefüllter Knopf mit der Handlung, die gerade weiterhilft (Analyse starten, anhalten, fortsetzen oder Bericht öffnen) |
+| Menüband | Register Datei, Start, Befunde, Karte, Ansicht, Hilfe. Ausgegraute Schaltflächen sagen am Zeiger, warum sie gerade nicht gehen. Ein Klick auf das offene Register klappt das Band ein. In schmalen Fenstern bleiben von kleinen Schaltflächen die Symbole, der Rest lässt sich zur Seite rollen |
+| Arbeitsfläche | Befunde, Karte, Analyse oder Protokoll der offenen Probe |
+| Eigenschaften | rechts: Einzelheiten zum gewählten Befund oder Kartenausschnitt, dazu Angaben zur Probe. In schmalen Fenstern ausgeblendet |
+| Statusleiste | Fortschritt, Proben als Reiter, Zahl der Befunde, Umschalter der Ansichten, in der Karte der Zoomregler |
+| Datei | ganze Seite mit Start, neue Probe, Öffnen, Informationen, Berichte, Einstellungen. „Zurück“ oder Esc führt zur Probe |
+
 ## Ansichten
 
 | Ansicht | Inhalt |
 |---|---|
 | Neue Probe | Dateien auswählen oder ins Fenster ziehen (FASTQ-Paar, BAM, CRAM); die zweite FASTQ-Datei wird gefunden. Name, Analysen, eigene Referenz, freier Speicherplatz. Analysen, denen Daten fehlen, stehen mit dem Grund da |
+| Befunde | Tafel mit den Kernaussagen, je Werkzeug eine farbige Gruppe. Ein Klick auf eine Karte zeigt rechts Sicherheit, Alternativen, Quelle und Gen. Ein Klick auf den Gruppennamen öffnet das ganze Ergebnis: Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur. Im Register Befunde lassen sich Sicherheitsstufen ausblenden; die Zahl der ausgeblendeten steht oben |
 | Karte | alle Chromosomen mit den Befunden als Ringe, darunter stufenlos bis zur einzelnen Base: Gene mit Exons, Abdeckung, Reads mit Abweichungen in Farbe und Buchstaben, Phase aus dem Feld HP. Woher die Daten stammen: [Daten der Genom-Karte](verfahren/karte.md) |
 | Analyse | ein Balken für den ganzen Lauf, darunter jeder Schritt mit Zustand und Dauer; Fehler mit Ursache und Abhilfe. Anhalten behält fertige Schritte |
-| Befunde | Kernaussagen aller Werkzeuge mit Sicherheit; je Werkzeug Tabellen, Diagramme, Güte, Verfahren, Validierung, Grenzen und Literatur |
 | Protokoll | das Laufprotokoll, live, mit Suche und Filter nach Wichtigkeit |
 | Einstellungen | Sprache (Englisch, Deutsch), hell oder dunkel, Ordner, Programm, Prozessorkerne |
 
-## Befehlszeile
+## Suche
 
-Cmd+K (Windows und Linux: Strg+K) öffnet ein Feld für alles: Gen (`BRCA2`), Stelle
-(`chr19:44.9M`, `6p21.3`), Befund (`rs429358`, `HLA-B`), Probe oder Handlung. Pfeiltasten wählen,
-Eingabe springt hin.
+Cmd+K oder Cmd+F (Windows und Linux: Strg) öffnet ein Feld für alles: Gen (`BRCA2`), Stelle
+(`chr19:44.9M`, `6p21.3`), Befund (`rs429358`, `HLA-B`), Probe oder jede Handlung des Menübands.
+Pfeiltasten wählen, Eingabe springt hin. Alle Tastenkürzel zeigt F1.
 
 ## Karte bedienen
 
@@ -77,6 +91,7 @@ Die App öffnet keine Netzverbindung. Verweise auf Literatur öffnet der Browser
 ## Nachweis
 
 `crates/genome-ui/tests/app.rs` bedient die App ohne Bildschirm: Probe anlegen, Analyse starten und
-anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Fehler beim Start, Karte
-und Befehlszeile, beide Sprachen. Der Testrahmen prüft dabei, dass jedes Bedienelement einen Namen für Bildschirmleser hat.
+anhalten (mit einem Ersatzprogramm), echte Berichte von GIAB HG002 ansehen, Menüband, Datei-Bereich,
+Fehler beim Start, Karte und Suche, beide Sprachen. Der Testrahmen prüft dabei, dass jedes
+Bedienelement einen Namen für Bildschirmleser hat.
 Mit `GENOME_APP_BILDER=ORDNER` entstehen Bilder aller Ansichten.

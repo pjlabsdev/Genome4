@@ -251,7 +251,7 @@ impl Genome {
         })
     }
 
-    /// Suche der Befehlszeile: Bereich, genauer Genname, dann Namensanfang, dann Teil des Namens.
+    /// Suche der App: Bereich, genauer Genname, dann Namensanfang, dann Teil des Namens.
     pub fn search(&self, text: &str, limit: usize) -> Vec<Hit> {
         let q = text.trim().to_uppercase();
         if q.is_empty() {

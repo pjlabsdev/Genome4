@@ -223,3 +223,52 @@ mod app_tests {
         }
     }
 }
+
+/// Schrift, die Menüs und Fenster dieses Systems benutzen.
+pub struct UiFont {
+    pub regular: Vec<u8>,
+    /// Halbfett; `None`: `regular` ist eine variable Schrift mit Gewichtsachse.
+    pub bold: Option<Vec<u8>>,
+}
+
+/// San Francisco (macOS) oder Segoe UI (Windows), vom System gelesen und nie mitgeliefert. Sonst
+/// `None`: Linux kennt keine gemeinsame Systemschrift.
+pub fn ui_font() -> Option<UiFont> {
+    // Nur vollständige TrueType-Dateien; alles andere bliebe erst beim Zeichnen hängen.
+    let read = |p: std::path::PathBuf| {
+        let b = std::fs::read(p).ok()?;
+        (b.len() > 10_000 && (b.starts_with(&[0, 1, 0, 0]) || b.starts_with(b"true"))).then_some(b)
+    };
+    if cfg!(target_os = "macos") {
+        let regular = read("/System/Library/Fonts/SFNS.ttf".into())?;
+        // Ohne Achsentabelle ließe sich das Gewicht nicht einstellen.
+        let variable = regular[..regular.len().min(1024)]
+            .windows(4)
+            .any(|w| w == b"fvar");
+        variable.then_some(UiFont {
+            regular,
+            bold: None,
+        })
+    } else if cfg!(windows) {
+        let dir = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+        let dir = std::path::PathBuf::from(dir).join("Fonts");
+        let regular = read(dir.join("segoeui.ttf"))?;
+        let bold = Some(read(dir.join("seguisb.ttf")).or_else(|| read(dir.join("segoeuib.ttf")))?);
+        Some(UiFont { regular, bold })
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod window_buttons;
+
+/// Setzt die drei Fensterknöpfe von macOS auf die Mitte einer eigenen, `height` Punkte hohen
+/// Titelleiste. In jedem Bild aufrufen, weil das System sie bei neuer Größe zurücksetzt. Auf
+/// anderen Systemen geschieht nichts.
+pub fn center_window_buttons(height: f64) {
+    #[cfg(target_os = "macos")]
+    window_buttons::center(height);
+    #[cfg(not(target_os = "macos"))]
+    let _ = height;
+}

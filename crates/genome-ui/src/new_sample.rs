@@ -1,11 +1,11 @@
 //! Neue Probe: Dateien, Name, Werkzeuge, starten.
 
-use crate::app::{App, Page, Tools, problem_text};
+use crate::app::{App, Tools, problem_text};
 use crate::format::{Tr, short_path};
-use crate::theme::{color, medium, mono, palette};
+use crate::theme::{bold, color, mono, palette};
 use crate::widgets::{self as w, Tone};
 use crate::work::Pick;
-use eframe::egui::{self, CornerRadius, RichText, ScrollArea, Sense, Shape, Stroke, Ui, vec2};
+use eframe::egui::{self, CornerRadius, RichText, Sense, Shape, Stroke, Ui, vec2};
 use genome_engine::input::{self, Input, Problem};
 use genome_engine::library::check_name;
 use std::path::{Path, PathBuf};
@@ -57,13 +57,12 @@ impl Draft {
 /// Fläche zum Ablegen; `true`, wenn stattdessen ausgewählt werden soll.
 pub(crate) fn drop_zone(ui: &mut Ui, tr: Tr) -> bool {
     let p = palette(ui);
-    let (rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width().min(720.0), 176.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 132.0), Sense::hover());
     let q = ui.painter();
     q.rect_filled(
         rect,
         CornerRadius::same(pj_design::RADIUS_CARD),
-        color(p.surface),
+        color(p.paper),
     );
     let r = rect.shrink(1.0);
     let corners = [
@@ -81,10 +80,10 @@ pub(crate) fn drop_zone(ui: &mut Ui, tr: Tr) -> bool {
     ));
     let mut inner = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.shrink2(vec2(20.0, 26.0)))
+            .max_rect(rect.shrink2(vec2(20.0, 22.0)))
             .layout(egui::Layout::top_down(egui::Align::Center)),
     );
-    inner.label(RichText::new(tr.t("drop-title")).font(medium(16.0)));
+    inner.label(RichText::new(tr.t("drop-title")).font(bold(16.0)));
     w::small(&mut inner, &tr.t("drop-text"));
     inner.add_space(6.0);
     w::primary(&mut inner, true, &tr.t("choose-files")).clicked()
@@ -92,21 +91,14 @@ pub(crate) fn drop_zone(ui: &mut Ui, tr: Tr) -> bool {
 
 pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     let tr = app.tr();
-    ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(760.0));
-            w::title(ui, &tr.t("new-sample"));
-            ui.add_space(6.0);
-            files(app, ui, tr);
-            let Some(Ok(input)) = app.draft.input.clone() else {
-                return;
-            };
-            name(app, ui, tr);
-            tools(app, ui, tr, &input);
-            reference(app, ui, tr, &input);
-            finish(app, ui, tr, input);
-        });
+    files(app, ui, tr);
+    let Some(Ok(input)) = app.draft.input.clone() else {
+        return;
+    };
+    name(app, ui, tr);
+    tools(app, ui, tr, &input);
+    reference(app, ui, tr, &input);
+    finish(app, ui, tr, input);
 }
 
 fn files(app: &mut App, ui: &mut Ui, tr: Tr) {
@@ -129,7 +121,7 @@ fn files(app: &mut App, ui: &mut Ui, tr: Tr) {
             w::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(tr.t(&format!("input-kind-{}", i.id()))).font(medium(15.0)),
+                        RichText::new(tr.t(&format!("input-kind-{}", i.id()))).font(bold(15.0)),
                     );
                     w::small(ui, &tr.bytes(i.bytes()));
                     change = w::text_button(ui, &tr.t("change")).clicked();
@@ -299,7 +291,6 @@ fn finish(app: &mut App, ui: &mut Ui, tr: Tr, input: Input) {
                 app.start(&s);
             }
             app.work.refresh(&app.library.settings);
-            app.page = Page::Sample;
         }
         Err(e) => app.error(e.to_string()),
     }

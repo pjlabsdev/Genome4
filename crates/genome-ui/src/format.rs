@@ -42,6 +42,16 @@ impl Tr {
         format!("{} {unit}", self.number(v, if v < 100.0 { 1 } else { 0 }))
     }
 
+    /// Länge einer Strecke: `152 bp`, `3.6 kb`, `1.2 Mb`.
+    pub fn width(self, bases: f64) -> String {
+        let (v, unit) = match bases {
+            ..1e3 => return format!("{bases:.0} bp"),
+            ..1e6 => (bases / 1e3, "kb"),
+            _ => (bases / 1e6, "Mb"),
+        };
+        format!("{} {unit}", self.number(v, usize::from(v < 100.0)))
+    }
+
     /// `3 h 05 min`, `12 min`, `40 s`.
     pub fn duration(self, seconds: f64) -> String {
         if (0.0..9.95).contains(&seconds) && seconds.fract() != 0.0 {
@@ -79,6 +89,9 @@ mod tests {
         let (en, de) = (Tr(Lang::En), Tr(Lang::De));
         assert_eq!(en.bytes(306_798_180), "307 MB");
         assert_eq!(de.bytes(1_234_567_890), "1,2 GB");
+        assert_eq!(en.width(152.0), "152 bp");
+        assert_eq!(de.width(3_604.0), "3,6 kb");
+        assert_eq!(en.width(248_956_422.0), "249 Mb");
         assert_eq!(en.duration(11_100.0), "3 h 05 min");
         assert_eq!(en.duration(59.4), "59 s");
         assert_eq!(de.duration(0.3), "0,3 s");

@@ -1,6 +1,6 @@
 //! Bausteine, die in mehreren Ansichten vorkommen.
 
-use crate::theme::{color, medium, mono, palette, sans};
+use crate::theme::{bold, color, mono, palette, sans};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Frame, Layout, Margin, Painter, Pos2, Rect, Response,
     RichText, Sense, Stroke, Ui, accesskit::Role, pos2, vec2,
@@ -32,6 +32,23 @@ pub fn secondary(ui: &mut Ui, text: &str) -> Response {
     ui.button(text)
 }
 
+/// Grund einer Schaltfläche wie in Mindfrei: grau unter dem Zeiger, dunkler beim Drücken und wenn
+/// sie eingerastet ist.
+pub fn button_ground(ui: &Ui, r: Rect, resp: &Response, on: bool) {
+    let p = palette(ui);
+    let hot = resp.enabled() && (resp.hovered() || resp.has_focus());
+    let fill = match (on || resp.is_pointer_button_down_on(), hot) {
+        (true, _) => p.pressed,
+        (_, true) => p.soft,
+        _ => return,
+    };
+    ui.painter().rect_filled(
+        r,
+        CornerRadius::same(pj_design::RADIUS_CONTROL),
+        color(fill),
+    );
+}
+
 /// Unauffällige Handlung als Text in Akzentfarbe.
 pub fn text_button(ui: &mut Ui, text: &str) -> Response {
     let c = color(palette(ui).accent_text);
@@ -45,9 +62,25 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .fill(color(p.surface))
         .stroke(Stroke::new(1.0, color(p.line)))
         .corner_radius(CornerRadius::same(pj_design::RADIUS_CARD))
-        .inner_margin(Margin::same(18))
+        .inner_margin(Margin::same(14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+/// Karte über den ganzen übrigen Platz: das Blatt einer Ansicht.
+pub fn sheet<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let p = palette(ui);
+    let size = ui.available_size();
+    Frame::new()
+        .fill(color(p.surface))
+        .stroke(Stroke::new(1.0, color(p.line)))
+        .corner_radius(CornerRadius::same(pj_design::RADIUS_CARD))
+        .inner_margin(Margin::symmetric(16, 12))
+        .show(ui, |ui| {
+            ui.set_min_size(size - vec2(34.0, 26.0));
             add(ui)
         })
         .inner
@@ -72,10 +105,10 @@ pub fn banner<R>(ui: &mut Ui, tone: Tone, add: impl FnOnce(&mut Ui) -> R) -> R {
         .fill(color(p.soft))
         .corner_radius(CornerRadius::same(pj_design::RADIUS_CONTROL))
         .inner_margin(Margin {
-            left: 18,
-            right: 14,
-            top: 12,
-            bottom: 12,
+            left: 16,
+            right: 12,
+            top: 9,
+            bottom: 9,
         })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -90,13 +123,20 @@ pub fn banner<R>(ui: &mut Ui, tone: Tone, add: impl FnOnce(&mut Ui) -> R) -> R {
     r.inner
 }
 
-pub fn title(ui: &mut Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).font(medium(22.0))).wrap());
+/// Kopfzeile einer Ansicht: Name, daneben grau eine Erklärung.
+pub fn title(ui: &mut Ui, text: &str, note: &str) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(28.0);
+        ui.label(RichText::new(text).font(sans(20.0)));
+        ui.add_space(8.0);
+        let c = color(palette(ui).muted);
+        ui.add(egui::Label::new(RichText::new(note).font(sans(13.0)).color(c)).truncate());
+    });
 }
 
 pub fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(text).font(medium(15.5)));
+    ui.label(RichText::new(text).font(bold(15.0)));
 }
 
 pub fn muted(ui: &mut Ui, text: &str) {
@@ -106,12 +146,12 @@ pub fn muted(ui: &mut Ui, text: &str) {
 
 pub fn small(ui: &mut Ui, text: &str) {
     let c = color(palette(ui).muted);
-    ui.add(egui::Label::new(RichText::new(text).font(sans(13.0)).color(c)).wrap());
+    ui.add(egui::Label::new(RichText::new(text).font(sans(12.5)).color(c)).wrap());
 }
 
 /// Kennung, Pfad oder Zahl.
 pub fn code(ui: &mut Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).font(mono(13.0))).wrap());
+    ui.add(egui::Label::new(RichText::new(text).font(mono(12.5))).wrap());
 }
 
 /// Balken über die ganze Breite.
@@ -263,41 +303,9 @@ pub fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str) -> Respons
         ui.add(
             egui::TextEdit::singleline(text)
                 .hint_text(hint)
-                .font(mono(14.0))
-                .margin(Margin::symmetric(10, 9)),
+                .margin(Margin::symmetric(8, 5)),
         )
         .labelled_by(l.id)
     })
     .inner
-}
-
-/// Umschalter zwischen wenigen Ansichten.
-pub fn tabs<T: Copy + PartialEq>(ui: &mut Ui, current: &mut T, all: &[(T, String)]) {
-    let p = palette(ui);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 22.0;
-        for (value, name) in all {
-            let on = current == value;
-            let col = color(if on { p.text } else { p.muted });
-            let r = ui
-                .add(
-                    egui::Button::new(RichText::new(name).font(mono(14.0)).color(col))
-                        .frame(false)
-                        .selected(false),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            if on {
-                let y = r.rect.bottom() + 1.0;
-                ui.painter()
-                    .hline(r.rect.x_range(), y, Stroke::new(2.0, color(p.accent_text)));
-            }
-            if r.clicked() {
-                *current = *value;
-            }
-        }
-    });
-    let y = ui.cursor().top() - 2.0;
-    ui.painter()
-        .hline(ui.max_rect().x_range(), y, Stroke::new(1.0, color(p.line)));
-    ui.add_space(8.0);
 }

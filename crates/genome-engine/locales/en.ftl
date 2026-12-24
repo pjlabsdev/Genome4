@@ -18,7 +18,7 @@ name-too-long = The name can have at most 64 characters.
 name-reserved = Windows reserves this name. Choose another one.
 name-exists = A sample with this name already exists.
 
-### Sidebar and start
+### Start
 
 new-sample = New sample
 samples = Samples
@@ -175,6 +175,9 @@ ruo = For research use only. Not a medical device and no substitute for medical 
 language = Language
 as-system = Same as system
 appearance = Appearance
+brightness = Brightness
+folders = Folders and program
+about = About Genome 4
 light = Light
 dark = Dark
 choose = Choose
@@ -188,8 +191,8 @@ threads = Processor cores
 threads-all = Use all { $n }
 threads-used = cores
 version = Version
-license = Font
-license-text = IBM Plex, SIL Open Font License 1.1.
+license = Licenses
+license-text = Fonts: Fira Sans and Fira Code, SIL Open Font License 1.1. Layout and icons come from Mindfrei by PJ Labs (MIT or Apache 2.0).
 
 ### Map
 
@@ -227,14 +230,125 @@ read-duplicate = Duplicate
 read-secondary = Secondary or supplementary alignment
 read-phase = Phase { $n }
 
-### Command line
+### Search
 
 cmd-open = Search
+cmd-everything = Search everything
 cmd-hint = Gene, position, finding, sample or action
 cmd-none = Nothing found.
 cmd-gene = Gene
 cmd-place = Position
 cmd-finding = Finding
-cmd-view = View
 cmd-sample = Sample
 cmd-action = Action
+
+### Ribbon and window
+
+ribbon-file = File
+ribbon-home = Home
+ribbon-findings = Findings
+ribbon-map = Map
+ribbon-view = View
+ribbon-help = Help
+group-sample = Sample
+group-analysis = Analysis
+group-views = Views
+group-result = Result
+group-find = Search
+group-tools = Tools
+group-certainty = Certainty
+group-go = Go to
+group-width = Width of the section
+group-zoom = Zoom
+group-show = Show
+ribbon-new = New|sample
+ribbon-open = Open|folder
+ribbon-start = Start|analysis
+ribbon-continue = Continue|analysis
+ribbon-report = Open|report
+ribbon-reports = All|reports
+ribbon-all = All|findings
+ribbon-page = As web|page
+ribbon-gene = Gene or|position
+ribbon-zoom-in = Zoom in
+ribbon-zoom-out = Zoom out
+ribbon-dark = Dark|mode
+ribbon-keys = Keyboard|shortcuts
+ribbon-close = Collapse ribbon
+ribbon-open-again = Expand ribbon
+dark-mode = Dark mode
+keys = Keyboard shortcuts
+quit = Quit
+next-sample = Next sample
+previous-sample = Previous sample
+add-sample = Add sample
+view-button = View: { $name }
+now-running = Analysis running, { $n } %
+ready = Ready
+window-minimize = Minimize
+window-maximize = Maximize
+window-restore = Restore
+window-close = Close
+span-chromosome = Whole chromosome
+span-chromosome-hint = Shows the whole chromosome.
+span-genes = Genes (1 Mb)
+span-genes-hint = Shows one million bases around the center.
+span-reads = Reads (50 kb)
+span-reads-hint = Shows 50,000 bases around the center, with single reads.
+span-bases = Bases (100 bp)
+span-bases-hint = Shows 100 bases around the center, with letters.
+map-back = Previous section
+map-genome = GRCh38, all chromosomes
+open-report-hint = The overall report opens in your browser.
+open-folder-hint = Opens a sample whose folder already exists.
+
+### Why something is not possible right now
+
+no-sample-open = No sample is open.
+gate-running = The analysis is already running.
+gate-not-running = No analysis is running.
+gate-complete = All steps are done.
+gate-no-report = The overall report is available once the analysis is finished.
+gate-no-tool = First open the result of a tool that has a web page.
+gate-map = Open the map first.
+gate-region = Choose a chromosome or a position first.
+gate-no-way-back = There is no earlier section.
+gate-one-sample = There is no other sample.
+
+### File
+
+back = Back
+file-open = Open
+file-info = Information
+file-reports = Reports
+file-single = Single tools
+
+### Properties
+
+properties = Properties
+properties-hint = Shows details of what is selected on the right.
+properties-close = Close properties
+nothing-picked = Nothing selected
+nothing-picked-text = Click a finding to see its certainty, source and gene.
+state = State
+assembly = Assembly
+duration = Duration
+from = From
+to = To
+copy-place = Copy position
+count-findings = { $n ->
+    [one] { $n } finding
+   *[other] { $n } findings
+}
+findings-hidden = { $n ->
+    [one] { $n } hidden
+   *[other] { $n } hidden
+}
+genes-here = { $n ->
+    [one] { $n } gene in the section
+   *[other] { $n } genes in the section
+}
+genes-more = { $n ->
+    [one] { $n } more gene
+   *[other] { $n } more genes
+}

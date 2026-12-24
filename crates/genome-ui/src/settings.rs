@@ -4,7 +4,7 @@ use crate::app::App;
 use crate::format::{Tr, short_path};
 use crate::widgets as w;
 use crate::work::Pick;
-use eframe::egui::{self, ScrollArea, Ui};
+use eframe::egui::{self, Ui};
 use genome_engine::library::Theme;
 use genome_engine::text::Lang;
 use std::path::PathBuf;
@@ -12,16 +12,12 @@ use std::path::PathBuf;
 pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     let tr = app.tr();
     let before = app.library.settings.clone();
-    ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(820.0));
-            w::title(ui, &tr.t("settings"));
-            ui.add_space(8.0);
-            w::card(ui, |ui| look(app, ui, tr));
-            w::card(ui, |ui| folders(app, ui, tr));
-            w::card(ui, |ui| about(app, ui, tr));
-        });
+    section(ui, &tr.t("appearance"));
+    look(app, ui, tr);
+    section(ui, &tr.t("folders"));
+    folders(app, ui, tr);
+    section(ui, &tr.t("about"));
+    about(app, ui, tr);
     if app.library.settings != before {
         let ctx = ui.ctx().clone();
         app.settings_changed(&ctx);
@@ -31,6 +27,12 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             app.find_tools();
         }
     }
+}
+
+fn section(ui: &mut Ui, text: &str) {
+    ui.add_space(6.0);
+    w::heading(ui, text);
+    ui.add_space(4.0);
 }
 
 fn choice<T: Clone + PartialEq>(ui: &mut Ui, value: &mut T, all: &[(T, String)]) {
@@ -51,7 +53,7 @@ fn look(app: &mut App, ui: &mut Ui, tr: Tr) {
         ];
         choice(ui, &mut s.lang, &all);
     });
-    w::control_row(ui, &tr.t("appearance"), |ui| {
+    w::control_row(ui, &tr.t("brightness"), |ui| {
         let all = [
             (Theme::System, tr.t("as-system")),
             (Theme::Light, tr.t("light")),

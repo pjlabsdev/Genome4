@@ -1,4 +1,4 @@
-//! PJ-Labs-Gestaltung für egui: Schriften, Farben, Maße aus `pj-design`.
+//! Gestaltung wie Mindfrei für egui: Schriften, Farben, Maße aus `pj-design`.
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Shadow,
@@ -8,7 +8,7 @@ use genome_engine::library::Theme;
 use pj_design::{DARK, LIGHT, Palette, Rgb};
 use std::sync::Arc;
 
-const MEDIUM: &str = "medium";
+const BOLD: &str = "bold";
 
 pub fn color(c: Rgb) -> Color32 {
     Color32::from_rgb(c.0, c.1, c.2)
@@ -23,13 +23,14 @@ pub fn palette(ui: &egui::Ui) -> &'static Palette {
     }
 }
 
-/// Überschriften, Kennungen, Genotypen, Zahlen.
+/// Genotypen, Stellen, Basen, Pfade.
 pub fn mono(size: f32) -> FontId {
     FontId::new(size, FontFamily::Monospace)
 }
 
-pub fn medium(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(MEDIUM.into()))
+/// Überschriften und Namen.
+pub fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(BOLD.into()))
 }
 
 /// Fließtext.
@@ -45,26 +46,60 @@ pub fn choose(ctx: &egui::Context, theme: Theme) {
     });
 }
 
-pub fn install(ctx: &egui::Context) {
-    let mut fonts = FontDefinitions::empty();
-    for (name, bytes) in [
-        ("mono", pj_design::PLEX_MONO),
-        ("medium", pj_design::PLEX_MONO_MEDIUM),
-        ("sans", pj_design::PLEX_SANS),
-    ] {
-        fonts
-            .font_data
-            .insert(name.into(), Arc::new(FontData::from_static(bytes)));
+/// Normaler und halbfetter Schnitt der Systemschrift.
+fn system(f: gc_sys::UiFont) -> (FontData, FontData) {
+    use egui::epaint::text::{Tag, VariationCoords};
+    let regular = FontData::from_owned(f.regular);
+    if let Some(b) = f.bold {
+        return (regular, FontData::from_owned(b));
     }
-    // Plex Mono fehlen einzelne Zeichen wie ε; dann springt Plex Sans ein.
+    // Eine variable Schrift (San Francisco): Gewicht einstellen und die Form für kleinen Text
+    // nehmen, sonst gilt die eng gesetzte für Überschriften.
+    let small = regular
+        .variation_axes()
+        .iter()
+        .find(|a| a.tag == Tag::new(b"opsz"))
+        .map(|a| a.range.min);
+    let weight = |w: f32| egui::FontTweak {
+        coords: VariationCoords::new(
+            std::iter::once((*b"wght", w)).chain(small.map(|s| (*b"opsz", s))),
+        ),
+        ..Default::default()
+    };
+    (
+        regular.clone().tweak(weight(400.0)),
+        regular.tweak(weight(600.0)),
+    )
+}
+
+pub fn install(ctx: &egui::Context, system_font: bool) {
+    let mut fonts = FontDefinitions::empty();
+    let mut add = |name: &str, data: FontData| {
+        fonts.font_data.insert(name.into(), Arc::new(data));
+    };
+    add("sans", FontData::from_static(pj_design::SANS));
+    add("bold", FontData::from_static(pj_design::SANS_BOLD));
+    add("code", FontData::from_static(pj_design::CODE));
+    let mut sans = vec!["sans"];
+    let mut bold = vec!["bold"];
+    // Wie in Mindfrei: die Schrift des Systems, wo es eine eigene hat (macOS, Windows). Fira
+    // Sans bleibt dahinter für Zeichen, die ihr fehlen.
+    if system_font && let Some(f) = gc_sys::ui_font() {
+        let (a, b) = system(f);
+        add("system", a);
+        add("system-bold", b);
+        sans.insert(0, "system");
+        bold.insert(0, "system-bold");
+    }
     for (family, names) in [
-        (FontFamily::Proportional, ["sans", "mono"]),
-        (FontFamily::Monospace, ["mono", "sans"]),
-        (FontFamily::Name(MEDIUM.into()), ["medium", "sans"]),
+        (FontFamily::Proportional, sans),
+        // Fira Code fehlen einzelne Zeichen wie ε; dann springt Fira Sans ein.
+        (FontFamily::Monospace, vec!["code", "sans"]),
+        (FontFamily::Name(BOLD.into()), bold),
     ] {
         fonts
             .families
-            .insert(family, names.map(String::from).to_vec());
+            .insert(family, names.into_iter().map(String::from).collect());
     }
     ctx.set_fonts(fonts);
     for (theme, p) in [(egui::Theme::Light, &LIGHT), (egui::Theme::Dark, &DARK)] {
@@ -74,22 +109,22 @@ pub fn install(ctx: &egui::Context) {
 
 fn style(s: &mut egui::Style, p: &Palette) {
     s.text_styles = [
-        (TextStyle::Small, sans(12.5)),
-        (TextStyle::Body, sans(14.5)),
-        (TextStyle::Button, sans(14.5)),
-        (TextStyle::Heading, medium(22.0)),
-        (TextStyle::Monospace, mono(13.5)),
+        (TextStyle::Small, sans(12.0)),
+        (TextStyle::Body, sans(13.5)),
+        (TextStyle::Button, sans(13.5)),
+        (TextStyle::Heading, bold(20.0)),
+        (TextStyle::Monospace, mono(12.5)),
     ]
     .into();
     let sp = &mut s.spacing;
-    sp.item_spacing = vec2(8.0, 8.0);
-    sp.button_padding = vec2(14.0, 6.0);
-    sp.interact_size = vec2(36.0, pj_design::CONTROL_HEIGHT);
-    sp.icon_width = 18.0;
+    sp.item_spacing = vec2(8.0, 6.0);
+    sp.button_padding = vec2(11.0, 4.0);
+    sp.interact_size = vec2(28.0, pj_design::CONTROL_HEIGHT);
+    sp.icon_width = 16.0;
     sp.icon_width_inner = 10.0;
     sp.combo_width = 180.0;
     sp.text_edit_width = 360.0;
-    sp.menu_margin = Margin::same(8);
+    sp.menu_margin = Margin::same(6);
     sp.window_margin = Margin::same(20);
     s.interaction.tooltip_delay = 0.4;
 
@@ -113,21 +148,21 @@ fn style(s: &mut egui::Style, p: &Palette) {
         spread: 0,
         color: Color32::from_black_alpha(36),
     };
-    v.extreme_bg_color = color(p.surface);
+    v.extreme_bg_color = color(p.field);
     v.faint_bg_color = color(p.soft);
     v.hyperlink_color = color(p.accent_text);
     v.warn_fg_color = color(p.warn);
     v.error_fg_color = color(p.error);
     v.weak_text_color = Some(color(p.muted));
-    v.selection.bg_fill = color(p.accent).gamma_multiply(0.25);
-    v.selection.stroke = Stroke::new(1.5, color(p.accent_text));
+    v.selection.bg_fill = color(p.accent_soft);
+    v.selection.stroke = Stroke::new(1.0, color(p.accent_text));
     let w = &mut v.widgets;
     for (state, fill, edge) in [
         (&mut w.noninteractive, p.surface, p.line),
-        (&mut w.inactive, p.surface, p.line),
-        (&mut w.hovered, p.soft, p.muted),
-        (&mut w.active, p.soft, p.accent_text),
-        (&mut w.open, p.soft, p.muted),
+        (&mut w.inactive, p.surface, p.field_line),
+        (&mut w.hovered, p.soft, p.field_line),
+        (&mut w.active, p.pressed, p.accent_text),
+        (&mut w.open, p.pressed, p.field_line),
     ] {
         state.bg_fill = color(fill);
         state.weak_bg_fill = color(fill);

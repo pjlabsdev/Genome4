@@ -12,11 +12,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Ordner als Argument: diese Probe gleich öffnen.
     let folder = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Genome 4")
-            .with_app_id("dev.pjlabs.genome4")
-            .with_inner_size([1240.0, 820.0])
-            .with_min_inner_size([860.0, 560.0]),
+        viewport: genome_ui::viewport(
+            egui::ViewportBuilder::default()
+                .with_title("Genome 4")
+                .with_app_id("dev.pjlabs.genome4")
+                .with_inner_size([1360.0, 860.0])
+                .with_min_inner_size([760.0, 500.0]),
+        ),
         ..Default::default()
     };
     eframe::run_native(

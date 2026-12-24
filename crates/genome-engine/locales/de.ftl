@@ -18,7 +18,7 @@ name-too-long = Der Name darf höchstens 64 Zeichen haben.
 name-reserved = Windows verwendet diesen Namen selbst. Wähle einen anderen.
 name-exists = Eine Probe mit diesem Namen gibt es schon.
 
-### Seitenleiste und Start
+### Start
 
 new-sample = Neue Probe
 samples = Proben
@@ -175,6 +175,9 @@ ruo = Nur für Forschungszwecke. Kein Medizinprodukt und kein Ersatz für ärztl
 language = Sprache
 as-system = Wie im System
 appearance = Darstellung
+brightness = Helligkeit
+folders = Ordner und Programm
+about = Über Genome 4
 light = Hell
 dark = Dunkel
 choose = Auswählen
@@ -188,8 +191,8 @@ threads = Prozessorkerne
 threads-all = Alle { $n } verwenden
 threads-used = Kerne
 version = Version
-license = Schrift
-license-text = IBM Plex, SIL Open Font License 1.1.
+license = Lizenzen
+license-text = Schrift: Fira Sans und Fira Code, SIL Open Font License 1.1. Aufbau und Symbole stammen aus Mindfrei von PJ Labs (MIT oder Apache 2.0).
 
 ### Karte
 
@@ -227,14 +230,125 @@ read-duplicate = Duplikat
 read-secondary = Neben- oder ergänzende Ausrichtung
 read-phase = Phase { $n }
 
-### Befehlszeile
+### Suche
 
 cmd-open = Suchen
+cmd-everything = Alles durchsuchen
 cmd-hint = Gen, Stelle, Befund, Probe oder Handlung
 cmd-none = Nichts gefunden.
 cmd-gene = Gen
 cmd-place = Stelle
 cmd-finding = Befund
-cmd-view = Ansicht
 cmd-sample = Probe
 cmd-action = Handlung
+
+### Menüband und Fenster
+
+ribbon-file = Datei
+ribbon-home = Start
+ribbon-findings = Befunde
+ribbon-map = Karte
+ribbon-view = Ansicht
+ribbon-help = Hilfe
+group-sample = Probe
+group-analysis = Analyse
+group-views = Ansichten
+group-result = Ergebnis
+group-find = Suchen
+group-tools = Werkzeuge
+group-certainty = Sicherheit
+group-go = Gehe zu
+group-width = Breite des Ausschnitts
+group-zoom = Zoom
+group-show = Anzeigen
+ribbon-new = Neue|Probe
+ribbon-open = Ordner|öffnen
+ribbon-start = Analyse|starten
+ribbon-continue = Analyse|fortsetzen
+ribbon-report = Bericht|öffnen
+ribbon-reports = Alle|Berichte
+ribbon-all = Alle|Befunde
+ribbon-page = Als|Webseite
+ribbon-gene = Gen oder|Stelle
+ribbon-zoom-in = Größer
+ribbon-zoom-out = Kleiner
+ribbon-dark = Dunkel-|modus
+ribbon-keys = Tasten-|kürzel
+ribbon-close = Menüband einklappen
+ribbon-open-again = Menüband ausklappen
+dark-mode = Dunkelmodus
+keys = Tastenkürzel
+quit = Beenden
+next-sample = Nächste Probe
+previous-sample = Vorige Probe
+add-sample = Probe hinzufügen
+view-button = Ansicht: { $name }
+now-running = Analyse läuft, { $n } %
+ready = Bereit
+window-minimize = Minimieren
+window-maximize = Maximieren
+window-restore = Wiederherstellen
+window-close = Schließen
+span-chromosome = Ganzes Chromosom
+span-chromosome-hint = Zeigt das ganze Chromosom.
+span-genes = Gene (1 Mb)
+span-genes-hint = Zeigt eine Million Basen um die Mitte.
+span-reads = Reads (50 kb)
+span-reads-hint = Zeigt 50.000 Basen um die Mitte, mit einzelnen Reads.
+span-bases = Basen (100 bp)
+span-bases-hint = Zeigt 100 Basen um die Mitte, mit Buchstaben.
+map-back = Voriger Ausschnitt
+map-genome = GRCh38, alle Chromosomen
+open-report-hint = Der Gesamtbericht öffnet sich im Browser.
+open-folder-hint = Öffnet eine Probe, deren Ordner es schon gibt.
+
+### Warum etwas gerade nicht geht
+
+no-sample-open = Es ist keine Probe offen.
+gate-running = Die Analyse läuft schon.
+gate-not-running = Es läuft keine Analyse.
+gate-complete = Alle Schritte sind fertig.
+gate-no-report = Den Gesamtbericht gibt es erst, wenn die Analyse fertig ist.
+gate-no-tool = Öffne zuerst das Ergebnis eines Werkzeugs, das eine Webseite hat.
+gate-map = Öffne zuerst die Karte.
+gate-region = Wähle zuerst ein Chromosom oder eine Stelle.
+gate-no-way-back = Es gibt keinen früheren Ausschnitt.
+gate-one-sample = Es gibt keine andere Probe.
+
+### Datei
+
+back = Zurück
+file-open = Öffnen
+file-info = Informationen
+file-reports = Berichte
+file-single = Einzelne Werkzeuge
+
+### Eigenschaften
+
+properties = Eigenschaften
+properties-hint = Zeigt rechts Einzelheiten zu dem, was gewählt ist.
+properties-close = Eigenschaften schließen
+nothing-picked = Nichts ausgewählt
+nothing-picked-text = Klick auf einen Befund, um Sicherheit, Quelle und Gen zu sehen.
+state = Zustand
+assembly = Referenzversion
+duration = Dauer
+from = Von
+to = Bis
+copy-place = Stelle kopieren
+count-findings = { $n ->
+    [one] { $n } Befund
+   *[other] { $n } Befunde
+}
+findings-hidden = { $n ->
+    [one] { $n } ausgeblendet
+   *[other] { $n } ausgeblendet
+}
+genes-here = { $n ->
+    [one] { $n } Gen im Ausschnitt
+   *[other] { $n } Gene im Ausschnitt
+}
+genes-more = { $n ->
+    [one] { $n } weiteres Gen
+   *[other] { $n } weitere Gene
+}

@@ -27,7 +27,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 const BASES: [&str; 5] = ["A", "C", "G", "T", "N"];
 /// Näher heran als 40 Basen auf der ganzen Breite hilft niemandem.
-const MIN_SPAN: f64 = 40.0;
+pub(crate) const MIN_SPAN: f64 = 40.0;
 
 /// Sichtbarer Ausschnitt; gebrochene Stellen, damit der Zoom nicht springt.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -241,6 +241,8 @@ fn serve(
 pub(crate) struct MapState {
     /// `None`: alle Chromosomen.
     view: Option<View>,
+    /// Frühere Ausschnitte, für „Zurück“.
+    before: Vec<Option<View>>,
     reader: Option<Reader>,
     query: String,
     not_found: bool,
@@ -268,9 +270,62 @@ impl MapState {
             v.start -= pad;
             v.end += pad;
         }
-        self.view = Some(v.clamp(length));
+        self.show(Some(v.clamp(length)));
+    }
+
+    fn show(&mut self, v: Option<View>) {
+        if v != self.view {
+            self.before.push(self.view);
+            // Mehr Schritte zurück geht niemand.
+            if self.before.len() > 50 {
+                self.before.remove(0);
+            }
+        }
+        self.view = v;
         self.scroll = 0.0;
         self.not_found = false;
+    }
+
+    /// Alle Chromosomen.
+    pub fn whole(&mut self) {
+        self.show(None);
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        !self.before.is_empty()
+    }
+
+    pub fn back(&mut self) {
+        if let Some(v) = self.before.pop() {
+            self.view = v;
+            self.scroll = 0.0;
+        }
+    }
+
+    /// Breite des Ausschnitts und des Chromosoms; `None`, solange alle Chromosomen zu sehen sind.
+    pub fn span(&self) -> Option<(f64, f64)> {
+        let v = self.view?;
+        let length = Genome::grch38().contigs[v.contig].length;
+        Some((v.span(), f64::from(length)))
+    }
+
+    pub fn region(&self) -> Option<Region> {
+        let v = self.view?;
+        Some(v.region(Genome::grch38().contigs[v.contig].length))
+    }
+
+    /// Ändert die Breite um die Mitte des Ausschnitts.
+    pub fn set_span(&mut self, bases: f64) {
+        if let Some((now, _)) = self.span() {
+            self.zoom_by(bases / now);
+        }
+    }
+
+    pub fn zoom_by(&mut self, factor: f64) {
+        if let Some(v) = self.view {
+            let length = Genome::grch38().contigs[v.contig].length;
+            self.view = Some(v.zoom(factor, (v.start + v.end) / 2.0, length));
+        }
     }
 }
 
@@ -372,60 +427,63 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
         w::small(ui, &text);
     }
     match o.map.view {
-        None => all_chromosomes(o, ui, tr),
+        None => w::sheet(ui, |ui| all_chromosomes(o, ui, tr)),
         Some(v) => region(o, ui, tr, v),
     }
 }
 
+/// Überschrift mit Stelle, Bande und Breite; rechts das Suchfeld.
 fn toolbar(o: &mut Opened, ui: &mut Ui, tr: Tr) {
     let g = Genome::grch38();
     ui.horizontal(|ui| {
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut o.map.query)
-                .hint_text(tr.t("map-search"))
-                .margin(egui::Margin::symmetric(10, 9))
-                .desired_width(250.0),
-        );
-        let r = r.accessible_name(tr.t("map-search"));
-        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            let text = o.map.query.clone();
-            o.map.search(&text);
-        }
-        if r.changed() {
-            o.map.not_found = false;
-        }
-        let Some(v) = o.map.view else {
-            if o.map.not_found {
-                w::muted(ui, &tr.t("map-not-found"));
+        ui.set_min_height(30.0);
+        let c = color(palette(ui).muted);
+        let (title, note) = match (o.map.view, o.map.region()) {
+            (Some(v), Some(r)) => {
+                if w::secondary(ui, &tr.t("map-whole")).clicked() {
+                    o.map.whole();
+                }
+                let band = g.band_at(v.contig, r.start / 2 + r.end / 2);
+                let band = band.filter(|_| v.span() < 3e6).map_or(String::new(), |b| {
+                    format!("{}{}, ", &g.contigs[v.contig].name[3..], b.name)
+                });
+                (
+                    g.label(r),
+                    format!("{band}{}", tr.width(f64::from(r.end - r.start + 1))),
+                )
             }
-            return;
+            _ => (tr.t("tab-map"), tr.t("map-genome")),
         };
-        if w::secondary(ui, &tr.t("map-whole")).clicked() {
-            o.map.view = None;
-            return;
-        }
-        let length = g.contigs[v.contig].length;
-        let mid = (v.start + v.end) / 2.0;
-        for (sign, name, factor) in [("+", "zoom-in", 0.4), ("-", "zoom-out", 2.5)] {
-            let r = ui.button(egui::RichText::new(sign).font(mono(16.0)));
-            if r.accessible_name(tr.t(name)).clicked() {
-                o.map.view = Some(v.zoom(factor, mid, length));
-            }
-        }
-        if o.map.not_found {
-            w::muted(ui, &tr.t("map-not-found"));
+        ui.label(egui::RichText::new(title).font(sans(18.0)));
+        let note = if o.map.not_found {
+            tr.t("map-not-found")
         } else {
-            w::code(ui, &g.label(v.region(length)));
-            let band = g.band_at(v.contig, mid as u32);
-            if let Some(b) = band.filter(|_| v.span() < 3e6) {
-                w::muted(ui, &format!("{}{}", &g.contigs[v.contig].name[3..], b.name));
+            note
+        };
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut o.map.query)
+                    .hint_text(tr.t("map-search"))
+                    .margin(egui::Margin::symmetric(8, 5))
+                    .desired_width(200.0_f32.min(ui.available_width() * 0.5)),
+            );
+            let r = r.accessible_name(tr.t("map-search"));
+            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                let text = o.map.query.clone();
+                o.map.search(&text);
             }
-        }
+            if r.changed() {
+                o.map.not_found = false;
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(note).color(c)).truncate());
+            });
+        });
     });
 }
 
 /// Chromosom als ruhiger Streifen mit Banden. Die Enden sind rund, das Zentromer ist schmal.
-fn ideogram(ui: &Ui, q: &Painter, rect: Rect, contig: usize) {
+fn ideogram(ui: &Ui, q: &Painter, rect: Rect, contig: usize, ground: Color32) {
     let p = palette(ui);
     let c = &Genome::grch38().contigs[contig];
     let x = |b: u32| rect.left() + b as f32 / c.length as f32 * rect.width();
@@ -435,7 +493,7 @@ fn ideogram(ui: &Ui, q: &Painter, rect: Rect, contig: usize) {
         let r = Rect::from_min_max(pos2(x(b.start), rect.top()), pos2(x(b.end), rect.bottom()));
         if b.centromere {
             // Einschnürung: oben und unten ein Dreieck in Hintergrundfarbe.
-            q.rect_filled(r, 0, color(p.paper));
+            q.rect_filled(r, 0, ground);
             let mid = r.shrink2(vec2(0.0, r.height() * 0.3));
             q.rect_filled(mid, 0, color(p.muted));
         } else if let Some(stain) = b.stain.filter(|s| *s > 0) {
@@ -482,7 +540,7 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                 let w = (c.length as f32 / longest * area.width()).max(4.0);
                 let strip =
                     Rect::from_min_size(pos2(area.left(), rect.center().y - 5.0), vec2(w, 10.0));
-                ideogram(ui, &q, strip, i);
+                ideogram(ui, &q, strip, i, color(p.surface));
                 if let Some(m) = r
                     .hover_pos()
                     .filter(|m| strip.expand2(vec2(0.0, 8.0)).contains(*m))
@@ -519,7 +577,7 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                     dot.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &name)
                     });
-                    q.circle_filled(at, 8.5, color(p.paper));
+                    q.circle_filled(at, 8.5, color(p.surface));
                     w::paint_certainty(ui, &q, at, 6.0, s.certainty);
                     if dot.has_focus() || dot.hovered() {
                         q.circle_stroke(at, 9.0, Stroke::new(1.0, color(p.text)));
@@ -538,7 +596,7 @@ fn all_chromosomes(o: &mut Opened, ui: &mut Ui, tr: Tr) {
                     let spot = pos2(at.x + dx, rect.top());
                     let text = q.layout_no_wrap(label, sans(11.5), color(p.text));
                     let back = side.anchor_size(spot, text.size());
-                    q.rect_filled(back.expand2(vec2(2.0, 0.0)), 2, color(p.paper));
+                    q.rect_filled(back.expand2(vec2(2.0, 0.0)), 2, color(p.surface));
                     q.galley(back.min, text, color(p.text));
                     let mut lines: Vec<&str> = s.names.iter().take(8).map(String::as_str).collect();
                     let more = tr.n("more-findings", s.names.len().saturating_sub(8));
@@ -610,7 +668,7 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View) {
     let (strip, sr) =
         ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click_and_drag());
     let bar = strip.shrink2(vec2(2.0, 6.0));
-    ideogram(ui, ui.painter(), bar, v.contig);
+    ideogram(ui, ui.painter(), bar, v.contig, color(p.paper));
     let at = |b: f64| bar.left() + (b / f64::from(length)) as f32 * bar.width();
     let window = Rect::from_min_max(
         pos2(at(v.start) - 1.0, strip.top() + 1.0),
@@ -645,7 +703,11 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View) {
     let spoken = tr.f("map-spoken", &[("region", &g.label(seen))]);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, &spoken));
     let q = ui.painter_at(rect);
-    q.rect_filled(rect, CornerRadius::same(8), color(p.surface));
+    q.rect_filled(
+        rect,
+        CornerRadius::same(pj_design::RADIUS_CARD),
+        color(p.surface),
+    );
     let inner = rect.shrink2(vec2(1.0, 0.0));
     let s = Scale {
         view: v,
@@ -700,7 +762,7 @@ fn region(o: &mut Opened, ui: &mut Ui, tr: Tr, v: View) {
     }
     q.rect_stroke(
         rect,
-        CornerRadius::same(8),
+        CornerRadius::same(pj_design::RADIUS_CARD),
         Stroke::new(1.0, color(p.line)),
         egui::StrokeKind::Inside,
     );
@@ -842,7 +904,8 @@ fn genes(q: &Painter, p: Pal, s: &Scale, r: Rect, top: f32, seen: Region) -> f32
         let name = q.layout_no_wrap(x.name.clone(), mono(11.5), color(p.text));
         // Der Name bleibt im Bild, auch wenn das Gen links hinausragt.
         let text = a.max(r.left() + 4.0);
-        let end = b.max(text + name.size().x) + 10.0;
+        // Neben dem Namen steht noch der Pfeil der Leserichtung.
+        let end = b.max(text + name.size().x + 16.0) + 10.0;
         let lane = free[..lanes].iter().position(|f| *f <= a.max(r.left()));
         let Some(lane) = lane else { continue };
         free[lane] = end;

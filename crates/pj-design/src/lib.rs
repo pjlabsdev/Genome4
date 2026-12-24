@@ -1,7 +1,8 @@
-//! pj-design: Farben, Maße und Schriften von PJ Labs, ohne Bindung an eine Oberfläche.
+//! pj-design: Farben, Maße und Schriften der PJ-Labs-Programme, ohne Bindung an eine Oberfläche.
 //!
-//! Die Werte sind die der Ergebnisseiten (hla-wgs, kir-wgs, lpa-wgs, apoe-wgs): warmes Papier,
-//! Gold als einziger Akzent, IBM Plex Mono in 400 und 500. Fließtext steht in IBM Plex Sans.
+//! Die Werte sind die von Mindfrei (`Tok` in `ribbon.rs`), damit beide Programme gleich aussehen:
+//! graues Fenster, weiße Karten, Türkis als einziger Akzent, Fira Sans. Genotypen, Stellen und
+//! Basen stehen in Fira Code, weil sie untereinander passen müssen.
 
 /// Farbe als Rot, Grün, Blau.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,18 +36,29 @@ impl Rgb {
 /// Eine Farbwelt. Namen nach Aufgabe, nicht nach Aussehen.
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
-    /// Hintergrund des Fensters.
+    /// Fenster: Titelleiste, Register, Statusleiste, Grund der Arbeitsfläche.
     pub paper: Rgb,
-    /// Karten und Felder.
+    /// Karten: Menüband, Seitenleiste, Inhalt.
     pub surface: Rgb,
-    /// Ruhige Fläche: Seitenleiste, Tabellenkopf, ausgewählte Zeile.
+    /// Fläche unter dem Zeiger, Hinweise.
     pub soft: Rgb,
+    /// Gedrückt oder eingerastet.
+    pub pressed: Rgb,
+    /// Rand von Karten.
     pub line: Rgb,
+    /// Rand von Feldern und Knöpfen.
+    pub field_line: Rgb,
+    /// Grund von Feldern.
+    pub field: Rgb,
     pub text: Rgb,
     /// Zweitrangiger Text; auf `paper`, `surface` und `soft` lesbar.
     pub muted: Rgb,
+    /// Was gerade nicht geht.
+    pub disabled: Rgb,
     /// Akzent als Fläche: genau eine wichtigste Handlung je Ansicht.
     pub accent: Rgb,
+    /// Ausgewählte Zeile, eingeschalteter Umschalter.
+    pub accent_soft: Rgb,
     /// Text auf `accent`.
     pub on_accent: Rgb,
     /// Akzent als Schrift und Linie.
@@ -58,21 +70,28 @@ pub struct Palette {
     pub bases: [Rgb; 5],
     /// Balkenteile in Diagrammen: eigener Wert, Vergleich, Rest.
     pub series: [Rgb; 3],
+    /// Farbstreifen der Spalten, wie die Hauptäste in Mindfrei. Nur Schmuck, ohne Bedeutung.
+    pub branches: [Rgb; 6],
 }
 
 pub const LIGHT: Palette = Palette {
-    paper: hex(0xFAF9F5),
+    paper: hex(0xF3F3F3),
     surface: hex(0xFFFFFF),
-    soft: hex(0xF2F0E8),
-    line: hex(0xD8D5C7),
-    text: hex(0x141413),
-    muted: hex(0x66645C),
-    accent: hex(0x7A5A16),
+    soft: hex(0xEBEBEB),
+    pressed: hex(0xDDDDDD),
+    line: hex(0xE3E3E3),
+    field_line: hex(0xD1D1D1),
+    field: hex(0xFFFFFF),
+    text: hex(0x242424),
+    muted: hex(0x616161),
+    disabled: hex(0xB0B0B0),
+    accent: hex(0x00838A),
+    accent_soft: hex(0xDDF4F3),
     on_accent: hex(0xFFFFFF),
-    accent_text: hex(0x7A5A16),
-    ok: hex(0x1F7A35),
-    warn: hex(0x7D6400),
-    error: hex(0xB3261E),
+    accent_text: hex(0x006F75),
+    ok: hex(0x1F7038),
+    warn: hex(0x8A5200),
+    error: hex(0xB3261B),
     bases: [
         hex(0x2E7D32),
         hex(0x1F5FBF),
@@ -80,42 +99,63 @@ pub const LIGHT: Palette = Palette {
         hex(0xC0362C),
         hex(0x6E6C63),
     ],
-    series: [hex(0xA88600), hex(0x8D8A7E), hex(0xCFCBBB)],
+    series: [hex(0x00838A), hex(0x8C8C8C), hex(0xCFCFCF)],
+    branches: [
+        hex(0xC8453C),
+        hex(0x2F6DB5),
+        hex(0x2E8F6A),
+        hex(0x8B5CC4),
+        hex(0xD08A1E),
+        hex(0x00838A),
+    ],
 };
 
 pub const DARK: Palette = Palette {
-    paper: hex(0x1B1A19),
-    surface: hex(0x201F1E),
-    soft: hex(0x262524),
-    line: hex(0x383736),
-    text: hex(0xECEBE6),
-    muted: hex(0xA8A59C),
-    accent: hex(0xD4AE5C),
-    on_accent: hex(0x1B1A19),
-    accent_text: hex(0xD4AE5C),
-    ok: hex(0x30D158),
-    warn: hex(0xE3B341),
-    error: hex(0xFF8A7A),
+    paper: hex(0x292929),
+    surface: hex(0x333333),
+    soft: hex(0x424242),
+    pressed: hex(0x4D4D4D),
+    line: hex(0x404040),
+    field_line: hex(0x505050),
+    field: hex(0x1F1F1F),
+    text: hex(0xEEEEEE),
+    muted: hex(0xB4B4B4),
+    disabled: hex(0x707070),
+    accent: hex(0x4FD1C5),
+    accent_soft: hex(0x1D3D3B),
+    on_accent: hex(0x062523),
+    accent_text: hex(0x4FD1C5),
+    ok: hex(0x5FD08A),
+    warn: hex(0xFCE100),
+    error: hex(0xFF99A4),
     bases: [
         hex(0x7BCB7F),
         hex(0x7FB2FF),
         hex(0xE3B341),
         hex(0xFF8A7A),
-        hex(0xA8A59C),
+        hex(0xA8A8A8),
     ],
-    series: [hex(0xD4AE5C), hex(0x8D8A7E), hex(0x56534C)],
+    series: [hex(0x4FD1C5), hex(0x9A9A9A), hex(0x5C5C5C)],
+    branches: [
+        hex(0xFF7066),
+        hex(0x5B9BF0),
+        hex(0x4FC08D),
+        hex(0xB48AEA),
+        hex(0xF2B765),
+        hex(0x4FD1C5),
+    ],
 };
 
 /// Eckenradius von Karten.
-pub const RADIUS_CARD: u8 = 14;
+pub const RADIUS_CARD: u8 = 10;
 /// Eckenradius von Knöpfen und Feldern.
-pub const RADIUS_CONTROL: u8 = 8;
-/// Höhe einer Aktionsfläche.
-pub const CONTROL_HEIGHT: f32 = 36.0;
+pub const RADIUS_CONTROL: u8 = 5;
+/// Höhe eines Knopfs oder Felds.
+pub const CONTROL_HEIGHT: f32 = 28.0;
 
-pub static PLEX_MONO: &[u8] = include_bytes!("../fonts/IBMPlexMono-Regular.ttf");
-pub static PLEX_MONO_MEDIUM: &[u8] = include_bytes!("../fonts/IBMPlexMono-Medium.ttf");
-pub static PLEX_SANS: &[u8] = include_bytes!("../fonts/IBMPlexSans-Regular.ttf");
+pub static SANS: &[u8] = include_bytes!("../fonts/FiraSans-Regular.ttf");
+pub static SANS_BOLD: &[u8] = include_bytes!("../fonts/FiraSans-SemiBold.ttf");
+pub static CODE: &[u8] = include_bytes!("../fonts/FiraCode-Regular.ttf");
 
 #[cfg(test)]
 mod tests {
@@ -124,7 +164,7 @@ mod tests {
     #[test]
     fn text_is_readable_everywhere_wcag_aa() {
         for (name, p) in [("hell", LIGHT), ("dunkel", DARK)] {
-            for back in [p.paper, p.surface, p.soft] {
+            for back in [p.paper, p.surface, p.soft, p.accent_soft] {
                 for (what, c) in [
                     ("text", p.text),
                     ("muted", p.muted),

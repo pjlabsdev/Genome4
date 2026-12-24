@@ -2,9 +2,10 @@
 
 use crate::app::{App, status_text};
 use crate::format::{Tr, short_path};
+use crate::icons::Icon;
 use crate::map::{self, MapState};
 use crate::report;
-use crate::theme::{color, medium, mono, palette};
+use crate::theme::{color, mono, palette};
 use crate::widgets::{self as w, Tone};
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Ui};
 use genome_engine::journal::{self, Journal, Level};
@@ -23,6 +24,26 @@ pub(crate) enum Tab {
     Log,
 }
 
+impl Tab {
+    pub fn icon(self) -> Icon {
+        match self {
+            Tab::Findings => Icon::Findings,
+            Tab::Map => Icon::Map,
+            Tab::Analysis => Icon::Steps,
+            Tab::Log => Icon::Log,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tab::Findings => "tab-findings",
+            Tab::Map => "tab-map",
+            Tab::Analysis => "tab-analysis",
+            Tab::Log => "tab-log",
+        }
+    }
+}
+
 /// Berichtsbaustein eines Schritts, gelesen oder mit Grund nicht lesbar.
 pub(crate) struct Loaded {
     pub step: String,
@@ -37,6 +58,8 @@ pub(crate) struct Opened {
     pub tab: Option<Tab>,
     /// Gezeigtes Werkzeug; `None`: alle Kernaussagen.
     pub tool: Option<String>,
+    /// Gewählter Befund: Schritt und Nummer im Bericht.
+    pub picked: Option<(String, usize)>,
     pub parts: Vec<Loaded>,
     pub map: MapState,
     journal: Journal,
@@ -54,6 +77,7 @@ impl Opened {
             dir: dir.to_path_buf(),
             tab: None,
             tool: None,
+            picked: None,
             parts: Vec::new(),
             map: MapState::default(),
             journal: Journal::new(dir.join(journal::FILE)),
@@ -63,6 +87,24 @@ impl Opened {
             level: Level::Info,
             output: None,
         }
+    }
+
+    /// Zeigt ein Werkzeug oder alle. Ein Befund eines anderen Werkzeugs ist dann nicht mehr gemeint.
+    pub fn show_tool(&mut self, tool: Option<String>) {
+        self.tab = Some(Tab::Findings);
+        if tool.is_some() && self.picked.as_ref().map(|p| &p.0) != tool.as_ref() {
+            self.picked = None;
+        }
+        self.tool = tool;
+    }
+
+    /// Gewählte Ansicht, sonst die passende: Befunde, wenn es welche gibt.
+    pub fn view(&self, s: &Sample) -> Tab {
+        self.tab.unwrap_or(if self.parts.is_empty() || s.alive {
+            Tab::Analysis
+        } else {
+            Tab::Findings
+        })
     }
 
     /// Liest neue oder geänderte Berichtsbausteine.
@@ -136,7 +178,7 @@ pub(crate) fn step_name(tr: Tr, s: &Step) -> String {
 /// Anteil am ganzen Lauf. Die Gewichte sind grobe Erfahrungswerte für 30x: Ausrichten und
 /// Variantensuche dauern Stunden, die übrigen Schritte Minuten. Sie bestimmen nur, wie
 /// gleichmäßig der Balken läuft.
-fn overall(run: &Run) -> f32 {
+pub(crate) fn overall(run: &Run) -> f32 {
     let weight = |s: &Step| match s.id.as_str() {
         "fq2bam" => 60.0,
         "call" => 25.0,
@@ -168,53 +210,6 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
         w::muted(ui, &tr.t("sample-gone"));
         return;
     };
-    header(app, ui, tr, &s);
-    let Some(o) = &mut app.opened else { return };
-    let fallback = if o.parts.is_empty() || s.alive {
-        Tab::Analysis
-    } else {
-        Tab::Findings
-    };
-    let mut tab = o.tab.unwrap_or(fallback);
-    let all = [
-        (Tab::Findings, tr.t("tab-findings")),
-        (Tab::Map, tr.t("tab-map")),
-        (Tab::Analysis, tr.t("tab-analysis")),
-        (Tab::Log, tr.t("tab-log")),
-    ];
-    let before = tab;
-    w::tabs(ui, &mut tab, &all);
-    if tab != before {
-        o.tab = Some(tab);
-    }
-    match tab {
-        Tab::Findings => report::show(app, ui, tr, &s),
-        Tab::Map => map::show(app, ui, tr, &s),
-        Tab::Analysis => analysis(app, ui, tr, &s),
-        Tab::Log => log(app, ui, tr, &s),
-    }
-}
-
-fn header(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(&s.name).font(medium(22.0)));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            buttons(app, ui, tr, s);
-        });
-    });
-    let mut meta = vec![status_text(tr, s)];
-    if let Some(f) = &s.file {
-        meta.push(tr.t(&format!("input-kind-{}", f.input.id())));
-        let n = f.input.bytes();
-        if n > 0 {
-            meta.push(tr.bytes(n));
-        }
-    }
-    if let Some(a) = s.run.as_ref().and_then(|r| r.assembly.as_ref()) {
-        meta.push(a.clone());
-    }
-    w::muted(ui, &meta.join(" · "));
-    ui.add_space(8.0);
     if let Some(p) = &s.problem {
         w::banner(ui, Tone::Error, |ui| {
             ui.label(tr.t("sample-unreadable"));
@@ -222,48 +217,12 @@ fn header(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
         });
         ui.add_space(8.0);
     }
-}
-
-fn buttons(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
-    // Von rechts nach links: die wichtigste Handlung steht außen.
-    if s.alive {
-        if launch::cancel_requested(&s.dir) {
-            ui.add_enabled(false, egui::Button::new(tr.t("stopping")));
-        } else if w::secondary(ui, &tr.t("stop"))
-            .on_hover_text(tr.t("stop-hint"))
-            .clicked()
-        {
-            app.cancel(s);
-        }
-    } else {
-        let overall = s
-            .run
-            .as_ref()
-            .and_then(|r| run::resolve(&s.dir, r.overall.html.as_ref()?))
-            .filter(|p| p.is_file());
-        let complete = s.run.as_ref().is_some_and(Run::complete);
-        let mut start = false;
-        let label = tr.t(if s.run.is_some() { "continue" } else { "start" });
-        match overall {
-            Some(path) => {
-                if w::primary(ui, true, &tr.t("open-report")).clicked() {
-                    app.open_external(path);
-                }
-                if !complete && s.file.is_some() {
-                    start = w::secondary(ui, &label).clicked();
-                }
-            }
-            None if s.file.is_some() && !complete => {
-                start = w::primary(ui, app.program.is_some(), &label).clicked();
-            }
-            None => {}
-        }
-        if start {
-            app.start(s);
-        }
-    }
-    if w::secondary(ui, &tr.t("show-folder")).clicked() {
-        app.open_external(&s.dir);
+    match app.view() {
+        Some(Tab::Findings) => report::show(app, ui, tr, &s),
+        Some(Tab::Map) => map::show(app, ui, tr, &s),
+        Some(Tab::Analysis) => analysis(app, ui, tr, &s),
+        Some(Tab::Log) => log(app, ui, tr, &s),
+        None => {}
     }
 }
 
@@ -282,11 +241,12 @@ fn error_text(ui: &mut Ui, tr: Tr, e: &StepError) {
 
 fn analysis(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     let Some(o) = &mut app.opened else { return };
+    w::title(ui, &tr.t("tab-analysis"), &status_text(tr, s));
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .id_salt("analyse")
         .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(900.0));
+            ui.set_max_width(ui.available_width().min(1000.0));
             if let Some(out) = &o.output {
                 w::banner(ui, Tone::Error, |ui| {
                     ui.label(tr.t("ended-early"));
@@ -307,7 +267,6 @@ fn analysis(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
                 } else {
                     w::muted(ui, &tr.t("not-started"));
                 }
-                input_card(ui, tr, s);
                 return;
             };
             if let Some(e) = &run.error {
@@ -317,15 +276,19 @@ fn analysis(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
             if s.alive {
                 now_running(ui, tr, run);
             }
-            for step in &run.steps {
-                let has_report = o.parts.iter().any(|p| p.step == step.id);
-                if step_row(ui, tr, s, step, has_report) {
-                    o.tab = Some(Tab::Findings);
-                    o.tool = Some(step.id.clone());
+            w::card(ui, |ui| {
+                for (i, step) in run.steps.iter().enumerate() {
+                    if i > 0 {
+                        let y = ui.cursor().top() - ui.spacing().item_spacing.y / 2.0;
+                        let line = egui::Stroke::new(1.0, color(palette(ui).line));
+                        ui.painter().hline(ui.max_rect().x_range(), y, line);
+                    }
+                    let has_report = o.parts.iter().any(|p| p.step == step.id);
+                    if step_row(ui, tr, s, step, has_report) {
+                        o.show_tool(Some(step.id.clone()));
+                    }
                 }
-            }
-            ui.add_space(10.0);
-            input_card(ui, tr, s);
+            });
         });
 }
 
@@ -417,12 +380,6 @@ fn step_row(ui: &mut Ui, tr: Tr, s: &Sample, step: &Step, has_report: bool) -> b
     {
         ui.indent(("grund", &step.id), |ui| w::small(ui, r.get(tr.0)));
     }
-    let y = ui.cursor().top() - 4.0;
-    ui.painter().hline(
-        ui.max_rect().x_range(),
-        y,
-        egui::Stroke::new(1.0, color(p.line)),
-    );
     open
 }
 
@@ -438,21 +395,35 @@ fn state_key(s: State) -> &'static str {
     }
 }
 
-fn input_card(ui: &mut Ui, tr: Tr, s: &Sample) {
-    let Some(f) = &s.file else { return };
-    w::card(ui, |ui| {
-        w::row(ui, &tr.t("input"), |ui| {
-            for p in f.input.files() {
-                w::code(ui, &short_path(p, 78));
-            }
-        });
-        if let Some(r) = &f.reference {
-            w::row(ui, &tr.t("reference"), |ui| w::code(ui, &short_path(r, 78)));
+/// Eingabe, Referenz und Ordner. `max` 0: für die schmale Seitenleiste nur die Dateinamen, der
+/// ganze Pfad steht im Hinweis.
+pub(crate) fn input_rows(ui: &mut Ui, tr: Tr, s: &Sample, max: usize) {
+    let mut line = |key: &str, all: &[&Path]| {
+        if max > 0 {
+            w::row(ui, &tr.t(key), |ui| {
+                for p in all {
+                    w::code(ui, &short_path(p, max));
+                }
+            });
+            return;
         }
-        w::row(ui, &tr.t("folder"), |ui| {
-            w::code(ui, &short_path(&s.dir, 78))
-        });
-    });
+        ui.spacing_mut().item_spacing.y = 2.0;
+        w::small(ui, &tr.t(key));
+        for p in all {
+            let name = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
+            let text = RichText::new(name).font(mono(12.0));
+            ui.add(egui::Label::new(text).truncate())
+                .on_hover_text(p.display().to_string());
+        }
+        ui.add_space(4.0);
+    };
+    if let Some(f) = &s.file {
+        line("input", &f.input.files());
+        if let Some(r) = &f.reference {
+            line("reference", &[r]);
+        }
+    }
+    line("folder", &[&s.dir]);
 }
 
 fn log(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
@@ -461,12 +432,13 @@ fn log(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     if s.alive {
         ui.ctx().request_repaint_after(Duration::from_millis(600));
     }
+    w::title(ui, &tr.t("tab-log"), "");
     ui.horizontal(|ui| {
         let hint = tr.t("log-search");
         ui.add(
             egui::TextEdit::singleline(&mut o.query)
                 .hint_text(hint.clone())
-                .margin(egui::Margin::symmetric(10, 9))
+                .margin(egui::Margin::symmetric(8, 5))
                 .desired_width(300.0),
         )
         .accessible_name(hint);
@@ -511,32 +483,34 @@ fn log(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
     let p = palette(ui);
     let height = 20.0;
     ui.spacing_mut().item_spacing.y = 2.0;
-    ScrollArea::both()
-        .auto_shrink([false, false])
-        .stick_to_bottom(true)
-        .id_salt("protokoll")
-        .show_rows(ui, height, hits.len(), |ui, range| {
-            for e in &hits[range] {
-                let (word, tone) = match e.level {
-                    Level::Error => ("ERROR", p.error),
-                    Level::Warn => ("WARN ", p.warn),
-                    _ => ("     ", p.muted),
-                };
-                ui.horizontal(|ui| {
-                    ui.set_height(height);
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    let mut cell = |t: String, c| {
-                        ui.add(
-                            egui::Label::new(RichText::new(t).font(mono(12.0)).color(color(c)))
-                                .extend(),
-                        );
+    w::sheet(ui, |ui| {
+        ScrollArea::both()
+            .auto_shrink([false, false])
+            .stick_to_bottom(true)
+            .id_salt("protokoll")
+            .show_rows(ui, height, hits.len(), |ui, range| {
+                for e in &hits[range] {
+                    let (word, tone) = match e.level {
+                        Level::Error => ("ERROR", p.error),
+                        Level::Warn => ("WARN ", p.warn),
+                        _ => ("     ", p.muted),
                     };
-                    cell(e.time.get(11..19).unwrap_or(&e.time).into(), p.muted);
-                    cell(word.into(), tone);
-                    cell(e.code.clone(), p.accent_text);
-                    cell(e.msg.clone(), p.text);
-                    cell(e.fields_text(), p.muted);
-                });
-            }
-        });
+                    ui.horizontal(|ui| {
+                        ui.set_height(height);
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        let mut cell = |t: String, c| {
+                            ui.add(
+                                egui::Label::new(RichText::new(t).font(mono(12.0)).color(color(c)))
+                                    .extend(),
+                            );
+                        };
+                        cell(e.time.get(11..19).unwrap_or(&e.time).into(), p.muted);
+                        cell(word.into(), tone);
+                        cell(e.code.clone(), p.accent_text);
+                        cell(e.msg.clone(), p.text);
+                        cell(e.fields_text(), p.muted);
+                    });
+                }
+            });
+    });
 }

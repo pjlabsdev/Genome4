@@ -136,7 +136,7 @@ fn open(home: &Home, settings: Settings, lang: Lang, size: [f32; 2]) -> Harness<
         b = b.with_theme(eframe::egui::Theme::Light);
     }
     if pictures().is_some() {
-        b = b.wgpu().with_pixels_per_point(1.0);
+        b = b.wgpu().with_pixels_per_point(2.0);
     }
     b.build_eframe(move |cc| App::new(&cc.egui_ctx, lib, lang))
 }
@@ -165,9 +165,26 @@ fn picture(h: &mut Harness<'_, App>, name: &str) {
 /// Ein Knopf; dieselbe Aufschrift kann daneben als Text stehen.
 fn press(h: &mut Harness<'_, App>, name: &str) {
     h.get_by(|n| {
-        n.label().as_deref() == Some(name) && matches!(n.role(), Role::Button | Role::RadioButton)
+        n.label().as_deref() == Some(name)
+            && matches!(n.role(), Role::Button | Role::RadioButton | Role::Tab)
     })
     .click();
+}
+
+/// Register im Menüband oder Seite im Bereich „Datei“.
+fn tab(h: &mut Harness<'_, App>, name: &str) {
+    h.get_by(|n| n.label().as_deref() == Some(name) && n.role() == Role::Tab)
+        .click();
+}
+
+/// Ein Programm ist da, wird in diesen Tests aber nie gebraucht.
+fn some_program(home: &Home) -> Settings {
+    let p = home.0.join("genome");
+    std::fs::write(&p, b"").unwrap();
+    Settings {
+        program: Some(p),
+        ..Settings::default()
+    }
 }
 
 fn no_program() -> Settings {
@@ -188,9 +205,9 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
     ] {
         let set = Settings {
             theme,
-            ..no_program()
+            ..some_program(&home)
         };
-        let mut h = open(&home, set, lang, [1240.0, 820.0]);
+        let mut h = open(&home, set, lang, [1360.0, 860.0]);
         wait(&mut h, "HG002");
         // Die laufende Probe steht oben und ist offen.
         wait(
@@ -206,26 +223,34 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
         wait(&mut h, "ε2/ε3");
         h.get_by_label_contains("A*01:01:01:01");
         picture(&mut h, &format!("befunde-{code}"));
-        let hla = if lang == Lang::En {
-            "HLA typing"
-        } else {
-            "HLA-Typisierung"
-        };
-        press(&mut h, hla);
+        let say = |en: &'static str, de: &'static str| if lang == Lang::En { en } else { de };
+        // Ein Klick auf einen Befund zeigt rechts seine Einzelheiten.
+        h.get_by_label_contains("A*01:01:01:01").click();
+        h.run_steps(3);
+        press(
+            &mut h,
+            say("Show HLA-A on the map", "HLA-A auf der Karte zeigen"),
+        );
+        h.run_steps(3);
+        h.get_by_label_contains(say("Map of chr6:29,9", "Karte von chr6:29,9"));
+        press(&mut h, say("View: Findings", "Ansicht: Befunde"));
+        h.run_steps(3);
+        press(
+            &mut h,
+            say(
+                "HLA typing: Full result",
+                "HLA-Typisierung: Ganzes Ergebnis",
+            ),
+        );
         h.run_steps(3);
         picture(&mut h, &format!("hla-{code}"));
-        press(&mut h, "APOE");
+        press(&mut h, say("All findings", "Alle Befunde"));
+        h.run_steps(3);
+        press(&mut h, say("APOE: Full result", "APOE: Ganzes Ergebnis"));
         h.run_steps(3);
         assert!(h.query_all_by_label_contains("Christchurch").count() > 0);
         picture(&mut h, &format!("apoe-{code}"));
-        press(
-            &mut h,
-            if lang == Lang::En {
-                "Analysis"
-            } else {
-                "Analyse"
-            },
-        );
+        press(&mut h, say("View: Analysis", "Ansicht: Analyse"));
         h.run_steps(3);
         // Fehler mit Ursache und Abhilfe.
         h.get_by_label(if lang == Lang::En {
@@ -234,7 +259,7 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
             "Verwende die ganze BAM."
         });
         picture(&mut h, &format!("analyse-{code}"));
-        press(&mut h, if lang == Lang::En { "Log" } else { "Protokoll" });
+        press(&mut h, say("View: Log", "Ansicht: Protokoll"));
         wait(&mut h, "300 ");
         press(
             &mut h,
@@ -251,16 +276,31 @@ fn findings_of_all_tools_and_one_result_in_both_languages() {
             "1 Zeile."
         });
         picture(&mut h, &format!("protokoll-{code}"));
-        press(
-            &mut h,
-            if lang == Lang::En {
-                "Settings"
-            } else {
-                "Einstellungen"
-            },
-        );
+        for (r, name) in [
+            (say("Findings", "Befunde"), "befunde"),
+            (say("Map", "Karte"), "karte"),
+            (say("View", "Ansicht"), "ansicht"),
+        ] {
+            tab(&mut h, r);
+            h.run_steps(3);
+            picture(&mut h, &format!("menueband-{name}-{code}"));
+        }
+        tab(&mut h, say("File", "Datei"));
         h.run_steps(3);
-        picture(&mut h, &format!("einstellungen-{code}"));
+        picture(&mut h, &format!("datei-{code}"));
+        for (page, name) in [
+            (say("Information", "Informationen"), "info"),
+            (say("Reports", "Berichte"), "berichte"),
+            (say("Settings", "Einstellungen"), "einstellungen"),
+        ] {
+            tab(&mut h, page);
+            h.run_steps(3);
+            picture(&mut h, &format!("{name}-{code}"));
+        }
+        // Esc führt zurück zur Probe.
+        h.key_press(eframe::egui::Key::Escape);
+        h.run_steps(3);
+        h.get_by_label(say("View: Log", "Ansicht: Protokoll"));
     }
 }
 
@@ -347,7 +387,7 @@ exit 4
     // Das Ersatzprogramm hält keine Sperre; der Abbruch geht über die Datei.
     genome_engine::launch::cancel(&dir).unwrap();
     wait(&mut h, "Stopped");
-    h.get_by_label("Continue analysis");
+    assert!(h.query_all_by_label("Continue analysis").count() > 0);
 
     let bad = home.0.join("kaputt.bam");
     std::fs::write(&bad, b"x").unwrap();
@@ -363,7 +403,7 @@ fn the_command_line_finds_findings_genes_and_actions() {
     use eframe::egui::{Key, Modifiers};
     let home = Home::new("befehl");
     finished(&home);
-    let mut h = open(&home, Settings::default(), Lang::En, [1240.0, 820.0]);
+    let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
     wait(&mut h, "ε2/ε3");
     let ask = |h: &mut Harness<'_, App>, text: &str| {
         h.key_press_modifiers(Modifiers::COMMAND, Key::K);
@@ -393,6 +433,28 @@ fn the_command_line_finds_findings_genes_and_actions() {
     assert!(h.query_by_label("Nothing found.").is_none());
 }
 
+/// Im kleinsten erlaubten Fenster bleibt alles bedienbar; ein Klick auf einen Befund öffnet dann
+/// das ganze Ergebnis, weil die Seitenleiste keinen Platz hat.
+#[test]
+fn the_smallest_window() {
+    let home = Home::new("klein");
+    finished(&home);
+    let mut h = open(&home, some_program(&home), Lang::De, [760.0, 500.0]);
+    wait(&mut h, "ε2/ε3");
+    for r in ["Befunde", "Karte", "Ansicht", "Hilfe", "Start"] {
+        tab(&mut h, r);
+        h.run_steps(3);
+        picture(&mut h, &format!("klein-{r}"));
+    }
+    // Noch einmal auf das offene Register: das Band klappt ein.
+    tab(&mut h, "Start");
+    h.run_steps(3);
+    picture(&mut h, "klein-eingeklappt");
+    h.get_by_label_contains("ε2/ε3").click();
+    h.run_steps(3);
+    h.get_by_label("APOE aus dem Genom: rs429358, rs7412 und ε-Genotyp");
+}
+
 /// Karte: alle Chromosomen mit Befunden, Suche nach einem Gen, einzelne Lesungen einer echten BAM.
 /// `GENOME_APP_BAM` nimmt für die Bilder eine größere Datei.
 #[test]
@@ -408,11 +470,18 @@ fn the_map_from_chromosomes_to_single_reads() {
     ] {
         let set = Settings {
             theme,
-            ..Settings::default()
+            ..some_program(&home)
         };
-        let mut h = open(&home, set, lang, [1240.0, 860.0]);
+        let mut h = open(&home, set, lang, [1360.0, 860.0]);
         wait(&mut h, "ε2/ε3");
-        press(&mut h, if lang == Lang::En { "Map" } else { "Karte" });
+        press(
+            &mut h,
+            if lang == Lang::En {
+                "View: Map"
+            } else {
+                "Ansicht: Karte"
+            },
+        );
         h.run_steps(4);
         assert!(h.query_all_by_label_contains("HLA-A: A*01:01").count() > 0);
         picture(&mut h, &format!("karte-alle-{code}"));

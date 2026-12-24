@@ -38,6 +38,10 @@ pub struct Settings {
     pub program: Option<PathBuf>,
     pub reference: Option<PathBuf>,
     pub threads: Option<usize>,
+    /// Menüband eingeklappt.
+    pub ribbon_closed: bool,
+    /// Seitenleiste „Eigenschaften“ geschlossen.
+    pub panel_closed: bool,
     /// Einzeln geöffnete Probenordner außerhalb von `samples_dir`.
     pub extra: Vec<PathBuf>,
 }
