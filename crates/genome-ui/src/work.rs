@@ -129,14 +129,26 @@ fn follow_data(
 ) {
     let mut log = Follower::new(dir);
     let mut last = None;
+    let mut stopped = false;
     loop {
         // Erst das Ende feststellen, dann lesen: so fehlt keine letzte Zeile.
         let active = match &mut child {
             Some(c) => matches!(c.try_wait(), Ok(None)),
             None => data::is_busy(dir),
         };
-        // Vor dem ersten Eintrag steht im Protokoll noch der vorige Lauf.
         let _ = log.poll();
+        // Scheitert schon der Start, steht im Protokoll nichts; der Rückgabewert sagt es.
+        if let Some(c) = &mut child
+            && let Ok(Some(s)) = c.try_wait()
+            && !stopped
+            && !s.success()
+            && log.job.failures.is_empty()
+        {
+            log.job.failures.push(data::Failure {
+                message: format!("genome data: {s}"),
+                ..Default::default()
+            });
+        }
         if last.as_ref() != Some(&log.job) || !active {
             last = Some(log.job.clone());
             if tx.send(Msg::DataJob(log.job.clone(), active)).is_err() {
@@ -150,7 +162,7 @@ fn follow_data(
         match asked.recv_timeout(Duration::from_millis(500)) {
             Ok(()) => {
                 if let Some(c) = &mut child {
-                    let _ = c.kill();
+                    stopped = c.kill().is_ok();
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}

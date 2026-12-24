@@ -429,6 +429,7 @@ case $(wc -l < "$D/args.txt" | tr -d ' ') in
   1) exec sleep 60 ;;
   2) echo '{"code":"DATEN.NETZ","level":"error","msg":"weg","fields":{}}' >> "$L"
      echo '{"code":"LAUF.FEHLGESCHLAGEN","level":"error","fields":{}}' >> "$L"; exit 3 ;;
+  3) rm "$L"; exit 2 ;;
 esac
 touch "$D/fertig"
 "#;
@@ -455,6 +456,8 @@ touch "$D/fertig"
     wait(&mut h, "Not finished: Alignment index");
     h.get_by_label_contains("The source could not be reached.");
     picture(&mut h, "daten-fehler-en");
+    press(&mut h, "Download what is missing");
+    wait(&mut h, "Not finished: Reference data");
     press(&mut h, "Download what is missing");
     wait(&mut h, "Everything is there. All analyses can run.");
 }
