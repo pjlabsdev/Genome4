@@ -14,8 +14,8 @@ Kennungen sind fest: sie ändern ihre Bedeutung nicht. Neue kommen hinzu.
 | `LAUF.FERTIG` | info | Lauf erfolgreich beendet | Zusammenfassung des Werkzeugs |
 | `LAUF.FEHLGESCHLAGEN` | error | Lauf mit Fehler beendet | `fehler` |
 | `STUFE.START` | info | Stufe beginnt (Name in `msg`) | je Stufe |
-| `STUFE.LEBT` | info | Lebenszeichen einer laufenden Stufe | Fortschritt, `sekunden` |
-| `STUFE.ENDE` | info | Stufe fertig | Zahlen der Stufe, `sekunden` |
+| `STUFE.LEBT` | info | Lebenszeichen einer laufenden Stufe (die Uhr wird in Schleifen nur bei jedem 1024. Durchlauf gelesen) | Fortschritt, `sekunden`, `speicher_spitze_bytes` |
+| `STUFE.ENDE` | info | Stufe fertig | Zahlen der Stufe, `sekunden`, `speicher_spitze_bytes` |
 | `STUFE.ABGEBROCHEN` | error | Stufe wurde ohne Abschluss verlassen | `sekunden` |
 | `PROGRAMM.ABSTURZ` | error | Fehler im Programm selbst | `wo.quelltext`, `ursache`, `was_tun` |
 
@@ -26,8 +26,15 @@ Kennungen sind fest: sie ändern ihre Bedeutung nicht. Neue kommen hinzu.
 | `INDEX.BAU.PARAMETER` | info | Variante, Verfahren, Größe der Referenz, Contigs, N-Strecken | |
 | `INDEX.VERFAHREN` | info | Entscheidung zwischen direktem und blockweisem Bau, mit Grund | |
 | `ALIGN.INSERTGROESSE` | info | Paare: je Block die geschätzte Insertgröße für die vier Richtungen (Zahl der Paare, Perzentile, Mittel, Streuung, Grenzen für "richtiges Paar") und welche Richtungen benutzt werden | |
-| `ALIGN.FERTIG` | info | Ausrichten beendet: Reads, geschriebene Zeilen, Blöcke, Kerne, Laufzeit, Reads je Sekunde; Sekunden für Lesen (mit Trimmen), Ausrichten und Schreiben, die gleichzeitig laufen, und Wartezeit des Ausrichtens auf das Lesen | |
-| `FQ2BAM.SPEICHERPLAN` | info | fq2bam hat das Ausdünnen der Suffix-Array-Stichproben nach dem Arbeitsspeicher gewählt (`--sa-ausduennen 0`): Arbeitsspeicher, Größe von Index und Stichproben, Sortierpuffer, gewählter Faktor und erwarteter Bedarf | |
+| `ALIGN.FERTIG` | info | Ausrichten beendet: Reads, geschriebene Zeilen, Blöcke, Kerne, Laufzeit, Reads je Sekunde; Sekunden für Lesen (mit Trimmen), Ausrichten und Schreiben, die gleichzeitig laufen, und Wartezeit des Ausrichtens auf das Lesen; unter `schnellweg` die Zähler des [Schnellwegs](verfahren/schnellweg.md), unter `strobeweg` die des [Strobemer-Wegs](verfahren/strobeweg.md) | |
+| `INDEX.FREI` | info | `fq2bam`: Index und Strobe-Tabelle sind vor dem Zusammenführen freigegeben (nicht mit `GC_INDEX_HALTEN=1`) | |
+| `GPU.BEREIT` | info | `--grafikeinheit an`: Die Grafikeinheit rechnet die Partnersuche; Name und Schnittstelle unter `geraet`, siehe [Grafikeinheit](verfahren/grafikeinheit.md) | |
+| `GPU.FEHLT` | warn | `--grafikeinheit an`, aber keine nutzbare Grafikeinheit; der Prozessor rechnet, die Ausgabe ist dieselbe. Grund unter `ursache` | Treiber prüfen (Metal auf macOS, Vulkan unter Linux, DX12 unter Windows) oder ohne die Option laufen lassen |
+| `GPU.FEHLER` | warn | Die Grafikeinheit ist während des Laufs ausgefallen; der Prozessor rechnet diesen Block, die Ausgabe ist dieselbe | Bei Wiederholung ohne `--grafikeinheit an` laufen lassen und `ursache` melden |
+| `FQ2BAM.SPEICHERPLAN` | info | fq2bam hat das Ausdünnen der Suffix-Array-Stichproben nach dem Arbeitsspeicher gewählt (`--sa-ausduennen 0`): Arbeitsspeicher, Größe von Index und Stichproben, Sortierpuffer, geschätzter Strobe-Index, gewählter Faktor und erwarteter Bedarf | |
+| `FQ2BAM.STROBEWEG` | info | fq2bam hat den Strobemer-Weg gewählt: Modus (`auto`, `an`, `aus`), Ergebnis, Grund, Arbeitsspeicher und die Grenze für `auto` (14 GiB) | |
+| `FQ2BAM.SORTIERPUFFER` | info | fq2bam hat den Sortierpuffer gewählt (`--speicher-mb 0`): Größe in MB, ob der Strobemer-Weg läuft und ob das Gerät unter 24 GiB Arbeitsspeicher hat | |
+| `FQ2BAM.STROBE_DATEI` | warn | Der Strobe-Index ließ sich am Vorgabe-Ort neben dem Index nicht speichern; der Lauf geht weiter, beim nächsten Start wird neu gebaut | Ordner des Index schreibbar machen oder `--strobe-datei` angeben |
 | `SORT.TEIL` | info | Sortieren: der Speicher war voll, ein sortierter Teil liegt auf der Platte (Zahl der Teile, Bytes auf der Platte, Datensätze bisher) | |
 | `SORT.FERTIG` | info | Sortieren beendet: Datensätze, Bytes, Teile, Laufzeit, Datensätze je Sekunde | |
 | `MARKDUP.FERTIG` | info | Duplikate markiert: gelesen, bewertet, Duplikate mit und ohne Partner, Anteil, geschätzte Bibliotheksgröße, Spitze des Fensters, Laufzeit | |
@@ -55,7 +62,7 @@ Bau); `index.stichprobe`, `index.faecher`, `index.bloecke`, `index.stichprobenpr
 (blockweiser Bau); `index.vollpruefung`, `index.schreiben`.
 
 Stufen des Sortierens: `sort.lesen` (lesen, im Speicher sortieren, Teile schreiben),
-`sort.schreiben` (zusammenführen und BAM schreiben). Stufe des Markierens: `markdup.durchlauf`. Stufe des BAM-Index: `bamindex.lesen`. Stufen von `fq2bam`: `fq2bam.trimmen_vorbereiten` (nur mit `--trimmen`), `fq2bam.index_laden`,
+`sort.schreiben` (zusammenführen und BAM schreiben). Stufe des Markierens: `markdup.durchlauf`. Stufe des BAM-Index: `bamindex.lesen`. Stufen von `fq2bam`: `fq2bam.trimmen_vorbereiten` (nur mit `--trimmen`), `fq2bam.index_laden`, `fq2bam.strobe_index` (nur mit `--strobeweg an`),
 `fq2bam.ausrichten`, `fq2bam.zusammenfuehren`, danach `bamindex.lesen` (mit dem Überblick). Stufe von `bam-bericht`: `bericht.lesen`. Stufen von `trim`:
 `fq2bam.trimmen_vorbereiten`, `trim.schreiben`.
 

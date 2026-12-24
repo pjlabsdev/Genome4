@@ -5,6 +5,7 @@
 
 use crate::align::{Alignment, region_to_alignment};
 use crate::chain::{ChainOptions, FilterOptions, chain_seeds, filter_chains};
+use crate::fast::{FastMode, check_against_full, fast_region};
 use crate::finalize::{FinalizeOptions, mapq, mark_primary, sort_dedup};
 use crate::global::{Cigar, Op};
 use crate::pair::PairOptions;
@@ -23,6 +24,14 @@ pub struct AlignOptions {
     pub finalize: FinalizeOptions,
     pub sam: SamOptions,
     pub pair: PairOptions,
+    /// Schnellweg für leichte Reads ([`crate::fast`]); aus heißt Ausgabe wie bwa.
+    pub fast: FastMode,
+    /// Rechenkern für die gesammelten Ausrichtungen der Partnersuche (zum Beispiel auf der
+    /// Grafikeinheit). Ohne rechnet der Prozessor; die Ausgabe ist in beiden Fällen dieselbe.
+    pub rescue_kernel: Option<std::sync::Arc<dyn crate::local::RescueKernel>>,
+    /// Strobemer-Weg ([`crate::strobe`]) für Reads, die der Schnellweg nicht nimmt; ohne Index aus.
+    pub strobe_index: Option<std::sync::Arc<gc_index::StrobeIndex>>,
+    pub strobe: crate::strobe::StrobeOptions,
 }
 
 /// Einstellungen der Ausgabe.
@@ -77,18 +86,86 @@ pub fn align_read(
 /// nach Score, dann Lage geordnet (bwa `mem_align1_core`). So gehen sie bei Paaren in die
 /// Schätzung der Insertgröße und in die Partnersuche.
 pub fn find_regions(index: &FmIndex, read: &[u8], opt: &AlignOptions) -> (Vec<Region>, f32) {
-    let l = index.reference().len();
+    match opt.fast {
+        FastMode::Off => find_regions_full(index, read, opt),
+        FastMode::On | FastMode::Simple => {
+            match fast_region(index, read, opt, opt.fast == FastMode::On) {
+                Some(r) => (vec![r], 0.0),
+                None => find_regions_full(index, read, opt),
+            }
+        }
+        FastMode::Check => {
+            let full = find_regions_full(index, read, opt);
+            if let Some(r) = fast_region(index, read, opt, true) {
+                check_against_full(&r, &full.0, opt);
+            }
+            full
+        }
+    }
+}
+
+/// Der volle Weg nach BWA-MEM: Seeds, Ketten, Verlängern, Bereiche bereinigen.
+pub fn find_regions_full(index: &FmIndex, read: &[u8], opt: &AlignOptions) -> (Vec<Region>, f32) {
     let intervals = collect_intervals(index, read, &opt.seed);
-    let frac_rep = repeat_fraction(&intervals, opt.seed.max_occ, read.len());
-    let seeds = locate_seeds(index, &intervals, &opt.seed);
+    regions_from_intervals(index, read, &intervals, opt)
+}
+
+/// [`find_regions`] ab den fertigen Treffern der Seed-Suche (aus [`collect_intervals`] oder
+/// [`crate::seed::collect_intervals_many`]).
+pub fn regions_from_intervals(
+    index: &FmIndex,
+    read: &[u8],
+    intervals: &[gc_index::Smem],
+    opt: &AlignOptions,
+) -> (Vec<Region>, f32) {
+    crate::region::neuer_read();
+    let l = index.reference().len();
+    let frac_rep = repeat_fraction(intervals, opt.seed.max_occ, read.len());
+    let timed = crate::zeiten::on();
+    let t0 = timed.then(std::time::Instant::now);
+    let seeds = match crate::seed::diagonal_limit(&opt.seed) {
+        Some(limit) => crate::seed::locate_seeds_diagonal(index, read, intervals, &opt.seed, limit),
+        None => locate_seeds(index, intervals, &opt.seed),
+    };
+    let t1 = timed.then(std::time::Instant::now);
     let chains = filter_chains(chain_seeds(&seeds, l, &opt.chain), &opt.filter);
+    let t2 = timed.then(std::time::Instant::now);
+    let mut regions = Vec::new();
+    for c in &chains {
+        chain_to_regions(index, read, c, &opt.region, &mut regions);
+    }
+    if let (Some(t0), Some(t1), Some(t2)) = (t0, t1, t2) {
+        use crate::zeiten::{STAGE, add};
+        add(&STAGE[0], (t1 - t0).as_nanos() as u64, seeds.len() as u64);
+        add(&STAGE[1], (t2 - t1).as_nanos() as u64, chains.len() as u64);
+        add(
+            &STAGE[2],
+            t2.elapsed().as_nanos() as u64,
+            regions.len() as u64,
+        );
+    }
+    let sc = &opt.region.scoring;
+    sort_dedup(&mut regions, index, Some(read), sc, &opt.finalize);
+    (regions, frac_rep)
+}
+
+/// Wie [`regions_from_intervals`], aber mit fertigen Seeds (Versuch Strobe-Saat).
+pub fn regions_from_seeds(
+    index: &FmIndex,
+    read: &[u8],
+    seeds: &[crate::seed::Seed],
+    opt: &AlignOptions,
+) -> Vec<Region> {
+    crate::region::neuer_read();
+    let l = index.reference().len();
+    let chains = filter_chains(chain_seeds(seeds, l, &opt.chain), &opt.filter);
     let mut regions = Vec::new();
     for c in &chains {
         chain_to_regions(index, read, c, &opt.region, &mut regions);
     }
     let sc = &opt.region.scoring;
     sort_dedup(&mut regions, index, Some(read), sc, &opt.finalize);
-    (regions, frac_rep)
+    regions
 }
 
 /// Kopfzeilen: je Contig eine `@SQ`-Zeile, dazu `@PG`.

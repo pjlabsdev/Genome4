@@ -12,6 +12,8 @@ use crate::flagstat::FlagStats;
 const PAIRED: u16 = 0x1;
 const UNMAPPED: u16 = 0x4;
 const MATE_UNMAPPED: u16 = 0x8;
+const REVERSE: u16 = 0x10;
+const READ2: u16 = 0x80;
 const SECONDARY: u16 = 0x100;
 const QC_FAIL: u16 = 0x200;
 const DUPLICATE: u16 = 0x400;
@@ -101,6 +103,13 @@ pub struct BamQc {
     pub depth_autosomes: Vec<u64>,
     /// Ausgerichtete Stücke, die länger als der Ring waren und gekürzt wurden.
     pub clipped_blocks: u64,
+    /// Lesequalität: von `fq2bam` aus den FASTQ-Reads eingesetzt; ist sie beim Zählen schon
+    /// da (`bam-bericht`), zählt `push` die Hauptzeilen hinzu.
+    pub reads: Option<Box<crate::readqc::ReadQc>>,
+    /// Allele an den Fingerabdruck-Stellen, wenn vor dem Zählen eingesetzt.
+    pub fingerprint: Option<Box<crate::fingerprint::Fingerprint>>,
+    seq_buf: Vec<u8>,
+    qual_buf: Vec<u8>,
     // Zustand der Abdeckung.
     ring: Vec<i32>,
     tid: i64,
@@ -185,6 +194,10 @@ impl BamQc {
             nm_query_bases: 0,
             depth_autosomes: vec![0; MAX_DEPTH + 1],
             clipped_blocks: 0,
+            reads: None,
+            fingerprint: None,
+            seq_buf: Vec::new(),
+            qual_buf: Vec::new(),
             ring: vec![0; RING as usize],
             tid: -1,
             next: 0,
@@ -200,6 +213,9 @@ impl BamQc {
         }
         self.records += 1;
         self.flags.add(rec);
+        if let Some(f) = self.fingerprint.as_deref_mut() {
+            f.push(rec);
+        }
         let i32_at =
             |at: usize| i32::from_le_bytes([rec[at], rec[at + 1], rec[at + 2], rec[at + 3]]);
         let tid = i32_at(0);
@@ -277,6 +293,39 @@ impl BamQc {
             at = value + size;
         }
 
+        if primary && let Some(reads) = self.reads.as_deref_mut() {
+            // Lesequalität aus der BAM: der Read wie aus dem Sequenzierer, also auf dem
+            // Gegenstrang zurück umgedreht. Ergibt dieselben Zahlen wie aus der FASTQ.
+            const BASES: &[u8; 16] = b"=ACMGRSVTWYHKDBN";
+            let packed = &rec[seq_at..qual_at];
+            let qual = &rec[qual_at..tags_at];
+            self.seq_buf.clear();
+            self.qual_buf.clear();
+            for i in 0..l_seq {
+                let b = packed[i / 2];
+                let c = if i % 2 == 0 { b >> 4 } else { b & 0xf };
+                self.seq_buf.push(BASES[c as usize]);
+            }
+            if qual.first().is_some_and(|&q| q != 0xff) {
+                self.qual_buf
+                    .extend(qual.iter().map(|q| q.saturating_add(33)));
+            }
+            if flag & REVERSE != 0 {
+                self.seq_buf.reverse();
+                for b in self.seq_buf.iter_mut() {
+                    *b = match *b {
+                        b'A' => b'T',
+                        b'C' => b'G',
+                        b'G' => b'C',
+                        b'T' => b'A',
+                        x => x,
+                    };
+                }
+                self.qual_buf.reverse();
+            }
+            let mate = (flag & PAIRED != 0 && flag & READ2 != 0) as usize;
+            reads.add(mate, &self.seq_buf, &self.qual_buf);
+        }
         if primary {
             // Wächst mit dem längsten Read; erst ab 16 Mb wird zusammengefasst.
             let l = l_seq.min(MAX_READ_LENGTH_STORED);

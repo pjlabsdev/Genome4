@@ -41,6 +41,8 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 
 ### Verfahren
 - [FASTQ-Prüfung und Herkunft der Lesungen](verfahren/fastq-pruefung.md)
+- [Lesequalität und Telomere](verfahren/lesequalitaet.md)
+- [Fingerabdruck, Herkunft und fremde DNA](verfahren/fingerabdruck.md)
 - [BAM lesen und schreiben](verfahren/bam-schreiben.md)
 - [Ausrichten auf mehreren Kernen](verfahren/mehrere-kerne.md)
 - [Suffix-Array nach SA-IS](verfahren/suffix-array-sais.md)
@@ -55,6 +57,9 @@ Auf keiner Seite steht eine Genauigkeits- oder Tempoaussage ohne Messung.
 - [Reihenfolge bei Gleichstand: warum Genome 4.0 wie bwa sortiert](verfahren/reihenfolge-wie-bwa.md)
 - [Ausgabe als SAM (einzelne Reads)](verfahren/sam-ausgabe.md)
 - [Read-Paare: Insertgröße, Partnersuche, Paarbewertung](verfahren/read-paare.md)
+- [Schnellweg für leichte Reads](verfahren/schnellweg.md)
+- [Strobemer-Weg](verfahren/strobeweg.md)
+- [Grafikeinheit für die Partnersuche](verfahren/grafikeinheit.md)
 - [Sortieren nach Ort mit festem Speicher](verfahren/sortieren.md)
 - [Duplikate markieren](verfahren/duplikate-markieren.md)
 - [BAM-Index](verfahren/bam-index.md)

@@ -7,7 +7,7 @@
 //! allein an mehrere Stellen passt, bekommt durch seinen Partner einen eindeutigen Ort.
 
 use crate::finalize::{hash_64, mapq, mark_primary, sort_dedup};
-use crate::local::local_align;
+use crate::local::{LocalResult, local_align};
 use crate::region::Region;
 use crate::sam::{AlignOptions, Line, Rec, gen_xa, make_line, regions_to_recs};
 use gc_index::FmIndex;
@@ -21,6 +21,14 @@ pub struct PairOptions {
     pub pen_unpaired: i32,
     /// Für so viele Bereiche eines Reads wird der Partner gesucht (`-m`).
     pub max_matesw: usize,
+    /// Die Ausrichtungen der Partnersuche je Block vorab sammeln und gemeinsam rechnen. Die
+    /// Ausgabe bleibt gleich; aus schaltet das ab (jedes Fenster einzeln, wie bisher).
+    pub batch_rescue: bool,
+    /// Gesammelte Fenster je zwei auf einmal ausrichten ([`crate::local::local_align_pair`]).
+    /// Gleiche Ausgabe; aus rechnet jedes Fenster für sich.
+    pub rescue_two: bool,
+    /// Höchste MAPQ der Zeilen (Versuch Strobe-Paarweg: unsichere Paare); 255 = keine Grenze.
+    pub mapq_cap: u8,
 }
 
 impl Default for PairOptions {
@@ -29,6 +37,9 @@ impl Default for PairOptions {
             max_ins: 10_000,
             pen_unpaired: 17,
             max_matesw: 50,
+            batch_rescue: true,
+            rescue_two: true,
+            mapq_cap: 255,
         }
     }
 }
@@ -178,9 +189,29 @@ pub fn mate_rescue(
     ma: &mut Vec<Region>,
     opt: &AlignOptions,
 ) -> usize {
-    let sc = &opt.region.scoring;
+    mate_rescue_with(index, pes, a, mate, ma, opt, &[])
+}
+
+/// Ein Fenster der Partnersuche: Der Partner (`is_rev`: als reverses Komplement) wird im
+/// Textbereich `[rb, re)` lokal ausgerichtet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RescueWindow {
+    pub is_rev: bool,
+    pub rb: i64,
+    pub re: i64,
+}
+
+/// Die Fenster, die [`mate_rescue`] für den Bereich `a` ausrichten würde, wenn der Partner
+/// die Bereiche `ma` hat. Je Richtung höchstens eines.
+pub fn rescue_windows(
+    index: &FmIndex,
+    pes: &[InsertStats; 4],
+    a: &Region,
+    l_ms: i64,
+    ma: &[Region],
+    opt: &AlignOptions,
+) -> Vec<RescueWindow> {
     let l = index.reference().len() as i64;
-    let l_ms = mate.len() as i64;
     let a_rb = a.rb as i64;
     let mut skip = [false; 4];
     for r in 0..4 {
@@ -192,11 +223,11 @@ pub fn mate_rescue(
             skip[r] = true;
         }
     }
+    let mut out = Vec::new();
     if skip.iter().all(|&s| s) {
-        return 0;
+        return out;
     }
     let min_seed = opt.finalize.min_seed_len;
-    let mut n = 0;
     for r in 0..4 {
         if skip[r] {
             continue;
@@ -227,63 +258,219 @@ pub fn mate_rescue(
             }
         }
         if found_contig == Some(a.contig) && re - rb >= i64::from(min_seed) {
-            let seq: Vec<u8> = if is_rev {
-                mate.iter()
-                    .rev()
-                    .map(|&b| if b < 4 { 3 - b } else { 4 })
-                    .collect()
-            } else {
-                mate.to_vec()
-            };
-            let target = index.text_range(rb as u64, re as u64);
-            let byte = l_ms * i64::from(sc.matching) < 250;
-            let aln = local_align(&seq, &target, sc, byte, min_seed * sc.matching, true);
-            if aln.score >= min_seed && aln.qb >= 0 {
-                let (qb, qe, tb, te) = (
-                    i64::from(aln.qb),
-                    i64::from(aln.qe),
-                    i64::from(aln.tb),
-                    i64::from(aln.te),
-                );
-                let mut b = Region {
-                    rb: 0,
-                    re: 0,
-                    qb: if is_rev { l_ms - (qe + 1) } else { qb } as i32,
-                    qe: if is_rev { l_ms - qb } else { qe + 1 } as i32,
-                    contig: a.contig,
-                    score: aln.score,
-                    truesc: 0,
-                    w: 0,
-                    seedcov: 0,
-                    seedlen0: 0,
-                    sub: 0,
-                    sub_n: 0,
-                    secondary: -1,
-                    csub: aln.score2,
-                    rescued: true,
-                };
-                if is_rev {
-                    b.rb = ((l << 1) - (rb + te + 1)) as u64;
-                    b.re = ((l << 1) - (rb + tb)) as u64;
-                } else {
-                    b.rb = (rb + tb) as u64;
-                    b.re = (rb + te + 1) as u64;
-                }
-                b.seedcov = ((b.re - b.rb) as i32).min(b.qe - b.qb) >> 1;
-                // Nach Score einordnen: vor den ersten Bereich mit kleinerem Score.
-                let at = ma
-                    .iter()
-                    .position(|m| m.score < b.score)
-                    .unwrap_or(ma.len());
-                ma.insert(at, b);
-            }
-            n += 1;
+            out.push(RescueWindow { is_rev, rb, re });
         }
-        if n > 0 {
+    }
+    out
+}
+
+/// Der Partner in der Ausrichtung des Fensters.
+pub fn rescue_query(mate: &[u8], is_rev: bool) -> Vec<u8> {
+    if is_rev {
+        mate.iter()
+            .rev()
+            .map(|&b| if b < 4 { 3 - b } else { 4 })
+            .collect()
+    } else {
+        mate.to_vec()
+    }
+}
+
+/// Ergebnis für ein Fenster, das nachweislich keinen Bereich liefert.
+const NO_RESCUE: LocalResult = LocalResult {
+    score: 0,
+    te: -1,
+    qe: -1,
+    score2: -1,
+    te2: -1,
+    tb: -1,
+    qb: -1,
+};
+
+/// Fenster der Partnersuche, deren lokaler Score beweisbar unter der Annahmegrenze liegt,
+/// werden nicht ausgerichtet: Die Suche verwirft solche Ergebnisse ohnehin. Schalter zurück:
+/// `GC_PARTNER_SCHRANKE=0`.
+fn rescue_hopeless(seq: &[u8], target: &[u8], opt: &AlignOptions) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("GC_PARTNER_SCHRANKE").is_none_or(|v| v != "0")) {
+        return false;
+    }
+    let sc = &opt.region.scoring;
+    let below =
+        crate::fast::window_score_below(seq, target, opt.finalize.min_seed_len * sc.matching, sc);
+    if crate::zeiten::on() {
+        crate::zeiten::RESCUE_BOUND[usize::from(below)]
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    below
+}
+
+/// Die lokale Ausrichtung eines Fensters, wie [`mate_rescue`] sie rechnet.
+pub fn rescue_align(
+    index: &FmIndex,
+    mate: &[u8],
+    w: &RescueWindow,
+    opt: &AlignOptions,
+) -> LocalResult {
+    let sc = &opt.region.scoring;
+    let seq = rescue_query(mate, w.is_rev);
+    let target = index.text_range(w.rb as u64, w.re as u64);
+    if rescue_hopeless(&seq, &target, opt) {
+        return NO_RESCUE;
+    }
+    let byte = mate.len() as i64 * i64::from(sc.matching) < 250;
+    let r = local_align(
+        &seq,
+        &target,
+        sc,
+        byte,
+        opt.finalize.min_seed_len * sc.matching,
+        true,
+    );
+    count_empty(&r, opt);
+    r
+}
+
+fn count_empty(r: &LocalResult, opt: &AlignOptions) {
+    if crate::zeiten::on() && r.score < opt.finalize.min_seed_len {
+        crate::zeiten::RESCUE_BOUND[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Zwei Fenster wie [`rescue_align`], deren Vorwärtsläufe verzahnt rechnen. Gleiche
+/// Ergebnisse wie zwei Aufrufe von [`rescue_align`].
+pub fn rescue_align_two(
+    index: &FmIndex,
+    a: (&[u8], &RescueWindow),
+    b: (&[u8], &RescueWindow),
+    opt: &AlignOptions,
+) -> (LocalResult, LocalResult) {
+    let sc = &opt.region.scoring;
+    let byte = |m: &[u8]| m.len() as i64 * i64::from(sc.matching) < 250;
+    if byte(a.0) != byte(b.0) {
+        return (
+            rescue_align(index, a.0, a.1, opt),
+            rescue_align(index, b.0, b.1, opt),
+        );
+    }
+    let (qa, qb) = (rescue_query(a.0, a.1.is_rev), rescue_query(b.0, b.1.is_rev));
+    let ta = index.text_range(a.1.rb as u64, a.1.re as u64);
+    let tb = index.text_range(b.1.rb as u64, b.1.re as u64);
+    let min_sub = opt.finalize.min_seed_len * sc.matching;
+    match (
+        rescue_hopeless(&qa, &ta, opt),
+        rescue_hopeless(&qb, &tb, opt),
+    ) {
+        (true, true) => return (NO_RESCUE, NO_RESCUE),
+        (true, false) => {
+            return (
+                NO_RESCUE,
+                local_align(&qb, &tb, sc, byte(b.0), min_sub, true),
+            );
+        }
+        (false, true) => {
+            return (
+                local_align(&qa, &ta, sc, byte(a.0), min_sub, true),
+                NO_RESCUE,
+            );
+        }
+        (false, false) => {}
+    }
+    let r = crate::local::local_align_pair(
+        (&qa, &ta),
+        (&qb, &tb),
+        sc,
+        byte(a.0),
+        opt.finalize.min_seed_len * sc.matching,
+        true,
+    );
+    count_empty(&r.0, opt);
+    count_empty(&r.1, opt);
+    r
+}
+
+/// Wie [`mate_rescue`], aber Fenster, die in `done` stehen, werden nicht neu ausgerichtet.
+/// So können die Ausrichtungen vieler Paare vorab gesammelt gerechnet werden (zum Beispiel
+/// auf einer Grafikeinheit); die Ausgabe bleibt gleich.
+pub fn mate_rescue_with(
+    index: &FmIndex,
+    pes: &[InsertStats; 4],
+    a: &Region,
+    mate: &[u8],
+    ma: &mut Vec<Region>,
+    opt: &AlignOptions,
+    done: &[(RescueWindow, LocalResult)],
+) -> usize {
+    let sc = &opt.region.scoring;
+    let l = index.reference().len() as i64;
+    let l_ms = mate.len() as i64;
+    let min_seed = opt.finalize.min_seed_len;
+    let windows = rescue_windows(index, pes, a, l_ms, ma, opt);
+    let mut n = 0;
+    // `sort_dedup` ändert eine schon geordnete Liste nicht (keine verbliebenen zwei Bereiche
+    // sind redundant, die Schlüssel sind eindeutig). Nach einem Fenster ohne neuen Bereich
+    // reicht es daher, wenn schon einmal geordnet wurde (Schalter zurück:
+    // `GC_PARTNER_ORDNEN_IMMER=1`).
+    let mut sorted = false;
+    for w in &windows {
+        let (is_rev, rb) = (w.is_rev, w.rb);
+        let mut inserted = false;
+        let aln = match done.iter().find(|d| d.0 == *w) {
+            Some(d) => d.1,
+            None => rescue_align(index, mate, w, opt),
+        };
+        if aln.score >= min_seed && aln.qb >= 0 {
+            let (qb, qe, tb, te) = (
+                i64::from(aln.qb),
+                i64::from(aln.qe),
+                i64::from(aln.tb),
+                i64::from(aln.te),
+            );
+            let mut b = Region {
+                rb: 0,
+                re: 0,
+                qb: if is_rev { l_ms - (qe + 1) } else { qb } as i32,
+                qe: if is_rev { l_ms - qb } else { qe + 1 } as i32,
+                contig: a.contig,
+                score: aln.score,
+                truesc: 0,
+                w: 0,
+                seedcov: 0,
+                seedlen0: 0,
+                sub: 0,
+                sub_n: 0,
+                secondary: -1,
+                csub: aln.score2,
+                rescued: true,
+            };
+            if is_rev {
+                b.rb = ((l << 1) - (rb + te + 1)) as u64;
+                b.re = ((l << 1) - (rb + tb)) as u64;
+            } else {
+                b.rb = (rb + tb) as u64;
+                b.re = (rb + te + 1) as u64;
+            }
+            b.seedcov = ((b.re - b.rb) as i32).min(b.qe - b.qb) >> 1;
+            // Nach Score einordnen: vor den ersten Bereich mit kleinerem Score.
+            let at = ma
+                .iter()
+                .position(|m| m.score < b.score)
+                .unwrap_or(ma.len());
+            ma.insert(at, b);
+            inserted = true;
+        }
+        n += 1;
+        if inserted || !sorted || sort_always() {
             sort_dedup(ma, index, None, sc, &opt.finalize);
+            sorted = true;
         }
     }
     n
+}
+
+fn sort_always() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("GC_PARTNER_ORDNEN_IMMER").is_ok_and(|v| v == "1"))
 }
 
 /// Das beste Paar aus den Bereichen beider Reads.
@@ -438,7 +625,56 @@ pub fn pair_lines(
     s: &mut [PairedRead<'_>; 2],
     opt: &AlignOptions,
 ) -> (Vec<Line>, usize) {
-    let (mut lines, n) = pair_lines_plain(index, pes, id, s, opt);
+    pair_lines_with(index, pes, id, s, opt, [&[], &[]])
+}
+
+/// Vorab gerechnete Ausrichtungen der Partnersuche je Read des Paares (der Read, der gesucht
+/// wird).
+pub type RescueDone<'a> = [&'a [(RescueWindow, LocalResult)]; 2];
+
+/// Die Fenster, die die Partnersuche eines Paares voraussichtlich ausrichtet, je gesuchtem
+/// Read. Gerechnet mit den Bereichen vor der Suche; was die Suche selbst noch ändert, kann
+/// einzelne Fenster überflüssig machen oder neue nötig, die dann einzeln gerechnet werden.
+pub fn planned_rescues(
+    index: &FmIndex,
+    pes: &[InsertStats; 4],
+    s: &[PairedRead<'_>; 2],
+    opt: &AlignOptions,
+) -> [Vec<RescueWindow>; 2] {
+    let mut out = [Vec::new(), Vec::new()];
+    for i in 0..2 {
+        let regs = &s[i].regions;
+        let mate = &s[1 - i];
+        for b in regs
+            .iter()
+            .filter(|r| r.score >= regs[0].score - opt.pair.pen_unpaired)
+            .take(opt.pair.max_matesw)
+        {
+            for w in rescue_windows(index, pes, b, mate.read.len() as i64, &mate.regions, opt) {
+                if !out[1 - i].contains(&w) {
+                    out[1 - i].push(w);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Wie [`pair_lines`], mit vorab gerechneten Ausrichtungen der Partnersuche.
+pub fn pair_lines_with(
+    index: &FmIndex,
+    pes: &[InsertStats; 4],
+    id: u64,
+    s: &mut [PairedRead<'_>; 2],
+    opt: &AlignOptions,
+    done: RescueDone<'_>,
+) -> (Vec<Line>, usize) {
+    let (mut lines, n) = pair_lines_plain(index, pes, id, s, opt, done);
+    if opt.pair.mapq_cap < 255 {
+        for line in &mut lines {
+            line.mapq = line.mapq.min(opt.pair.mapq_cap);
+        }
+    }
     if let Some(rg) = &opt.sam.read_group {
         for line in &mut lines {
             line.set_read_group(rg);
@@ -456,6 +692,7 @@ fn pair_lines_plain(
     id: u64,
     s: &mut [PairedRead<'_>; 2],
     opt: &AlignOptions,
+    done: RescueDone<'_>,
 ) -> (Vec<Line>, usize) {
     let mut out: Vec<Line> = Vec::with_capacity(2);
     let sc = &opt.region.scoring;
@@ -472,7 +709,7 @@ fn pair_lines_plain(
     for i in 0..2 {
         for b in good[i].iter().take(opt.pair.max_matesw) {
             let mate = s[1 - i].read;
-            n += mate_rescue(index, pes, b, mate, &mut s[1 - i].regions, opt);
+            n += mate_rescue_with(index, pes, b, mate, &mut s[1 - i].regions, opt, done[1 - i]);
         }
     }
     for (i, p) in s.iter_mut().enumerate() {
@@ -537,6 +774,14 @@ fn pair_lines_plain(
                 // Wiederholungen).
                 let c = &s[i].regions[z[i]];
                 q_se[i] = q_se[i].min(raw_mapq(c.score - c.csub, sc.matching));
+                // Versuch Strobeweg mit nahem Zweitem: Liegt der Partner auf so einem Ort,
+                // stützt er dieses Paar nicht (die anderen Kopien fehlen in der Liste).
+                if opt.strobe.take_close {
+                    let m = &s[1 - i].regions[z[1 - i]];
+                    if m.csub >= m.score {
+                        q_se[i] = 0;
+                    }
+                }
             }
             extra_flag |= 2;
         } else {
@@ -763,6 +1008,70 @@ mod tests {
         );
         assert_eq!(tag(a, "MC:Z:").unwrap(), "100M");
         assert_eq!(tag(b, "MQ:i:").unwrap(), "60");
+    }
+
+    #[test]
+    fn rescues_computed_ahead_give_the_same_lines() {
+        let (index, codes) = setup();
+        let mut pairs = ordinary(&codes);
+        // Einige Partner ohne eigene Seeds, damit die Partnersuche Fenster ausrichtet.
+        for p in [3, 5, 17, 30] {
+            for i in (5..100).step_by(12) {
+                pairs[p][1][i] = (pairs[p][1][i] + 1) & 3;
+            }
+        }
+        let reads: Vec<crate::batch::ReadInput<'_>> = pairs
+            .iter()
+            .flat_map(|p| p.iter())
+            .map(|r| crate::batch::ReadInput {
+                name: "p",
+                seq: r,
+                qual: &[],
+            })
+            .collect();
+        let mut opt = AlignOptions::default();
+        let (ahead, _) = crate::batch::align_pairs(&index, &reads, 0, &opt, 3);
+        // Mit einem Rechenkern, der die Schritte der Grafikeinheit auf dem Prozessor geht.
+        #[derive(Debug)]
+        struct Steps;
+        impl crate::local::RescueKernel for Steps {
+            fn forward(
+                &self,
+                jobs: &[(&[u8], &[u8])],
+                sc: &crate::extend::Scoring,
+            ) -> Option<Vec<crate::local::Forward>> {
+                Some(
+                    jobs.iter()
+                        .map(|(q, t)| crate::local::kernel_reference(q, t, sc))
+                        .collect(),
+                )
+            }
+        }
+        opt.rescue_kernel = Some(std::sync::Arc::new(Steps));
+        let (kernel, _) = crate::batch::align_pairs(&index, &reads, 0, &opt, 3);
+        assert_eq!(ahead, kernel);
+        opt.rescue_kernel = None;
+        opt.pair.batch_rescue = false;
+        let (single, _) = crate::batch::align_pairs(&index, &reads, 0, &opt, 3);
+        assert_eq!(ahead, single);
+        let mut s = [0, 1].map(|k| PairedRead {
+            name: "p",
+            read: &pairs[5][k],
+            qual: &[],
+            regions: find_regions(&index, &pairs[5][k], &opt).0,
+            frac_rep: 0.0,
+        });
+        let pes = estimate_insert(
+            &index,
+            &reads
+                .iter()
+                .map(|r| find_regions(&index, r.seq, &opt).0)
+                .collect::<Vec<_>>(),
+            &opt,
+        );
+        let planned = planned_rescues(&index, &pes, &s, &opt);
+        assert!(!planned[1].is_empty(), "Partnersuche ohne Fenster");
+        let _ = pair_lines(&index, &pes, 5, &mut s, &opt);
     }
 
     #[test]

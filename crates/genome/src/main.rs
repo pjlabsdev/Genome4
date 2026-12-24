@@ -49,6 +49,9 @@ impl OptischArgs {
     }
 }
 
+// Wird einmal beim Start gelesen; die Größe der Varianten spielt keine Rolle. Unter Windows
+// ist PathBuf größer, dort schlug clippy (large_enum_variant) an.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     /// FASTQ (einzeln oder gepaart) vollständig prüfen und Kennzahlen als JSON ausgeben.
@@ -132,8 +135,9 @@ enum Command {
         /// Lesegruppe wie bei `bwa mem -R`, zum Beispiel '@RG\tID:lauf1\tSM:probe\tPL:ILLUMINA'
         #[arg(long)]
         lesegruppe: Option<String>,
-        /// Speicher für das Sortieren in MB
-        #[arg(long, default_value_t = 2048)]
+        /// Speicher für das Sortieren in MB. 0 (Vorgabe): 2048, mit Strobemer-Weg auf Geräten
+        /// unter 24 GiB Arbeitsspeicher 512 (sonst lagert ein 16-GB-Gerät aus)
+        #[arg(long, default_value_t = 0)]
         speicher_mb: usize,
         /// Ordner für die Teile des Sortierens (Vorgabe: der Ordner der Ausgabe)
         #[arg(long)]
@@ -160,6 +164,52 @@ enum Command {
         /// Arbeitsspeicher). Spart Arbeitsspeicher, kostet etwas Rechenzeit; die Ausgabe bleibt gleich.
         #[arg(long, default_value_t = 0)]
         sa_ausduennen: u32,
+        /// Schnellweg für leichte Reads: aus, an, einfach (ohne Prüfung weiterer Kopien: jedes
+        /// Stück mit mehreren Fundstellen geht den vollen Weg), oder pruefen (beide Wege rechnen,
+        /// den vollen ausgeben und Unterschiede zählen)
+        #[arg(long, default_value = "aus", value_parser = ["aus", "an", "einfach", "pruefen"])]
+        schnellweg: String,
+        /// Zwischenspeicher für das Orten der Seeds in MB (0 = aus). Reads aus Wiederholungen
+        /// treffen immer wieder dieselben Stellen des Index; die Ausgabe bleibt gleich
+        #[arg(long, default_value_t = 64)]
+        ortsspeicher_mb: usize,
+        /// Grafikeinheit für die Partnersuche: aus oder an. Mit an rechnet die Grafikeinheit
+        /// desselben Geräts die lokalen Ausrichtungen der Partnersuche; die Ausgabe bleibt gleich.
+        /// Ohne nutzbare Grafikeinheit rechnet der Prozessor (Warnung im Protokoll)
+        #[arg(long, default_value = "aus", value_parser = ["aus", "an"])]
+        grafikeinheit: String,
+        /// Für höchstens so viele Bereiche eines Reads wird der Partner gesucht. bwa nimmt 50
+        /// (`-m`); 50 gibt die bwa-gleiche Ausgabe. 10 spart Rechenzeit in Wiederholungen und
+        /// ruft gegen GIAB gleich gute Varianten, ändert aber einzelne Zeilen
+        #[arg(long, default_value_t = 10)]
+        partnersuche_bereiche: usize,
+        /// Treffer mit mehr als 500 Fundstellen nur an so vielen Stichproben orten (bwa: 500).
+        /// 0 ortet 500 wie bwa. 32 spart Rechenzeit in Wiederholungen, ändert einzelne Zeilen
+        #[arg(long, default_value_t = 32)]
+        ort_haeufig: u64,
+        /// Im vollen Weg nur Treffer mit höchstens so vielen Fundstellen orten, die übrigen nur
+        /// auf den Diagonalen der georteten suchen. 0 ortet alle wie bwa
+        #[arg(long, default_value_t = 4)]
+        ort_diagonal: u64,
+        /// Gleiche Verlängerungen eines Reads nur einmal rechnen (an). Das Ergebnis ist dasselbe;
+        /// `aus` rechnet jede Verlängerung neu wie bwa, zum Vergleich
+        #[arg(long, default_value = "an", value_parser = ["an", "aus"])]
+        verlaengerung_merken: String,
+        /// Kompressionsstufe der BAM, 0 (keine) bis 9 (kleinste Datei). 3 schreibt schneller bei
+        /// rund 3 % größerer Datei; 6 wie samtools. Die Sätze sind bei jeder Stufe dieselben
+        #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(0..=9))]
+        bam_stufe: u8,
+        /// Strobemer-Weg: Reads, die der Schnellweg nicht nimmt, über Randstrobes verorten, wenn
+        /// sie dort eindeutig und vollständig passen. Schneller, aber nicht bwa-gleich; gegen
+        /// GIAB gleich gute Varianten. `auto` (Vorgabe): an, wenn das Gerät mindestens 14 GiB
+        /// Arbeitsspeicher hat (der Index braucht rund 3,5 GB für GRCh38). `aus`: bwa-gleich
+        #[arg(long, default_value = "auto", value_parser = ["auto", "aus", "an"])]
+        strobeweg: String,
+        /// Strobe-Index hier speichern und beim nächsten Start laden statt neu bauen (passt er
+        /// nicht zur Referenz, wird er neu gebaut und ersetzt). Ohne: `<Index>.gcstrobe` neben
+        /// dem Index (ist der Ordner nicht schreibbar, nur eine Warnung)
+        #[arg(long)]
+        strobe_datei: Option<std::path::PathBuf>,
         /// Keinen Überblick (`<aus ohne .bam>.html` und `.bamqc.json`) schreiben
         #[arg(long)]
         ohne_bericht: bool,
@@ -428,6 +478,20 @@ struct SamRun<'a> {
     mate_tags: bool,
     /// Paare vor dem Ausrichten trimmen; verworfene Paare werden nicht ausgerichtet.
     trimmer: Option<&'a gc_io::trim::Trimmer>,
+    /// Schnellweg für leichte Reads ([`gc_align::FastMode`]).
+    fast: gc_align::FastMode,
+    /// Rechenkern für die Partnersuche (Grafikeinheit); ohne rechnet der Prozessor.
+    rescue_kernel: Option<&'a std::sync::Arc<dyn gc_align::local::RescueKernel>>,
+    /// Für so viele Bereiche eines Reads wird der Partner gesucht (bwa `-m`, 50).
+    max_matesw: usize,
+    /// Stichproben für häufige Treffer ([`gc_align::SeedOptions::frequent_samples`]).
+    frequent_samples: Option<u64>,
+    /// Orten nur seltener Treffer ([`gc_align::SeedOptions::diagonal_limit`]).
+    diagonal_limit: Option<u64>,
+    /// Gleiche Verlängerungen eines Reads nur einmal rechnen.
+    memo: bool,
+    /// Strobemer-Weg mit diesem Index ([`gc_align::strobe`]); ohne aus.
+    strobe: Option<&'a std::sync::Arc<gc_index::StrobeIndex>>,
 }
 
 /// Richtet Reads aus, einzeln oder als Paare, Block für Block auf `threads` Kernen.
@@ -445,7 +509,7 @@ fn index_sam(
         ..
     } = *run;
     let mut out = AlignOutput::open(fm, read_group, bam, threads)?;
-    align_into(fm, first, second, run, &mut out)?;
+    align_into(fm, first, second, run, &mut out, None)?;
     out.finish()
 }
 
@@ -457,6 +521,7 @@ fn align_into(
     second: Option<&std::path::Path>,
     run: &SamRun<'_>,
     out: &mut AlignOutput,
+    mut readqc: Option<&mut gc_bam::ReadQc>,
 ) -> Result<(u64, u64, gc_io::trim::Counts)> {
     let SamRun {
         block_bases,
@@ -464,11 +529,35 @@ fn align_into(
         read_group,
         mate_tags,
         trimmer,
+        fast,
+        rescue_kernel,
+        max_matesw,
+        frequent_samples,
+        diagonal_limit,
+        memo,
+        strobe,
         ..
     } = *run;
-    let mut opt = gc_align::AlignOptions::default();
+    let mut opt = gc_align::AlignOptions {
+        strobe_index: strobe.cloned(),
+        ..Default::default()
+    };
     opt.sam.read_group = read_group.map(|rg| rg.id.clone());
     opt.sam.mate_tags = mate_tags;
+    opt.fast = fast;
+    opt.rescue_kernel = rescue_kernel.cloned();
+    opt.pair.max_matesw = max_matesw;
+    opt.seed.frequent_samples = frequent_samples;
+    opt.seed.diagonal_limit = diagonal_limit;
+    // Versuch `GC_NACHSUCHE_AB=F`: lange Treffer erst ab F mal `min_seed_len` Basen in der Mitte
+    // neu ansetzen (bwa `-r`, Vorgabe 1,5). Siehe Handbuch, Strobemer-Weg.
+    if let Some(v) = std::env::var("GC_NACHSUCHE_AB")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        opt.seed.split_factor = v;
+    }
+    opt.region.memo = memo;
     let reader1 = fastq::open(first)?;
     let reader2 = match second {
         Some(p) => Some(fastq::open(p)?),
@@ -482,8 +571,21 @@ fn align_into(
     std::thread::scope(|scope| -> Result<(u64, u64, gc_io::trim::Counts)> {
         let (block_tx, block_rx) = std::sync::mpsc::sync_channel::<Vec<Record>>(1);
         let (lines_tx, lines_rx) = std::sync::mpsc::sync_channel::<Vec<Vec<gc_align::Line>>>(1);
-        let reader = scope
-            .spawn(move || read_blocks(reader1, reader2, first, block_bases, trimmer, block_tx));
+        let reader = scope.spawn(move || {
+            if parallel_reading() {
+                read_blocks_parallel(
+                    reader1,
+                    reader2,
+                    first,
+                    block_bases,
+                    trimmer,
+                    threads,
+                    block_tx,
+                )
+            } else {
+                read_blocks(reader1, reader2, first, block_bases, trimmer, block_tx)
+            }
+        });
         let writer = scope.spawn(move || -> Result<(u64, f64)> {
             let (mut n_lines, mut busy) = (0u64, 0f64);
             for lines in lines_rx {
@@ -493,6 +595,26 @@ fn align_into(
             }
             Ok((n_lines, busy))
         });
+        // Lesequalität zählt ein eigener, langlebiger Faden. Er bekommt jeden Block erst nach
+        // dem Ausrichten und zählt ihn, während schon der nächste ausgerichtet wird; das
+        // Ausrichten wartet also nie auf ihn. Mit `GC_QC_JE_BLOCK=1` zählt er wie bis b78b935
+        // während des Blocks, und der Block wartet am Ende auf ihn. Die Summe ist dieselbe.
+        let per_block = std::env::var("GC_QC_JE_BLOCK").is_ok_and(|v| v == "1");
+        let (qc_tx, qc_handle) = if readqc.is_some() && !per_block {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<Record>>(2);
+            let h = scope.spawn(move || {
+                let mut q = gc_bam::ReadQc::default();
+                for records in rx {
+                    for (i, r) in records.iter().enumerate() {
+                        q.add(if paired { i & 1 } else { 0 }, &r.seq, &r.qual);
+                    }
+                }
+                q
+            });
+            (Some(tx), Some(h))
+        } else {
+            (None, None)
+        };
         let (mut n_reads, mut block_nr, mut t_align, mut t_wait) = (0u64, 0u64, 0f64, 0f64);
         loop {
             let t0 = std::time::Instant::now();
@@ -516,15 +638,44 @@ fn align_into(
                     qual: &records[i].qual,
                 })
                 .collect();
-            let lines = if paired {
-                let (lines, pes) = gc_align::align_pairs(fm, &inputs, n_reads / 2, &opt, threads);
-                log_insert_sizes(block_nr, records.len() / 2, &pes);
+            // Lesequalität zählt ein eigener Faden, während der Block ausgerichtet wird. Sie sieht
+            // die Reads so, wie sie zum Ausrichten gehen (nach dem Trimmen, wenn es an ist).
+            let lines = std::thread::scope(|inner| {
+                let counting = (readqc.is_some() && qc_tx.is_none()).then(|| {
+                    let records = &records;
+                    inner.spawn(move || {
+                        let mut q = gc_bam::ReadQc::default();
+                        for (i, r) in records.iter().enumerate() {
+                            q.add(if paired { i & 1 } else { 0 }, &r.seq, &r.qual);
+                        }
+                        q
+                    })
+                });
+                let lines = if paired {
+                    let (lines, pes) =
+                        gc_align::align_pairs(fm, &inputs, n_reads / 2, &opt, threads);
+                    log_insert_sizes(block_nr, records.len() / 2, &pes);
+                    lines
+                } else {
+                    gc_align::align_reads(fm, &inputs, n_reads, &opt, threads)
+                };
+                if let (Some(h), Some(total)) = (counting, readqc.as_deref_mut()) {
+                    match h.join() {
+                        Ok(q) => total.merge(&q),
+                        Err(e) => std::panic::resume_unwind(e),
+                    }
+                }
                 lines
-            } else {
-                gc_align::align_reads(fm, &inputs, n_reads, &opt, threads)
-            };
+            });
             t_align += t1.elapsed().as_secs_f64();
             n_reads += records.len() as u64;
+            drop(inputs);
+            drop(names);
+            drop(seqs);
+            if let Some(tx) = &qc_tx {
+                // Fällt der Zählfaden aus, kommt sein Fehler beim Zusammenführen unten.
+                let _ = tx.send(records);
+            }
             block_nr += 1;
             if lines_tx.send(lines).is_err() {
                 // Der Schreiber hat aufgehört; sein Fehler kommt unten.
@@ -533,6 +684,13 @@ fn align_into(
         }
         drop(block_rx);
         drop(lines_tx);
+        drop(qc_tx);
+        if let (Some(h), Some(total)) = (qc_handle, readqc) {
+            match h.join() {
+                Ok(q) => total.merge(&q),
+                Err(e) => std::panic::resume_unwind(e),
+            }
+        }
         let written = writer
             .join()
             .map_err(|_| anyhow::anyhow!("Schreiben abgestürzt"))?;
@@ -556,6 +714,18 @@ fn align_into(
                 "sekunden_schreiben": t_write,
                 "sekunden_warten_auf_lesen": t_wait,
                 "reads_je_sekunde": if seconds > 0.0 { n_reads as f64 / seconds } else { 0.0 },
+                "schnellweg": gc_align::fast::counts()
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), json!(v)))
+                    .collect::<serde_json::Map<_, _>>(),
+                "strobeweg": gc_align::strobe::counts()
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), json!(v)))
+                    .collect::<serde_json::Map<_, _>>(),
+                "zeiten": gc_align::zeiten::counts()
+                    .into_iter()
+                    .map(|(k, v)| (k, json!(v)))
+                    .collect::<serde_json::Map<_, _>>(),
             }),
         );
         Ok((n_reads, n_lines, trim_counts))
@@ -636,6 +806,174 @@ fn read_blocks(
     }
 }
 
+/// Lesen parallel: jede FASTQ in eigenem Thread entpacken und zerlegen, Trimmen auf mehreren
+/// Kernen. Schalter zurück: `GC_LESEN_PARALLEL=0`.
+fn parallel_reading() -> bool {
+    std::env::var("GC_LESEN_PARALLEL").map_or(true, |v| v != "0")
+}
+
+/// So viele Reads je Stück beim parallelen Lesen (`GC_LESEN_STUECK` setzt sie für Tests).
+fn read_chunk() -> usize {
+    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("GC_LESEN_STUECK")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or(8192)
+    })
+}
+
+type Fastq = fastq::Reader<Box<dyn std::io::BufRead + Send>>;
+
+/// Liest eine FASTQ in Stücken von [`read_chunk`] Reads; das letzte Stück ist kürzer (oder leer).
+fn read_chunks(mut reader: Fastq, tx: std::sync::mpsc::SyncSender<Result<Vec<Record>>>) {
+    let n = read_chunk();
+    loop {
+        let mut v = Vec::with_capacity(n);
+        while v.len() < n {
+            let mut r = Record::default();
+            match reader.read_record(&mut r) {
+                Ok(true) => v.push(r),
+                Ok(false) => break,
+                Err(e) => {
+                    let _ = tx.send(Err(e.into()));
+                    return;
+                }
+            }
+        }
+        let last = v.len() < n;
+        if tx.send(Ok(v)).is_err() || last {
+            return;
+        }
+    }
+}
+
+/// Wie [`read_blocks`], mit denselben Blöcken in derselben Reihenfolge: Die Dateien werden je in
+/// eigenem Thread gelesen, die Paare eines Stücks auf `threads` Kernen getrimmt, danach werden
+/// die Blöcke wie nacheinander nach den getrimmten Basen geschnitten.
+fn read_blocks_parallel(
+    reader1: Fastq,
+    reader2: Option<Fastq>,
+    first: &std::path::Path,
+    block_bases: u64,
+    trimmer: Option<&gc_io::trim::Trimmer>,
+    threads: usize,
+    tx: std::sync::mpsc::SyncSender<Vec<Record>>,
+) -> Result<(gc_io::trim::Counts, f64)> {
+    let path2 = reader2.as_ref().map(|r| r.path().to_path_buf());
+    std::thread::scope(|scope| {
+        let (tx1, rx1) = std::sync::mpsc::sync_channel(4);
+        scope.spawn(move || read_chunks(reader1, tx1));
+        let rx2 = reader2.map(|r| {
+            let (tx2, rx2) = std::sync::mpsc::sync_channel(4);
+            scope.spawn(move || read_chunks(r, tx2));
+            rx2
+        });
+        let mut trim_counts = gc_io::trim::Counts::default();
+        let mut busy = 0f64;
+        let mut pairs_seen = 0u64;
+        let mut records: Vec<Record> = Vec::new();
+        let mut bases = 0u64;
+        let mut done = false;
+        while !done {
+            let mut t0 = std::time::Instant::now();
+            let a = rx1.recv().unwrap_or_else(|_| Ok(Vec::new()))?;
+            let mut items: Vec<Record> = match &rx2 {
+                None => a,
+                Some(rx2) => {
+                    let b = rx2.recv().unwrap_or_else(|_| Ok(Vec::new()))?;
+                    if a.len() != b.len() {
+                        anyhow::bail!(
+                            "die beiden FASTQ-Dateien haben verschieden viele Reads ({} und {})",
+                            first.display(),
+                            path2.as_deref().unwrap_or(first).display()
+                        );
+                    }
+                    for (i, (x, y)) in a.iter().zip(&b).enumerate() {
+                        if x.pair_key() != y.pair_key() {
+                            anyhow::bail!(
+                                "Paar {}: Namen passen nicht zusammen ({} und {})",
+                                pairs_seen + i as u64 + 1,
+                                String::from_utf8_lossy(&x.name),
+                                String::from_utf8_lossy(&y.name)
+                            );
+                        }
+                    }
+                    pairs_seen += a.len() as u64;
+                    let mut pairs: Vec<(Record, Record)> = a.into_iter().zip(b).collect();
+                    let kept: Vec<bool> = match trimmer {
+                        None => vec![true; pairs.len()],
+                        Some(t) => {
+                            let per = pairs.len().div_ceil(threads.max(1)).max(1);
+                            let reports: Vec<gc_io::trim::PairReport> = std::thread::scope(|ts| {
+                                let hs: Vec<_> = pairs
+                                    .chunks_mut(per)
+                                    .map(|part| {
+                                        ts.spawn(move || {
+                                            part.iter_mut()
+                                                .map(|(x, y)| t.trim_pair(x, y))
+                                                .collect::<Vec<_>>()
+                                        })
+                                    })
+                                    .collect();
+                                hs.into_iter()
+                                    .flat_map(|h| h.join().expect("Trimmen abgestürzt"))
+                                    .collect()
+                            });
+                            reports
+                                .iter()
+                                .map(|r| {
+                                    trim_counts.add(r);
+                                    r.kept()
+                                })
+                                .collect()
+                        }
+                    };
+                    pairs
+                        .into_iter()
+                        .zip(kept)
+                        .filter(|(_, k)| *k)
+                        .flat_map(|((x, y), _)| [x, y])
+                        .collect()
+                }
+            };
+            if items.is_empty() {
+                done = true;
+            }
+            // Blöcke wie nacheinander schneiden: ein Block endet, sobald er `block_bases` erreicht.
+            let step = if rx2.is_some() { 2 } else { 1 };
+            let mut it = std::mem::take(&mut items).into_iter();
+            loop {
+                if bases >= block_bases {
+                    busy += t0.elapsed().as_secs_f64();
+                    if tx.send(std::mem::take(&mut records)).is_err() {
+                        return Ok((trim_counts, busy));
+                    }
+                    t0 = std::time::Instant::now();
+                    bases = 0;
+                }
+                let mut got = false;
+                for _ in 0..step {
+                    if let Some(r) = it.next() {
+                        bases += r.seq.len() as u64;
+                        records.push(r);
+                        got = true;
+                    }
+                }
+                if !got {
+                    break;
+                }
+            }
+            busy += t0.elapsed().as_secs_f64();
+        }
+        if !records.is_empty() {
+            let _ = tx.send(records);
+        }
+        Ok((trim_counts, busy))
+    })
+}
+
 /// Protokolliert die geschätzte Insertgröße eines Blocks.
 fn log_insert_sizes(block_nr: u64, pairs: usize, pes: &[gc_align::InsertStats]) {
     let used: Vec<&str> = (0..4)
@@ -683,8 +1021,28 @@ struct Fq2bamRun<'a> {
     trim: bool,
     /// Nur jede n-te Suffix-Array-Stichprobe laden.
     sa_thin: u32,
+    /// Zwischenspeicher für das Orten der Seeds in MB (0 = aus).
+    locate_cache_mb: usize,
+    /// Partnersuche auf der Grafikeinheit.
+    gpu: bool,
     /// Beim Index-Durchlauf die Zahlen für den Überblick sammeln.
     report: bool,
+    fast: gc_align::FastMode,
+    /// Für so viele Bereiche eines Reads wird der Partner gesucht.
+    max_matesw: usize,
+    /// Stichproben für häufige Treffer ([`gc_align::SeedOptions::frequent_samples`]).
+    frequent_samples: Option<u64>,
+    /// Orten nur seltener Treffer ([`gc_align::SeedOptions::diagonal_limit`]).
+    diagonal_limit: Option<u64>,
+    /// Gleiche Verlängerungen eines Reads nur einmal rechnen.
+    memo: bool,
+    /// Kompressionsstufe der BAM.
+    bam_level: u8,
+    /// Strobemer-Weg für Reads, die der Schnellweg nicht nimmt.
+    strobe: bool,
+    strobe_file: Option<&'a std::path::Path>,
+    /// `strobe_file` ist der Vorgabe-Ort neben dem Index: Schreiben darf scheitern.
+    strobe_file_default: bool,
 }
 
 /// Zahlen von `flagstat` als JSON, für eine der beiden Gruppen.
@@ -916,13 +1274,20 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         let planned = second.map(|second| scope.spawn(move || plan_trimming(run.fastq, second)));
         let st = gc_log::stage("fq2bam.index_laden", json!({}));
         let thin = if run.sa_thin == 0 {
-            plan_sa_thinning(run.index, run.memory_mb)?
+            plan_sa_thinning(run.index, run.memory_mb, run.strobe)?
         } else {
             run.sa_thin
         };
-        let fm = load_index_thinned(run.index, thin);
-        if fm.is_ok() {
-            st.finish(json!({}));
+        let mut fm = load_index_thinned(run.index, thin);
+        let dense = dense_index(run.strobe);
+        if let Ok(fm) = fm.as_mut() {
+            if dense {
+                fm.densify(run.threads);
+            }
+            fm.enable_locate_cache(locate_cache_bits(run.locate_cache_mb));
+        }
+        if let Ok(fm) = &fm {
+            st.finish(json!({ "dicht": dense, "tabellen_bytes": fm.table_bytes() }));
         }
         let trimmer = match planned {
             Some(h) => Some(
@@ -933,6 +1298,50 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         };
         Ok((trimmer, fm?))
     })?;
+    let strobe = if run.strobe {
+        let st = gc_log::stage("fq2bam.strobe_index", json!({ "kerne": run.threads }));
+        let fp = run
+            .strobe_file
+            .map(|_| gc_index::StrobeIndex::fingerprint(fm.reference()));
+        let loaded = match (run.strobe_file, fp) {
+            (Some(p), Some(fp)) if p.exists() => gc_index::StrobeIndex::load(p, fp)
+                .with_context(|| format!("Strobe-Index {} nicht lesbar", p.display()))?,
+            _ => None,
+        };
+        let from_file = loaded.is_some();
+        let s = match loaded {
+            Some(s) => s,
+            None => {
+                let s = gc_index::StrobeIndex::build(fm.reference(), run.threads);
+                if let (Some(p), Some(fp)) = (run.strobe_file, fp) {
+                    match s.save(p, fp) {
+                        Ok(()) => {}
+                        Err(e) if run.strobe_file_default => gc_log::warn(
+                            "FQ2BAM.STROBE_DATEI",
+                            "Strobe-Index neben dem Index nicht schreibbar, wird beim nächsten Start neu gebaut",
+                            json!({ "datei": p, "fehler": e.to_string() }),
+                        ),
+                        Err(e) => {
+                            return Err(anyhow::Error::new(e).context(format!(
+                                "Strobe-Index {} nicht schreibbar",
+                                p.display()
+                            )));
+                        }
+                    }
+                }
+                s
+            }
+        };
+        st.finish(json!({
+            "eintraege": s.len(),
+            "gesperrt": s.blocked(),
+            "bytes": s.bytes(),
+            "aus_datei": from_file,
+        }));
+        Some(std::sync::Arc::new(s))
+    } else {
+        None
+    };
     let seconds_load = started.elapsed().as_secs_f64();
 
     // 1. Ausrichten, die Sätze gehen sofort in den Sortierer.
@@ -942,6 +1351,7 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         memory_bytes: run.memory_mb.saturating_mul(1 << 20),
         temp_dir: run.temp.to_path_buf(),
     })));
+    let kernel = if run.gpu { open_gpu_kernel() } else { None };
     let sam_run = SamRun {
         block_bases: run.block_bases,
         threads: run.threads,
@@ -949,8 +1359,25 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         read_group: read_group.as_ref(),
         mate_tags: true,
         trimmer: trimmer.as_ref(),
+        fast: run.fast,
+        rescue_kernel: kernel.as_ref(),
+        max_matesw: run.max_matesw,
+        frequent_samples: run.frequent_samples,
+        diagonal_limit: run.diagonal_limit,
+        memo: run.memo,
+        strobe: strobe.as_ref(),
     };
-    let (reads, lines, trim_counts) = align_into(&fm, run.fastq, run.fastq2, &sam_run, &mut out)?;
+    // Lesequalität (FastQC-Teile, Telomere) für den Überblick; Schalter zurück:
+    // `GC_LESEQUALITAET=0`.
+    let mut readqc = (run.report && lesequalitaet_an()).then(gc_bam::ReadQc::default);
+    let (reads, lines, trim_counts) = align_into(
+        &fm,
+        run.fastq,
+        run.fastq2,
+        &sam_run,
+        &mut out,
+        readqc.as_mut(),
+    )?;
     let trim_json = trimmer.as_ref().map(|_| trim_counts_json(&trim_counts));
     if let Some(j) = &trim_json {
         anyhow::ensure!(
@@ -975,26 +1402,100 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
         env!("CARGO_PKG_VERSION"),
         &command_line,
     ));
+    // Index und Strobe-Tabelle braucht ab hier niemand mehr. Sie vor dem Zusammenführen
+    // freizugeben spart mehrere GB: Sonst liegen sie neben den Lesepuffern der Teile im
+    // Speicher, und ein Gerät mit 16 GB lagert aus. `GC_INDEX_HALTEN=1` lässt sie liegen.
+    if std::env::var_os("GC_INDEX_HALTEN").is_none_or(|v| v != "1") {
+        drop(kernel);
+        drop(strobe);
+        drop(fm);
+        gc_log::info(
+            "INDEX.FREI",
+            "Index vor dem Zusammenführen freigegeben",
+            json!({}),
+        );
+    }
     let mut part = run.dst.as_os_str().to_owned();
     part.push(".unfertig");
     let part = PathBuf::from(part);
     let st = gc_log::stage("fq2bam.zusammenfuehren", json!({ "teile": sorted.runs }));
     let written = (|| -> Result<(gc_bam::SortStats, gc_bam::DupStats, gc_bam::FlagStats)> {
-        let mut writer = gc_io::bam::create_from_text(&part, &header_text, run.threads)
-            .with_context(|| format!("{} anlegen", part.display()))?;
+        let mut writer =
+            gc_io::bam::create_from_text_level(&part, &header_text, run.threads, run.bam_level)
+                .with_context(|| format!("{} anlegen", part.display()))?;
         let mut marker = gc_bam::DupMarker::new(gc_bam::DupOptions {
             max_length: run.max_length,
             optical: run.optical,
         });
         let mut flags = gc_bam::FlagStats::default();
-        let mut sink = |rec: &[u8]| {
-            flags.add(&rec[4..]);
-            gc_io::bam::write_encoded(&mut writer, rec)
+        let (sort_stats, dup_stats) = if merge_pipeline() {
+            // Mischen im Hauptthread, Markieren, Zählen und Schreiben in einem zweiten Thread;
+            // die Sätze gehen in Stücken von rund 1 MB hinüber, höchstens vier warten.
+            // Gleiche Sätze in gleicher Reihenfolge wie im Hauptthread allein.
+            std::thread::scope(|scope| -> Result<(gc_bam::SortStats, gc_bam::DupStats)> {
+                let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(4);
+                let (back_tx, back_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+                let mut marker = marker;
+                let flags = &mut flags;
+                let writer = &mut writer;
+                let worker = scope.spawn(move || -> std::io::Result<gc_bam::DupStats> {
+                    let mut sink = |rec: &[u8]| {
+                        flags.add(&rec[4..]);
+                        gc_io::bam::write_encoded(writer, rec)
+                    };
+                    for mut batch in rx {
+                        let mut at = 0;
+                        while at < batch.len() {
+                            let b = &batch[at..];
+                            let len = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
+                            marker.push(&b[..4 + len], &mut sink)?;
+                            at += 4 + len;
+                        }
+                        batch.clear();
+                        let _ = back_tx.send(batch);
+                    }
+                    marker.finish(&mut sink)
+                });
+                let mut batch: Vec<u8> = Vec::with_capacity(MERGE_BATCH + (1 << 16));
+                let mut send_err = false;
+                let sorted = sorter.finish(|rec| {
+                    batch.extend_from_slice(rec);
+                    if batch.len() >= MERGE_BATCH {
+                        let next = back_rx
+                            .try_recv()
+                            .unwrap_or_else(|_| Vec::with_capacity(MERGE_BATCH + (1 << 16)));
+                        let full = std::mem::replace(&mut batch, next);
+                        if tx.send(full).is_err() {
+                            send_err = true;
+                            return Err(std::io::Error::other("Markier-Thread beendet"));
+                        }
+                    }
+                    Ok(())
+                });
+                if sorted.is_ok() && !batch.is_empty() {
+                    send_err |= tx.send(std::mem::take(&mut batch)).is_err();
+                }
+                drop(tx);
+                let dup = worker
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("Markier-Thread abgestürzt"))?;
+                // Ein Fehler beim Markieren oder Schreiben geht vor dem Folgefehler beim Senden.
+                let dup = dup.context("Duplikate markieren und schreiben")?;
+                let sorted = sorted.context("Teile zusammenführen")?;
+                anyhow::ensure!(!send_err, "Markier-Thread beendet");
+                Ok((sorted, dup))
+            })?
+        } else {
+            let mut sink = |rec: &[u8]| {
+                flags.add(&rec[4..]);
+                gc_io::bam::write_encoded(&mut writer, rec)
+            };
+            let sort_stats = sorter
+                .finish(|rec| marker.push(rec, &mut sink))
+                .context("Teile zusammenführen und Duplikate markieren")?;
+            let dup_stats = marker.finish(&mut sink)?;
+            (sort_stats, dup_stats)
         };
-        let sort_stats = sorter
-            .finish(|rec| marker.push(rec, &mut sink))
-            .context("Teile zusammenführen und Duplikate markieren")?;
-        let dup_stats = marker.finish(&mut sink)?;
         gc_io::bam::finish(writer).with_context(|| format!("{} abschließen", part.display()))?;
         std::fs::rename(&part, run.dst)
             .with_context(|| format!("{} umbenennen", part.display()))?;
@@ -1017,6 +1518,9 @@ fn fq2bam(run: &Fq2bamRun<'_>) -> Result<(serde_json::Value, Option<gc_bam::BamQ
     let bai = PathBuf::from(bai);
     let mut qc = run.report.then(|| gc_bam::BamQc::new(Vec::new()));
     let index_result = index_bam(run.dst, &bai, run.threads, qc.as_mut())?;
+    if let Some(qc) = qc.as_mut() {
+        qc.reads = readqc.map(Box::new);
+    }
     let seconds_index = t.elapsed().as_secs_f64();
 
     let seconds = started.elapsed().as_secs_f64();
@@ -1085,11 +1589,29 @@ fn write_bam_report(
     Ok(result)
 }
 
+/// Allele an den Fingerabdruck-Stellen zählen (Fingerabdruck, Geschlecht aus X, Herkunft,
+/// fremde DNA); Schalter zurück: `GC_FINGERABDRUCK=0`.
+fn attach_fingerprint(qc: &mut gc_bam::BamQc) {
+    if std::env::var("GC_FINGERABDRUCK").map_or(true, |v| v != "0") {
+        let names: Vec<String> = qc.contigs.iter().map(|c| c.name.clone()).collect();
+        qc.fingerprint = Some(Box::new(gc_bam::fingerprint::Fingerprint::builtin(&names)));
+    }
+}
+
+/// Lesequalität (FastQC-Teile, Telomere) zählen; Schalter zurück: `GC_LESEQUALITAET=0`.
+fn lesequalitaet_an() -> bool {
+    std::env::var("GC_LESEQUALITAET").map_or(true, |v| v != "0")
+}
+
 /// Ein Durchlauf über eine nach Ort sortierte BAM, nur für den Überblick.
 fn qc_bam(bam: &std::path::Path, kerne: usize) -> Result<gc_bam::BamQc> {
     let (mut reader, header, _) =
         gc_io::bam::open_raw(bam, kerne).with_context(|| format!("{} öffnen", bam.display()))?;
     let mut qc = gc_bam::BamQc::new(gc_io::bam::contigs(&header));
+    if lesequalitaet_an() {
+        qc.reads = Some(Box::default());
+    }
+    attach_fingerprint(&mut qc);
     let mut st = gc_log::stage("bericht.lesen", json!({}));
     let mut record = Vec::new();
     loop {
@@ -1311,6 +1833,7 @@ fn index_bam(
     let mut qc = qc;
     if let Some(qc) = qc.as_mut() {
         **qc = gc_bam::BamQc::new(gc_io::bam::contigs(&header));
+        attach_fingerprint(qc);
     }
     // Stelle hinter dem zuletzt gelesenen Datensatz; am Anfang die Stelle hinter dem Kopf.
     let mut position = gc_io::bam::virtual_position(&reader);
@@ -1675,9 +2198,71 @@ fn load_index(path: &std::path::Path) -> Result<gc_index::FmIndex> {
 const MEMORY_SHARE: f64 = 0.5;
 
 /// Wählt das Ausdünnen der Suffix-Array-Stichproben nach dem Arbeitsspeicher: die kleinste
-/// Zweierpotenz (1, 2 oder 4), mit der Index und Sortierpuffer in `MEMORY_SHARE` des
-/// Arbeitsspeichers passen; passt nichts, 4. Ist der Arbeitsspeicher unbekannt, 1.
-fn plan_sa_thinning(index: &std::path::Path, memory_mb: usize) -> Result<u32> {
+/// Zweierpotenz (1, 2, 4 oder 8), mit der Index, Sortierpuffer und (mit Strobemer-Weg) der
+/// Strobe-Index in `MEMORY_SHARE` des Arbeitsspeichers passen; passt nichts, 8. Ist der
+/// Arbeitsspeicher unbekannt, 1.
+/// Die Grafikeinheit als Rechenkern der Partnersuche.
+#[derive(Debug)]
+struct GpuKernel(gc_gpu::Gpu);
+
+impl gc_align::local::RescueKernel for GpuKernel {
+    fn forward(
+        &self,
+        jobs: &[(&[u8], &[u8])],
+        sc: &gc_align::Scoring,
+    ) -> Option<Vec<gc_align::local::Forward>> {
+        let k = gc_gpu::KernelScoring {
+            matching: sc.matching as u32,
+            mismatch: sc.mismatch as u32,
+            ambiguous: sc.ambiguous as u32,
+            o_del: sc.o_del as u32,
+            e_del: sc.e_del as u32,
+            o_ins: sc.o_ins as u32,
+            e_ins: sc.e_ins as u32,
+        };
+        match self.0.forward(jobs, &k) {
+            Ok(r) => Some(r),
+            Err(cause) => {
+                gc_log::warn(
+                    "GPU.FEHLER",
+                    "Grafikeinheit ausgefallen, der Prozessor rechnet diesen Block",
+                    json!({ "ursache": cause }),
+                );
+                None
+            }
+        }
+    }
+}
+
+/// Öffnet die Grafikeinheit; ohne nutzbare eine Warnung, und der Prozessor rechnet.
+fn open_gpu_kernel() -> Option<std::sync::Arc<dyn gc_align::local::RescueKernel>> {
+    match gc_gpu::Gpu::open() {
+        Ok(gpu) => {
+            gc_log::info(
+                "GPU.BEREIT",
+                "Grafikeinheit für die Partnersuche",
+                json!({ "geraet": gpu.name }),
+            );
+            Some(std::sync::Arc::new(GpuKernel(gpu)))
+        }
+        Err(cause) => {
+            gc_log::warn(
+                "GPU.FEHLT",
+                "Keine nutzbare Grafikeinheit, der Prozessor rechnet die Partnersuche",
+                json!({ "ursache": cause }),
+            );
+            None
+        }
+    }
+}
+
+/// Plätze des Ortsspeichers als Zweierpotenz: größte, die in `mb` passt (8 Bytes je Platz).
+fn locate_cache_bits(mb: usize) -> u32 {
+    let slots = mb.saturating_mul(1 << 20) / 8;
+    if slots == 0 { 0 } else { slots.ilog2() }
+}
+
+fn plan_sa_thinning(index: &std::path::Path, memory_mb: usize, strobe: bool) -> Result<u32> {
     let file = std::fs::File::open(index)
         .with_context(|| format!("Index {} nicht lesbar", index.display()))?;
     let file_bytes = file.metadata()?.len();
@@ -1686,15 +2271,19 @@ fn plan_sa_thinning(index: &std::path::Path, memory_mb: usize) -> Result<u32> {
     let ram = gc_sys::physical_memory_bytes();
     let sample_bytes = rows.div_ceil(u64::from(sa)) * gc_index::FmIndex::SAMPLE_BYTES;
     let sort_bytes = memory_mb as u64 * (1 << 20);
-    let need = |k: u64| file_bytes - sample_bytes + sample_bytes / k + sort_bytes;
+    // Der Strobe-Index braucht rund 1,15 Bytes je Base der Referenz (GRCh38: 3,53 GB); die
+    // Zeilen des FM-Index sind zwei je Base. Ohne ihn zu zählen, rutschte ein Lauf mit
+    // Strobemer-Weg auf 16 GB ins Auslagern.
+    let strobe_bytes = if strobe { rows / 2 * 23 / 20 } else { 0 };
+    let need = |k: u64| file_bytes - sample_bytes + sample_bytes / k + sort_bytes + strobe_bytes;
     let keep = match ram {
         None => 1,
         Some(ram) => {
             let budget = (ram as f64 * MEMORY_SHARE) as u64;
-            [1u64, 2, 4]
+            [1u64, 2, 4, 8]
                 .into_iter()
                 .find(|&k| need(k) <= budget)
-                .unwrap_or(4)
+                .unwrap_or(8)
         }
     };
     gc_log::info(
@@ -1705,11 +2294,75 @@ fn plan_sa_thinning(index: &std::path::Path, memory_mb: usize) -> Result<u32> {
             "index_bytes": file_bytes,
             "stichproben_bytes": sample_bytes,
             "sortierpuffer_bytes": sort_bytes,
+            "strobe_index_bytes_geschaetzt": strobe_bytes,
             "sa_ausduennen": keep,
             "bedarf_bytes": need(keep),
         }),
     );
     Ok(keep as u32)
+}
+
+/// Ab so viel Arbeitsspeicher geht `--strobeweg auto` an: Strobe-Index (3,5 GB), FM-Index
+/// (mit Ausdünnen 8 und dichten Zählblöcken rund 3,6 GB) und Arbeit passen dann in 16 GB.
+const STROBE_MIN_RAM: u64 = 14 << 30;
+
+/// `--strobeweg`: an, aus, oder nach Arbeitsspeicher (`auto`). Die Wahl steht im Protokoll.
+fn choose_strobe(mode: &str) -> bool {
+    let ram = gc_sys::physical_memory_bytes();
+    let (on, reason) = match mode {
+        "an" => (true, "verlangt"),
+        "aus" => (false, "verlangt"),
+        _ => match ram {
+            Some(r) if r >= STROBE_MIN_RAM => (true, "genug Arbeitsspeicher"),
+            Some(_) => (false, "zu wenig Arbeitsspeicher"),
+            None => (false, "Arbeitsspeicher unbekannt"),
+        },
+    };
+    gc_log::info(
+        "FQ2BAM.STROBEWEG",
+        "Strobemer-Weg gewählt",
+        json!({ "modus": mode, "an": on, "grund": reason, "arbeitsspeicher_bytes": ram,
+                "mindestens_bytes": STROBE_MIN_RAM }),
+    );
+    on
+}
+
+/// Bytes je Stück, das das Mischen an den Markier-Thread gibt.
+const MERGE_BATCH: usize = 1 << 20;
+
+/// Mischen und Markieren in zwei Threads (Vorgabe); `GC_FQ2BAM_MARKIERFADEN=0` macht alles im
+/// Hauptthread wie bisher.
+fn merge_pipeline() -> bool {
+    !std::env::var_os("GC_FQ2BAM_MARKIERFADEN").is_some_and(|v| v == "0")
+}
+
+/// `--speicher-mb 0`: 2048 MB, mit Strobemer-Weg unter 24 GiB Arbeitsspeicher 512 MB. Auf dem
+/// MacBook Air M5 mit 16 GB lagen alle Messungen mit Strobemer-Weg bei 512 MB ohne Auslagern
+/// (Spitze 9,0 GB); der Sortierpuffer kostet rund 1,4-mal seine Größe.
+fn sort_memory_mb(asked: usize, strobe: bool) -> usize {
+    if asked > 0 {
+        return asked;
+    }
+    let small = gc_sys::physical_memory_bytes().is_some_and(|r| r < 24 << 30);
+    let mb = if strobe && small { 512 } else { 2048 };
+    gc_log::info(
+        "FQ2BAM.SORTIERPUFFER",
+        "Sortierpuffer nach Arbeitsspeicher gewählt",
+        json!({ "speicher_mb": mb, "strobeweg": strobe, "unter_24_gib": small }),
+    );
+    mb
+}
+
+/// Zählblöcke beim Laden dicht anordnen ([`gc_index::FmIndex::densify`]): spart ein Drittel
+/// des Speichers der BWT (GRCh38 1 GB), macht aber das Zählen im vollen Weg langsamer. Darum
+/// nur mit Strobemer-Weg, der den vollen Weg selten braucht und viel Speicher belegt.
+/// `GC_INDEX_DICHT=0` oder `=1` erzwingt eins von beiden.
+fn dense_index(strobe: bool) -> bool {
+    match std::env::var("GC_INDEX_DICHT").as_deref() {
+        Ok("0") => false,
+        Ok("1") => true,
+        _ => strobe,
+    }
 }
 
 fn load_index_thinned(path: &std::path::Path, keep_every: u32) -> Result<gc_index::FmIndex> {
@@ -2316,6 +2969,16 @@ fn main() -> Result<()> {
             log,
             trimmen,
             sa_ausduennen,
+            ortsspeicher_mb,
+            grafikeinheit,
+            partnersuche_bereiche,
+            ort_haeufig,
+            ort_diagonal,
+            verlaengerung_merken,
+            bam_stufe,
+            strobeweg,
+            strobe_datei,
+            schnellweg,
             ohne_bericht,
         } => {
             let threads = if kerne == 0 {
@@ -2354,6 +3017,16 @@ fn main() -> Result<()> {
                 "optisch": optisch.json(),
                 "trimmen": trimmen,
                 "sa_ausduennen": sa_ausduennen,
+                "ortsspeicher_mb": ortsspeicher_mb,
+                "grafikeinheit": grafikeinheit,
+                "partnersuche_bereiche": partnersuche_bereiche,
+                "ort_haeufig": ort_haeufig,
+                "ort_diagonal": ort_diagonal,
+                "verlaengerung_merken": verlaengerung_merken,
+                "bam_stufe": bam_stufe,
+                "strobeweg": strobeweg,
+                "strobe_datei": strobe_datei,
+                "schnellweg": schnellweg,
                 "bericht": !ohne_bericht,
             }));
             gc_log::input_file("fastq", &fastq);
@@ -2361,13 +3034,23 @@ fn main() -> Result<()> {
                 gc_log::input_file("fastq2", p);
             }
             gc_log::input_file("index", &index);
+            let strobe = choose_strobe(&strobeweg);
+            let strobe_file = strobe
+                .then(|| {
+                    strobe_datei.clone().or_else(|| {
+                        let mut p = index.clone().into_os_string();
+                        p.push(".gcstrobe");
+                        Some(p.into())
+                    })
+                })
+                .flatten();
             let run = Fq2bamRun {
                 index: &index,
                 fastq: &fastq,
                 fastq2: fastq2.as_deref(),
                 dst: &aus,
                 read_group: lesegruppe.as_deref(),
-                memory_mb: speicher_mb,
+                memory_mb: sort_memory_mb(speicher_mb, strobe),
                 temp: &temp,
                 threads,
                 block_bases: block_basen,
@@ -2375,7 +3058,23 @@ fn main() -> Result<()> {
                 optical: optisch.rule(),
                 trim: trimmen,
                 sa_thin: sa_ausduennen,
+                locate_cache_mb: ortsspeicher_mb,
+                gpu: grafikeinheit == "an",
+                max_matesw: partnersuche_bereiche,
+                frequent_samples: (ort_haeufig > 0).then_some(ort_haeufig),
+                diagonal_limit: (ort_diagonal > 0).then_some(ort_diagonal),
+                memo: verlaengerung_merken == "an",
+                bam_level: bam_stufe,
+                strobe,
+                strobe_file: strobe_file.as_deref(),
+                strobe_file_default: strobe_datei.is_none(),
                 report: !ohne_bericht,
+                fast: match schnellweg.as_str() {
+                    "an" => gc_align::FastMode::On,
+                    "einfach" => gc_align::FastMode::Simple,
+                    "pruefen" => gc_align::FastMode::Check,
+                    _ => gc_align::FastMode::Off,
+                },
             };
             // Ein Fehler beim Überblick lässt die fertige BAM stehen: nur eine Warnung.
             match fq2bam(&run).map(|(mut result, qc)| {
@@ -2594,6 +3293,13 @@ fn main() -> Result<()> {
                         read_group: read_group.as_ref(),
                         mate_tags: partner_angaben,
                         trimmer: None,
+                        fast: gc_align::FastMode::Off,
+                        rescue_kernel: None,
+                        max_matesw: gc_align::pair::PairOptions::default().max_matesw,
+                        frequent_samples: None,
+                        diagonal_limit: None,
+                        memo: gc_align::RegionOptions::default().memo,
+                        strobe: None,
                     },
                 )?;
             }

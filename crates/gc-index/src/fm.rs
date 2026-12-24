@@ -79,6 +79,13 @@ pub struct CheckReport {
     pub occurrences_compared: u64,
 }
 
+/// Referenzstücke Wort für Wort entpacken (Vorgabe); `GC_TEXT_WORTWEISE=0` liest Base für Base
+/// wie bisher.
+fn text_wordwise() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| !std::env::var_os("GC_TEXT_WORTWEISE").is_some_and(|v| v == "0"))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FmIndex {
     /// Zeilen der BWT: 2 × Referenzlänge + 1.
@@ -100,7 +107,87 @@ pub struct FmIndex {
     reference: Reference,
     /// Bereiche aller kurzen Muster, beim Anlegen des Index berechnet (nicht in der Datei).
     pub(crate) short: crate::smem::ShortTable,
+    /// Zwischenspeicher für `locate_many` (leer = aus), siehe [`FmIndex::enable_locate_cache`].
+    locate_cache: LocateCache,
+    /// `true`: `occ4` zählt immer mit Schleifen und Verzweigungen wie früher, siehe
+    /// [`FmIndex::set_occ_plain`].
+    occ_plain: bool,
+    /// Dichte Zählblöcke ([`FmIndex::densify`]); dann ist `blocks` leer.
+    dense: Option<Dense>,
 }
+
+/// Zeilen je dichtem Zählblock: 64 Bytes = 4 relative Zählstände zu je 32 Bit und
+/// 6 Wörter BWT. Die Datei hat 128 Zeilen in 64 Bytes (4 Zählstände zu je 64 Bit).
+const DENSE_ROWS: u64 = 192;
+/// Blöcke je Oberblock mit vollen 64-Bit-Zählständen; 2^24 Blöcke sind 3,2 Mrd. Zeilen,
+/// die relativen Zählstände passen also in 32 Bit.
+const DENSE_SB_SHIFT: u32 = 24;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(C, align(64))]
+struct DenseBlock([u64; 8]);
+
+/// Zählblöcke mit 192 Zeilen je Cache-Zeile statt 128: ein Drittel weniger Speicher für die
+/// BWT, dieselben Zahlen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Dense {
+    blocks: Vec<DenseBlock>,
+    sb: Vec<[u64; 4]>,
+    /// Blöcke je Oberblock als Zweierexponent (sonst [`DENSE_SB_SHIFT`]; Tests kleiner).
+    sb_shift: u32,
+}
+
+/// Plätze des Zwischenspeichers. Gehört nicht zum Inhalt des Index: Vergleiche sehen ihn nicht,
+/// eine Kopie beginnt leer mit gleich vielen Plätzen.
+#[derive(Debug, Default)]
+struct LocateCache(Vec<std::sync::atomic::AtomicU64>);
+
+/// Abstand der Zwischenproben in Zeilen (siehe `locate_many_marked`), Zweierpotenz;
+/// `GC_ORT_ZWISCHEN_ABSTAND` ändert ihn.
+fn mark_every() -> u64 {
+    static V: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *V.get_or_init(|| {
+        std::env::var("GC_ORT_ZWISCHEN_ABSTAND")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|v| v.is_power_of_two())
+            .unwrap_or(8)
+    })
+}
+
+fn join_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("GC_ORT_VERBUND").map_or(true, |v| v != "0"))
+}
+
+fn marks_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("GC_ORT_ZWISCHEN").is_ok_and(|v| v == "1"))
+}
+
+impl Clone for LocateCache {
+    fn clone(&self) -> Self {
+        LocateCache(
+            (0..self.0.len())
+                .map(|_| std::sync::atomic::AtomicU64::new(0))
+                .collect(),
+        )
+    }
+}
+
+impl PartialEq for LocateCache {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for LocateCache {}
+
+/// Aufteilung eines Platzes im Zwischenspeicher von `locate_many`: Bit 63 belegt, darunter die
+/// oberen Bits der Zeile (die unteren sind die Platznummer), darunter 33 Bit Position.
+const CACHE_POS_BITS: u32 = 33;
+const CACHE_POS_MASK: u64 = (1 << CACHE_POS_BITS) - 1;
+const CACHE_TAG_MASK: u64 = (1 << (63 - CACHE_POS_BITS)) - 1;
 
 const REP: [u64; 4] = [
     0,
@@ -144,6 +231,17 @@ fn fold(sums: u64) -> u64 {
     ((sums & B) + ((sums >> 4) & B)).wrapping_mul(0x0101_0101_0101_0101) >> 56
 }
 
+/// Gesetzte Bits zweier Wörter. Wo der Prozessor einen Befehl zum Zählen hat (Apple M und
+/// alle 64-Bit-ARM, x86 mit `popcnt`), zählt dieser; sonst die Halbbyte-Summen wie oben.
+#[inline]
+fn count2(a: u64, b: u64) -> u64 {
+    if cfg!(any(target_arch = "aarch64", target_feature = "popcnt")) {
+        u64::from(a.count_ones() + b.count_ones())
+    } else {
+        fold(pairs(a) + pairs(b))
+    }
+}
+
 /// Größter Abstand der Zählstände: sieben Wörter BWT je Block, als Zweierpotenz also vier.
 pub(crate) const MAX_OCC_INTERVAL: u32 = 128;
 
@@ -164,6 +262,29 @@ fn count_cgt(words: &[u64], within: u32) -> [u64; 3] {
     }
     if rest != 0 {
         add(words[full], low_bases(rest));
+    }
+    [fold(c), fold(g), fold(t)]
+}
+
+/// Je Base C, G und T in den Basen ab `within` bis zum Ende der Wörter (A ist der Rest).
+#[inline]
+fn count_cgt_tail(words: &[u64], within: u32) -> [u64; 3] {
+    let (first, rest) = ((within / 32) as usize, within % 32);
+    let (mut c, mut g, mut t) = (0u64, 0u64, 0u64);
+    let mut add = |w: u64, keep: u64| {
+        let (low, high) = (w & keep, (w >> 1) & keep);
+        let both = low & high;
+        c += pairs(low ^ both);
+        g += pairs(high ^ both);
+        t += pairs(both);
+    };
+    let mut from = first;
+    if rest != 0 {
+        add(words[first], EVEN & !((1u64 << (2 * rest)) - 1));
+        from += 1;
+    }
+    for &w in &words[from..] {
+        add(w, EVEN);
     }
     [fold(c), fold(g), fold(t)]
 }
@@ -269,6 +390,9 @@ impl Builder {
             sa_samples: self.sa_samples,
             reference,
             short: crate::smem::ShortTable::default(),
+            locate_cache: LocateCache::default(),
+            occ_plain: false,
+            dense: None,
         };
         index.short = crate::smem::ShortTable::build(&index);
         index
@@ -485,8 +609,14 @@ impl FmIndex {
 
     /// Speicherbedarf der Tabellen in Bytes (ohne Contig-Namen).
     pub fn table_bytes(&self) -> u64 {
-        (self.blocks.len() * 8 + self.sa_samples.len() + self.reference.forward.words.len() * 8)
-            as u64
+        let dense = self
+            .dense
+            .as_ref()
+            .map_or(0, |d| d.blocks.len() * 64 + d.sb.len() * 32);
+        (self.blocks.len() * 8
+            + dense
+            + self.sa_samples.len()
+            + self.reference.forward.words.len() * 8) as u64
     }
 
     #[inline]
@@ -508,6 +638,9 @@ impl FmIndex {
     /// Anzahl der Base `c` in den BWT-Zeilen `0..i`.
     #[inline]
     pub fn occ(&self, c: u8, i: u64) -> u64 {
+        if self.dense.is_some() {
+            return self.occ4(i)[c as usize];
+        }
         let interval = u64::from(self.occ_interval);
         let stride = 4 + (self.occ_interval / 32) as usize;
         let base = (i >> self.occ_shift) as usize * stride;
@@ -527,11 +660,90 @@ impl FmIndex {
     /// Zählblock (bwa: `bwt_occ4`). Dasselbe wie viermal `occ`.
     #[inline]
     pub fn occ4(&self, i: u64) -> [u64; 4] {
+        if let Some(d) = &self.dense {
+            return self.occ4_dense(d, i);
+        }
+        if self.occ_interval == 128 && !self.occ_plain {
+            let within = i & 127;
+            let base = (i >> 7) as usize * 8;
+            if within <= 64 || base + 16 <= self.blocks.len() {
+                return self.occ4_128(i);
+            }
+        }
+        self.occ4_plain(i)
+    }
+
+    /// Schaltet das Zählen ohne Verzweigung ab (`true`) oder wieder ein. Nur zum Vergleichen:
+    /// Beide Wege geben dieselben Zahlen.
+    pub fn set_occ_plain(&mut self, plain: bool) {
+        self.occ_plain = plain;
+    }
+
+    /// `occ4` für Blöcke zu 128 Basen ohne Schleife und ohne Sprung nach der Blockhälfte.
+    /// Vorn (bis 64 Basen in den Block) wird vom Zählstand dieses Blocks vorwärts gezählt,
+    /// hinten vom Zählstand des nächsten Blocks rückwärts; welche Hälfte, entscheidet sich für
+    /// jeden Zugriff anders und war für den Prozessor kaum vorherzusagen. Hier werden in beiden
+    /// Fällen genau zwei Wörter mit einer Maske gezählt, die Wahl der Hälfte ist eine Auswahl
+    /// von Werten statt eines Sprungs. Gleiche Zahlen wie `occ4_plain`. Im letzten Block gibt
+    /// es keinen nächsten; dort ruft `occ4` für die hintere Hälfte `occ4_plain`.
+    #[inline]
+    fn occ4_128(&self, i: u64) -> [u64; 4] {
+        let base = (i >> 7) as usize * 8;
+        let within = (i & 127) as u32;
+        let back = within > 64;
+        let counts = base + 8 * usize::from(back);
+        let words = base + 4 + 2 * usize::from(back);
+        // Basen 0..x der beiden Wörter: vorn die gezählten, hinten die nicht gezählten.
+        let x = within - 64 * u32::from(back);
+        let below = u128::MAX.checked_shr(128 - 2 * x).unwrap_or(0);
+        let flip = 0u128.wrapping_sub(u128::from(back));
+        let mask = (below ^ flip) & (u128::from(EVEN) << 64 | u128::from(EVEN));
+        let (m0, m1) = (mask as u64, (mask >> 64) as u64);
+        let w: &[u64; 2] = self.blocks[words..words + 2].try_into().unwrap();
+        let (w0, w1) = (w[0], w[1]);
+        let (l0, h0) = (w0 & m0, (w0 >> 1) & m0);
+        let (l1, h1) = (w1 & m1, (w1 >> 1) & m1);
+        let (b0, b1) = (l0 & h0, l1 & h1);
+        let c = count2(l0 ^ b0, l1 ^ b1);
+        let g = count2(h0 ^ b0, h1 ^ b1);
+        let t = count2(b0, b1);
+        let n = if back { 64 - x } else { x };
+        // Das Endzeichen ist als Code 0 gespeichert, zählt aber nicht als A.
+        let block_start = i - u64::from(within);
+        let (lo, hi) = if back {
+            (i, block_start + 128)
+        } else {
+            (block_start, i)
+        };
+        let a = u64::from(n) - c - g - t - u64::from(self.primary >= lo && self.primary < hi);
+        // Vorn wird addiert, hinten abgezogen: `sign` ist 0 oder alle Bits.
+        let sign = 0u64.wrapping_sub(u64::from(back));
+        let have: &[u64; 4] = self.blocks[counts..counts + 4].try_into().unwrap();
+        let at = |j: usize, v: u64| have[j].wrapping_add((v ^ sign).wrapping_sub(sign));
+        [at(0, a), at(1, c), at(2, g), at(3, t)]
+    }
+
+    /// `occ4` mit Schleifen über die Wörter des Blocks, für jeden Abstand der Zählstände.
+    #[inline]
+    fn occ4_plain(&self, i: u64) -> [u64; 4] {
         let interval = u64::from(self.occ_interval);
         let stride = 4 + (self.occ_interval / 32) as usize;
         let base = (i >> self.occ_shift) as usize * stride;
         let within = (i & (interval - 1)) as u32;
         let block = &self.blocks[base..base + stride];
+        // Liegt `i` in der hinteren Hälfte des Blocks, wird vom Zählstand des nächsten Blocks
+        // zurückgezählt: Dann sind es höchstens halb so viele Basen. Gleiches Ergebnis.
+        if within > (interval / 2) as u32 && base + 2 * stride <= self.blocks.len() {
+            let next = &self.blocks[base + stride..base + stride + 4];
+            let [c, g, t] = count_cgt_tail(&block[4..], within);
+            let block_end = i - u64::from(within) + interval;
+            let mut a = (block_end - i) - c - g - t;
+            // Das Endzeichen ist als Code 0 gespeichert, zählt aber nicht als A.
+            if self.primary >= i && self.primary < block_end {
+                a -= 1;
+            }
+            return [next[0] - a, next[1] - c, next[2] - g, next[3] - t];
+        }
         let [c, g, t] = count_cgt(&block[4..], within);
         let mut a = u64::from(within) - c - g - t;
         // Das Endzeichen ist als Code 0 gespeichert, zählt aber nicht als A.
@@ -553,13 +765,9 @@ impl FmIndex {
             return (lo, self.occ4(l));
         }
         // Gleiches Wort, also auch derselbe Block.
-        let interval = u64::from(self.occ_interval);
-        let stride = 4 + (self.occ_interval / 32) as usize;
-        let base = (k >> self.occ_shift) as usize * stride;
-        let within = (k & (interval - 1)) as usize;
         let (from, to) = ((k & 31) as u32, (l & 31) as u32);
         let keep = EVEN & ((1u64 << (2 * to)) - 1) & !((1u64 << (2 * from)) - 1);
-        let w = self.blocks[base + 4 + within / 32];
+        let w = self.bwt_word(k);
         let (low, high) = (w & keep, (w >> 1) & keep);
         let both = low & high;
         let (c, g, t) = (
@@ -579,15 +787,183 @@ impl FmIndex {
     /// dieser Zeile nicht auf den Speicher warten muss. Ändert kein Ergebnis.
     #[inline]
     pub fn prefetch_row(&self, i: u64) {
+        if let Some(d) = &self.dense {
+            let j = (i / DENSE_ROWS) as usize;
+            gc_sys::prefetch(&d.blocks[j]);
+            if i - j as u64 * DENSE_ROWS > DENSE_ROWS / 2 && j + 1 < d.blocks.len() {
+                gc_sys::prefetch(&d.blocks[j + 1]);
+            }
+            return;
+        }
         let stride = 4 + (self.occ_interval / 32) as usize;
         let base = (i >> self.occ_shift) as usize * stride;
         // Ein Block hat bis zu 64 Bytes und liegt nicht ausgerichtet: Anfang und Ende holen.
         gc_sys::prefetch(&self.blocks[base]);
         gc_sys::prefetch(&self.blocks[base + stride - 1]);
+        // In der hinteren Hälfte zählt `occ4` vom Zählstand des nächsten Blocks zurück.
+        let within = i & (u64::from(self.occ_interval) - 1);
+        if within > u64::from(self.occ_interval / 2) && base + 2 * stride <= self.blocks.len() {
+            gc_sys::prefetch(&self.blocks[base + stride]);
+        }
+    }
+
+    /// Das Wort der BWT mit der Zeile `row` (32 Zeilen je Wort).
+    #[inline]
+    fn bwt_word(&self, row: u64) -> u64 {
+        if let Some(d) = &self.dense {
+            let j = (row / DENSE_ROWS) as usize;
+            let k = ((row - j as u64 * DENSE_ROWS) / 32) as usize;
+            return d.blocks[j].0[2 + k];
+        }
+        let interval = u64::from(self.occ_interval);
+        let stride = 4 + (self.occ_interval / 32) as usize;
+        let base = (row >> self.occ_shift) as usize * stride;
+        let within = row & (interval - 1);
+        self.blocks[base + 4 + (within / 32) as usize]
+    }
+
+    /// Ordnet die Zählblöcke dicht an (192 statt 128 Zeilen je 64 Bytes): Die BWT braucht
+    /// ein Drittel weniger Speicher, alle Zahlen bleiben gleich. Kurz liegen beide Fassungen
+    /// im Speicher. Ein so verdichteter Index lässt sich nicht speichern.
+    pub fn densify(&mut self, threads: usize) {
+        self.densify_with(threads, DENSE_SB_SHIFT);
+    }
+
+    fn densify_with(&mut self, threads: usize, sb_shift: u32) {
+        if self.dense.is_some() {
+            return;
+        }
+        let n = (self.rows / DENSE_ROWS) as usize + 1;
+        let per_word = (self.occ_interval / 32) as u64;
+        let old_words = (self.blocks.len() as u64 / (4 + per_word)) * per_word;
+        let mut blocks = vec![DenseBlock::default(); n];
+        let sb: Vec<[u64; 4]> = (0..n.div_ceil(1 << sb_shift))
+            .map(|s| self.occ4(((s as u64) << sb_shift) * DENSE_ROWS))
+            .collect();
+        let chunk = n.div_ceil(threads.max(1)).max(1);
+        std::thread::scope(|scope| {
+            for (c, part) in blocks.chunks_mut(chunk).enumerate() {
+                let (this, sb) = (&*self, &sb);
+                scope.spawn(move || {
+                    for (o, b) in part.iter_mut().enumerate() {
+                        let j = c * chunk + o;
+                        let abs = this.occ4(j as u64 * DENSE_ROWS);
+                        let base = sb[j >> sb_shift];
+                        let rel = [0, 1, 2, 3].map(|k| abs[k] - base[k]);
+                        debug_assert!(rel.iter().all(|&r| r <= u64::from(u32::MAX)));
+                        b.0[0] = rel[0] | rel[1] << 32;
+                        b.0[1] = rel[2] | rel[3] << 32;
+                        for k in 0..6u64 {
+                            let g = j as u64 * 6 + k;
+                            if g < old_words {
+                                b.0[2 + k as usize] = this.bwt_word(g * 32);
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        self.blocks = Vec::new();
+        self.dense = Some(Dense {
+            blocks,
+            sb,
+            sb_shift,
+        });
+    }
+
+    /// `occ4` auf den dichten Blöcken. Wie bei `occ4_128` wird höchstens über die halbe
+    /// Blocklänge gezählt: vorn vom Zählstand dieses Blocks vorwärts, hinten vom nächsten
+    /// rückwärts, die Wahl als Auswahl von Werten statt als Sprung.
+    #[inline]
+    fn occ4_dense(&self, d: &Dense, i: u64) -> [u64; 4] {
+        let j = (i / DENSE_ROWS) as usize;
+        let block_start = j as u64 * DENSE_ROWS;
+        let within = (i - block_start) as u32;
+        let half = (DENSE_ROWS / 2) as u32;
+        let back = within > half && j + 1 < d.blocks.len();
+        if within > half && !back {
+            return self.occ4_dense_tail(d, i);
+        }
+        let cb = j + usize::from(back);
+        let w = &d.blocks[j].0;
+        let off = 2 + 3 * usize::from(back);
+        let x = within - half * u32::from(back);
+        let flip = 0u64.wrapping_sub(u64::from(back));
+        let (mut c, mut g, mut t) = (0u64, 0u64, 0u64);
+        for k in 0..3u32 {
+            let bits = (2 * x).saturating_sub(64 * k).min(64);
+            let below = u64::MAX.checked_shr(64 - bits).unwrap_or(0);
+            let m = (below ^ flip) & EVEN;
+            let word = w[off + k as usize];
+            let (lo, hi) = (word & m, (word >> 1) & m);
+            let both = lo & hi;
+            c += u64::from((lo ^ both).count_ones());
+            g += u64::from((hi ^ both).count_ones());
+            t += u64::from(both.count_ones());
+        }
+        let n = if back { half - x } else { x };
+        let (lo, hi) = if back {
+            (i, block_start + DENSE_ROWS)
+        } else {
+            (block_start, i)
+        };
+        let a = u64::from(n) - c - g - t - u64::from(self.primary >= lo && self.primary < hi);
+        let sign = 0u64.wrapping_sub(u64::from(back));
+        let cw = &d.blocks[cb].0;
+        let base = &d.sb[cb >> d.sb_shift];
+        let rel = [
+            cw[0] & 0xFFFF_FFFF,
+            cw[0] >> 32,
+            cw[1] & 0xFFFF_FFFF,
+            cw[1] >> 32,
+        ];
+        let at = |k: usize, v: u64| (base[k] + rel[k]).wrapping_add((v ^ sign).wrapping_sub(sign));
+        [at(0, a), at(1, c), at(2, g), at(3, t)]
+    }
+
+    /// Hintere Hälfte des letzten dichten Blocks: vorwärts über alle sechs Wörter.
+    #[cold]
+    fn occ4_dense_tail(&self, d: &Dense, i: u64) -> [u64; 4] {
+        let j = (i / DENSE_ROWS) as usize;
+        let block_start = j as u64 * DENSE_ROWS;
+        let within = (i - block_start) as u32;
+        let w = &d.blocks[j].0;
+        let (mut c, mut g, mut t) = (0u64, 0u64, 0u64);
+        for k in 0..6u32 {
+            let bits = (2 * within).saturating_sub(64 * k).min(64);
+            let m = u64::MAX.checked_shr(64 - bits).unwrap_or(0) & EVEN;
+            let word = w[2 + k as usize];
+            let (lo, hi) = (word & m, (word >> 1) & m);
+            let both = lo & hi;
+            c += u64::from((lo ^ both).count_ones());
+            g += u64::from((hi ^ both).count_ones());
+            t += u64::from(both.count_ones());
+        }
+        let a = u64::from(within)
+            - c
+            - g
+            - t
+            - u64::from(self.primary >= block_start && self.primary < i);
+        let base = &d.sb[j >> d.sb_shift];
+        let rel = [
+            w[0] & 0xFFFF_FFFF,
+            w[0] >> 32,
+            w[1] & 0xFFFF_FFFF,
+            w[1] >> 32,
+        ];
+        [
+            base[0] + rel[0] + a,
+            base[1] + rel[1] + c,
+            base[2] + rel[2] + g,
+            base[3] + rel[3] + t,
+        ]
     }
 
     #[inline]
     fn bwt(&self, row: u64) -> u8 {
+        if self.dense.is_some() {
+            return (self.bwt_word(row) >> (2 * (row % 32)) & 3) as u8;
+        }
         let interval = u64::from(self.occ_interval);
         let stride = 4 + (self.occ_interval / 32) as usize;
         let base = (row >> self.occ_shift) as usize * stride;
@@ -606,6 +982,69 @@ impl FmIndex {
             }
         }
         (lo, hi)
+    }
+
+    /// Wie [`FmIndex::interval`], für mehrere Muster zugleich und schneller, mit demselben
+    /// Ergebnis. Die letzten bis zu zehn Basen jedes Musters kommen fertig aus der Tabelle der
+    /// kurzen Muster (dieselben Schritte, beim Anlegen gerechnet). Die übrigen Schritte laufen
+    /// für alle Muster im Gleichschritt: Nach jedem Schritt wird der Zählblock des nächsten
+    /// schon angefordert, sodass die Wartezeiten auf den Speicher sich überlappen. Leere Bereiche
+    /// werden wie in `interval` als `(lo, lo)` an der Stelle gemeldet, an der sie leer wurden.
+    pub fn intervals_many(&self, patterns: &[&[u8]], out: &mut [(u64, u64)]) {
+        assert_eq!(patterns.len(), out.len());
+        // Je Muster: noch offene Basen links (0 = fertig).
+        let mut left = [0usize; 32];
+        if patterns.len() > left.len() {
+            for (p, o) in patterns.iter().zip(out.iter_mut()) {
+                *o = self.interval(p);
+            }
+            return;
+        }
+        let short = self.short.longest();
+        for (i, p) in patterns.iter().enumerate() {
+            let t = short.min(p.len());
+            match self.short.get(&p[p.len() - t..]) {
+                Some(iv) if t > 0 && iv.size > 0 => {
+                    out[i] = (iv.k, iv.k + iv.size);
+                    left[i] = p.len() - t;
+                }
+                _ => {
+                    out[i] = self.interval(p);
+                    left[i] = 0;
+                }
+            }
+            if left[i] > 0 {
+                self.prefetch_row(out[i].0);
+                self.prefetch_row(out[i].1);
+            }
+        }
+        loop {
+            let mut busy = false;
+            for (i, p) in patterns.iter().enumerate() {
+                if left[i] == 0 {
+                    continue;
+                }
+                left[i] -= 1;
+                let c = p[left[i]];
+                let (lo, hi) = out[i];
+                let lo = self.c_before[c as usize] + self.occ(c, lo);
+                let hi = self.c_before[c as usize] + self.occ(c, hi);
+                if lo >= hi {
+                    out[i] = (lo, lo);
+                    left[i] = 0;
+                    continue;
+                }
+                out[i] = (lo, hi);
+                if left[i] > 0 {
+                    busy = true;
+                    self.prefetch_row(lo);
+                    self.prefetch_row(hi);
+                }
+            }
+            if !busy {
+                break;
+            }
+        }
     }
 
     /// Anzahl der Fundstellen auf beiden Strängen, ohne Filter.
@@ -631,6 +1070,49 @@ impl FmIndex {
         }
     }
 
+    /// Schaltet einen Zwischenspeicher für [`FmIndex::locate_many`] ein: `2^bits` Plätze zu je 8
+    /// Bytes, `bits = 0` schaltet ihn aus. Reads aus Wiederholungen (Alu, L1) finden ihre Seeds
+    /// immer wieder in denselben Zeilen des Index; jede Zeile kostet ohne Speicher bis zu
+    /// `sa_interval` Schritte durch die BWT, fast jeder davon außerhalb des Prozessor-Caches. Ein
+    /// Platz hält Zeile und Position zusammen in einem Wort; ein Treffer liefert genau den Wert,
+    /// den der Weg durch die BWT ergäbe. Mehrere Kerne lesen und schreiben ohne Sperre.
+    /// Geht nur, wenn Zeilen und Positionen in 33 Bit passen (bis 4,2 Mrd. Basen Referenz);
+    /// sonst bleibt er aus.
+    pub fn enable_locate_cache(&mut self, bits: u32) {
+        self.locate_cache = LocateCache(
+            if bits == 0 || bits > 30 || self.rows >= 1 << CACHE_POS_BITS {
+                Vec::new()
+            } else {
+                (0..1usize << bits)
+                    .map(|_| std::sync::atomic::AtomicU64::new(0))
+                    .collect()
+            },
+        );
+    }
+
+    fn cache_get(&self, row: u64) -> Option<u64> {
+        let n = self.locate_cache.0.len() as u64;
+        if n == 0 {
+            return None;
+        }
+        let e = self.locate_cache.0[(row & (n - 1)) as usize]
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let tag = row >> n.trailing_zeros();
+        (e >> 63 == 1 && (e >> CACHE_POS_BITS) & CACHE_TAG_MASK == tag)
+            .then_some(e & CACHE_POS_MASK)
+    }
+
+    fn cache_put(&self, row: u64, pos: u64) {
+        let n = self.locate_cache.0.len() as u64;
+        if n == 0 {
+            return;
+        }
+        let tag = row >> n.trailing_zeros();
+        let e = 1 << 63 | tag << CACHE_POS_BITS | pos;
+        self.locate_cache.0[(row & (n - 1)) as usize]
+            .store(e, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Textpositionen vieler Zeilen auf einmal, angehängt an `out` in der Reihenfolge von `rows`.
     /// Dasselbe Ergebnis wie `locate` je Zeile, aber die Wege mehrerer Zeilen laufen im
     /// Gleichschritt: In jeder Runde wird erst für alle offenen Zeilen der Block der BWT gelesen,
@@ -638,20 +1120,32 @@ impl FmIndex {
     /// kann also auf mehrere Speicherzeilen gleichzeitig warten statt nacheinander. Bei einem
     /// ganzen Genom liegt fast jeder Schritt außerhalb des Zwischenspeichers, dort zählt das.
     pub fn locate_many(&self, rows: &[u64], out: &mut Vec<u64>) {
+        if !self.locate_cache.0.is_empty() && marks_on() {
+            return self.locate_many_marked(rows, out);
+        }
+        if rows.len() >= 2 && join_on() {
+            return self.locate_many_joined(rows, out);
+        }
         const LANES: usize = 32;
         let start = out.len();
         out.resize(start + rows.len(), 0);
         let out = &mut out[start..];
         let interval = u64::from(self.sa_interval);
         let mut row = [0u64; LANES];
+        let mut first = [0u64; LANES];
         let mut steps = [0u64; LANES];
         let mut slot = [0usize; LANES];
         let mut code = [0u8; LANES];
         let (mut live, mut next) = (0, 0);
         loop {
             while live < LANES && next < rows.len() {
-                (row[live], steps[live], slot[live]) = (rows[next], 0, next);
-                live += 1;
+                if let Some(pos) = self.cache_get(rows[next]) {
+                    out[next] = pos;
+                } else {
+                    (row[live], first[live], steps[live], slot[live]) =
+                        (rows[next], rows[next], 0, next);
+                    live += 1;
+                }
                 next += 1;
             }
             if live == 0 {
@@ -671,8 +1165,212 @@ impl FmIndex {
                 match done {
                     Some(pos) => {
                         out[slot[i]] = pos;
+                        self.cache_put(first[i], pos);
                         live -= 1;
-                        (row[i], steps[i], slot[i]) = (row[live], steps[live], slot[live]);
+                        (row[i], first[i], steps[i], slot[i]) =
+                            (row[live], first[live], steps[live], slot[live]);
+                    }
+                    None => i += 1,
+                }
+            }
+            for i in 0..live {
+                code[i] = self.bwt(row[i]);
+            }
+            for i in 0..live {
+                row[i] = self.c_before[code[i] as usize] + self.occ(code[i], row[i]);
+                steps[i] += 1;
+            }
+        }
+    }
+
+    /// Wie [`FmIndex::locate_many`], im Verbund: Führt der Weg einer Zeile rückwärts durch die BWT
+    /// auf eine andere der gefragten Zeilen, hört er dort auf und übernimmt später deren Ort
+    /// plus die gegangenen Schritte. Die Seeds eines Reads liegen an seinem wahren Ort nur
+    /// wenige Basen auseinander: Der Weg des hinteren Seeds trifft nach so vielen Schritten auf
+    /// die Zeile des vorderen, lange vor der nächsten Stichprobe. Dasselbe Ergebnis (Schalter
+    /// zurück: `GC_ORT_VERBUND=0`).
+    fn locate_many_joined(&self, rows: &[u64], out: &mut Vec<u64>) {
+        const LANES: usize = 32;
+        const NONE: u32 = u32::MAX;
+        const FILTER_BITS: u32 = 12;
+        let start = out.len();
+        out.resize(start + rows.len(), 0);
+        let out = &mut out[start..];
+        let interval = u64::from(self.sa_interval);
+        // Die gefragten Zeilen sortiert (bei gleichen Zeilen der erste Platz zuerst), davor ein
+        // Bitfilter: Die meisten Schritte treffen keine gefragte Zeile.
+        let mut order: Vec<(u64, u32)> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, &r)| (r, i as u32))
+            .collect();
+        order.sort_unstable();
+        let bit = |r: u64| (r.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - FILTER_BITS)) as usize;
+        let mut bits = [0u64; 1 << (FILTER_BITS - 6)];
+        for &(r, _) in &order {
+            bits[bit(r) >> 6] |= 1 << (bit(r) & 63);
+        }
+        // Für Zeilen im Verbund: Platz der getroffenen Zeile und Schritte bis dorthin.
+        let mut parent = vec![(NONE, 0u32); rows.len()];
+        let mut done = vec![false; rows.len()];
+        let mut row = [0u64; LANES];
+        let mut first = [0u64; LANES];
+        let mut steps = [0u64; LANES];
+        let mut slot = [0usize; LANES];
+        let mut code = [0u8; LANES];
+        let (mut live, mut next) = (0, 0);
+        loop {
+            while live < LANES && next < rows.len() {
+                if let Some(pos) = self.cache_get(rows[next]) {
+                    out[next] = pos;
+                    done[next] = true;
+                } else {
+                    (row[live], first[live], steps[live], slot[live]) =
+                        (rows[next], rows[next], 0, next);
+                    live += 1;
+                }
+                next += 1;
+            }
+            if live == 0 {
+                break;
+            }
+            let mut i = 0;
+            while i < live {
+                let r = row[i];
+                let found = if r == self.primary {
+                    Some(steps[i])
+                } else if r & (interval - 1) == 0 {
+                    Some(self.sa_sample((r >> self.sa_shift) as usize) + steps[i])
+                } else {
+                    None
+                };
+                let mut leave = false;
+                if let Some(pos) = found {
+                    out[slot[i]] = pos;
+                    done[slot[i]] = true;
+                    self.cache_put(first[i], pos);
+                    leave = true;
+                } else if steps[i] > 0 && bits[bit(r) >> 6] >> (bit(r) & 63) & 1 == 1 {
+                    let k = order.partition_point(|e| e.0 < r);
+                    if k < order.len() && order[k].0 == r && order[k].1 as usize != slot[i] {
+                        parent[slot[i]] = (order[k].1, steps[i] as u32);
+                        leave = true;
+                    }
+                }
+                if leave {
+                    live -= 1;
+                    (row[i], first[i], steps[i], slot[i]) =
+                        (row[live], first[live], steps[live], slot[live]);
+                } else {
+                    i += 1;
+                }
+            }
+            for i in 0..live {
+                code[i] = self.bwt(row[i]);
+            }
+            for i in 0..live {
+                row[i] = self.c_before[code[i] as usize] + self.occ(code[i], row[i]);
+                steps[i] += 1;
+            }
+        }
+        // Verbund auflösen: der Kette bis zu einer fertigen Zeile folgen, dann zurück.
+        let mut path = Vec::new();
+        for s in 0..rows.len() {
+            if done[s] {
+                continue;
+            }
+            path.clear();
+            let mut cur = s;
+            while !done[cur] && parent[cur].0 != NONE {
+                path.push(cur);
+                cur = parent[cur].0 as usize;
+            }
+            let mut pos = if done[cur] {
+                out[cur]
+            } else {
+                // Kommt nicht vor (jede offene Zeile hat einen Verbund); zur Sicherheit einzeln.
+                self.locate(rows[cur])
+            };
+            out[cur] = pos;
+            done[cur] = true;
+            for &p in path.iter().rev() {
+                pos += u64::from(parent[p].1);
+                out[p] = pos;
+                done[p] = true;
+            }
+        }
+    }
+
+    /// Wie [`FmIndex::locate_many`], mit selbst angelegten Zwischenproben: Zeilen, deren Nummer
+    /// ein Vielfaches von `mark_every()` ist, werden unterwegs im Ortsspeicher nachgesehen und
+    /// nach dem Weg dort abgelegt (Position = Ziel minus Schritte). In Wiederholungen laufen die
+    /// Wege vieler Seeds durch dieselben Stellen einer Kopie; der Speicher wirkt dort wie eine
+    /// dichtere Probe des Suffix-Arrays, nur wo sie gebraucht wird. Dasselbe Ergebnis
+    /// (Schalter zurück: `GC_ORT_ZWISCHEN=0`).
+    fn locate_many_marked(&self, rows: &[u64], out: &mut Vec<u64>) {
+        const LANES: usize = 32;
+        const MARKS: usize = 24;
+        let start = out.len();
+        out.resize(start + rows.len(), 0);
+        let out = &mut out[start..];
+        let interval = u64::from(self.sa_interval);
+        let every = mark_every();
+        let mut row = [0u64; LANES];
+        let mut first = [0u64; LANES];
+        let mut steps = [0u64; LANES];
+        let mut slot = [0usize; LANES];
+        let mut code = [0u8; LANES];
+        let mut marks = [[(0u64, 0u64); MARKS]; LANES];
+        let mut n_marks = [0usize; LANES];
+        let (mut live, mut next) = (0, 0);
+        loop {
+            while live < LANES && next < rows.len() {
+                if let Some(pos) = self.cache_get(rows[next]) {
+                    out[next] = pos;
+                } else {
+                    (row[live], first[live], steps[live], slot[live]) =
+                        (rows[next], rows[next], 0, next);
+                    n_marks[live] = 0;
+                    live += 1;
+                }
+                next += 1;
+            }
+            if live == 0 {
+                break;
+            }
+            let mut i = 0;
+            while i < live {
+                let r = row[i];
+                let done = if r == self.primary {
+                    Some(steps[i])
+                } else if r & (interval - 1) == 0 {
+                    Some(self.sa_sample((r >> self.sa_shift) as usize) + steps[i])
+                } else if steps[i] > 0 && r & (every - 1) == 0 {
+                    match self.cache_get(r) {
+                        Some(p) => Some(p + steps[i]),
+                        None => {
+                            if n_marks[i] < MARKS {
+                                marks[i][n_marks[i]] = (r, steps[i]);
+                                n_marks[i] += 1;
+                            }
+                            None
+                        }
+                    }
+                } else {
+                    None
+                };
+                match done {
+                    Some(pos) => {
+                        out[slot[i]] = pos;
+                        self.cache_put(first[i], pos);
+                        for &(mr, ms) in &marks[i][..n_marks[i]] {
+                            self.cache_put(mr, pos - ms);
+                        }
+                        live -= 1;
+                        (row[i], first[i], steps[i], slot[i]) =
+                            (row[live], first[live], steps[live], slot[live]);
+                        marks[i] = marks[live];
+                        n_marks[i] = n_marks[live];
                     }
                     None => i += 1,
                 }
@@ -691,8 +1389,29 @@ impl FmIndex {
     /// an denen die Referenz N hat, kommen als Code 4 (unbekannt), nicht als die Füllbase, die
     /// der Index dort für die Suche führt.
     pub fn text_range(&self, from: u64, to: u64) -> Vec<u8> {
-        let mut bases: Vec<u8> = (from..to).map(|p| self.text_base(p)).collect();
         let l = self.reference.len();
+        let mut bases: Vec<u8> = if text_wordwise() {
+            // Vorwärtsstück direkt, Rückwärtsstück als Vorwärtsstück gelesen, dann umgedreht
+            // und komplementiert. Gleich wie `text_base` für jede Stelle.
+            let mut out = Vec::with_capacity(to.saturating_sub(from) as usize);
+            self.reference
+                .forward
+                .extend_range(from, to.min(l), &mut out);
+            let (a, b) = (from.max(l), to);
+            if a < b {
+                let start = out.len();
+                self.reference
+                    .forward
+                    .extend_range(2 * l - b, 2 * l - a, &mut out);
+                out[start..].reverse();
+                for c in &mut out[start..] {
+                    *c = 3 - *c;
+                }
+            }
+            out
+        } else {
+            (from..to).map(|p| self.text_base(p)).collect()
+        };
         // Der Bereich kann auf beiden Strängen liegen; je Strang das Stück des Vorwärtsstrangs.
         let forward = (from.min(l), to.min(l));
         let reverse = (2 * l - to.max(l), 2 * l - from.max(l));
@@ -874,6 +1593,12 @@ impl FmIndex {
 
     /// Schreibt den Index. Alle Zahlen little-endian, am Ende eine CRC-32 über alles davor.
     pub fn write<W: Write>(&self, out: W) -> io::Result<()> {
+        if self.dense.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "verdichteter Index lässt sich nicht speichern",
+            ));
+        }
         let mut w = CrcWriter {
             inner: out,
             crc: flate2::Crc::new(),
@@ -1083,6 +1808,9 @@ impl FmIndex {
             sa_samples,
             reference,
             short: crate::smem::ShortTable::default(),
+            locate_cache: LocateCache::default(),
+            occ_plain: false,
+            dense: None,
         };
         index.short = crate::smem::ShortTable::build(&index);
         Ok(index)
@@ -1279,6 +2007,37 @@ mod tests {
     }
 
     #[test]
+    fn text_range_wordwise_equals_base_by_base() {
+        let mut seq = Vec::new();
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        for i in 0..150 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            seq.push(if (60..67).contains(&i) {
+                b'N'
+            } else {
+                b"ACGT"[(state & 3) as usize]
+            });
+        }
+        let contigs = vec![("a", seq[..97].to_vec()), ("b", seq[97..].to_vec())];
+        let index = build(&contigs, Variant::Kompakt);
+        let l = index.reference().len();
+        for from in 0..=2 * l {
+            for to in from..=2 * l {
+                let mut want: Vec<u8> = (from..to).map(|p| index.text_base(p)).collect();
+                let got = index.text_range(from, to);
+                for (w, g) in want.iter_mut().zip(&got) {
+                    if *g == 4 {
+                        *w = 4;
+                    }
+                }
+                assert_eq!(got, want, "[{from}, {to})");
+            }
+        }
+    }
+
+    #[test]
     fn text_range_marks_n_as_unknown_on_both_strands() {
         let contigs = vec![("a", b"ACGTNNACGTAC".to_vec()), ("b", b"NTTGCA".to_vec())];
         let index = build(&contigs, Variant::Kompakt);
@@ -1325,6 +2084,53 @@ mod tests {
             }
         }
         assert_eq!(counts.iter().sum::<u64>(), index.rows() - 1);
+        // occ4 in allen Varianten (es zählt je nach Lage vom Anfang oder vom Ende des Blocks)
+        // und auf beiden Wegen (ohne Verzweigung und mit Schleifen)
+        for (variant, plain) in [Variant::Standard, Variant::Kompakt, Variant::Schnell]
+            .into_iter()
+            .flat_map(|v| [(v, false), (v, true)])
+        {
+            let mut index = build(&contigs, variant);
+            index.set_occ_plain(plain);
+            let mut counts = [0u64; 4];
+            for row in 0..=index.rows() {
+                assert_eq!(index.occ4(row), counts, "{variant:?} {plain} occ4({row})");
+                if row < index.rows() && row != index.primary {
+                    counts[index.bwt(row) as usize] += 1;
+                }
+            }
+        }
+        // dichte Zählblöcke: dieselben Zahlen an jeder Zeile, auch über Oberblockgrenzen
+        for variant in [Variant::Standard, Variant::Schnell] {
+            let plain = build(&contigs, variant);
+            for shift in [0, 2, DENSE_SB_SHIFT] {
+                let mut dense = plain.clone();
+                dense.densify_with(3, shift);
+                if shift == DENSE_SB_SHIFT {
+                    assert!(dense.table_bytes() < plain.table_bytes());
+                }
+                for row in 0..=plain.rows() {
+                    assert_eq!(
+                        dense.occ4(row),
+                        plain.occ4(row),
+                        "dicht {shift} occ4({row})"
+                    );
+                    if row < plain.rows() {
+                        assert_eq!(dense.bwt(row), plain.bwt(row));
+                    }
+                    if row % 7 == 0 {
+                        for c in 0..4u8 {
+                            assert_eq!(dense.occ(c, row), plain.occ(c, row));
+                        }
+                        let l = (row + 13).min(plain.rows());
+                        assert_eq!(dense.occ4_pair(row, l), plain.occ4_pair(row, l));
+                    }
+                }
+                let p: Vec<u8> = (0..12).map(|i| (i * 7 % 4) as u8).collect();
+                assert_eq!(dense.interval(&p), plain.interval(&p));
+                assert!(dense.write(Vec::new()).is_err());
+            }
+        }
         // beide Enden eines Bereichs auf einmal, in beiden Varianten, auch über das Endzeichen
         for variant in [Variant::Standard, Variant::Kompakt, Variant::Schnell] {
             let index = build(&contigs, variant);
@@ -1362,6 +2168,91 @@ mod tests {
                 let mut want = vec![7u64];
                 want.extend(rows.iter().map(|&r| index.locate(r)));
                 assert_eq!(got, want);
+            }
+        }
+    }
+
+    #[test]
+    fn intervals_many_equals_interval() {
+        for variant in [Variant::Standard, Variant::Kompakt, Variant::Schnell] {
+            let index = build(&random_genome(5), variant);
+            let mut rng = Rng(11);
+            let total = index.reference().len();
+            for round in 0..300 {
+                let n = 1 + (rng.next() % 33) as usize;
+                let pats: Vec<Vec<u8>> = (0..n)
+                    .map(|_| {
+                        let len = 1 + (rng.next() % 40) as usize;
+                        if round % 3 == 0 {
+                            (0..len).map(|_| (rng.next() & 3) as u8).collect()
+                        } else {
+                            // Stück des Textes, also meist gefunden.
+                            let at = rng.next() % (2 * total - len as u64);
+                            let mut p = index.text_range(at, at + len as u64);
+                            for c in &mut p {
+                                *c &= 3;
+                            }
+                            p
+                        }
+                    })
+                    .collect();
+                let refs: Vec<&[u8]> = pats.iter().map(|p| p.as_slice()).collect();
+                let mut got = vec![(0, 0); n];
+                index.intervals_many(&refs, &mut got);
+                let want: Vec<(u64, u64)> = refs.iter().map(|p| index.interval(p)).collect();
+                assert_eq!(got, want, "Runde {round}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_locate_cache_gives_the_same_positions() {
+        for variant in [Variant::Kompakt, Variant::Schnell] {
+            let plain = build(&random_genome(5), variant);
+            // Kleiner Speicher mit 2^4 Plätzen: viele Zeilen teilen sich einen Platz.
+            for bits in [4, 12] {
+                let mut index = plain.clone();
+                index.enable_locate_cache(bits);
+                let mut rng = Rng(11);
+                for round in 0..3 {
+                    let rows: Vec<u64> = (0..500).map(|_| rng.next() % index.rows()).collect();
+                    // Zweimal dieselben Zeilen: beim zweiten Mal kommen viele aus dem Speicher.
+                    for _ in 0..2 {
+                        let mut got = Vec::new();
+                        index.locate_many(&rows, &mut got);
+                        let want: Vec<u64> = rows.iter().map(|&r| plain.locate(r)).collect();
+                        assert_eq!(got, want, "{variant:?}, 2^{bits} Plätze, Runde {round}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn intermediate_marks_give_the_same_positions() {
+        let contigs = random_genome(7);
+        let index = build(&contigs, Variant::Schnell);
+        let mut bytes = Vec::new();
+        index.write(&mut bytes).unwrap();
+        // Dünne Probe, damit die Wege lang sind und an vielen Zwischenproben vorbeikommen.
+        let plain = FmIndex::read_thinned(&bytes[..], 16).unwrap();
+        for bits in [4, 14] {
+            let mut marked = plain.clone();
+            marked.enable_locate_cache(bits);
+            let mut rng = Rng(5);
+            // Benachbarte Textstellen (aufeinanderfolgende Zeilen eines Weges) und zufällige.
+            let mut rows: Vec<u64> = (0..300).map(|_| rng.next() % plain.rows()).collect();
+            let mut r = rows[0];
+            for _ in 0..300 {
+                let c = plain.bwt(r);
+                r = plain.c_before[c as usize] + plain.occ(c, r);
+                rows.push(r);
+            }
+            for round in 0..3 {
+                let mut got = Vec::new();
+                marked.locate_many_marked(&rows, &mut got);
+                let want: Vec<u64> = rows.iter().map(|&r| plain.locate(r)).collect();
+                assert_eq!(got, want, "2^{bits} Plätze, Runde {round}");
             }
         }
     }

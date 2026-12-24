@@ -67,6 +67,11 @@ pub struct Sorter {
     stats: SortStats,
     /// Teil, der gerade im Hintergrund geschrieben wird; liefert seine Größe auf der Platte.
     pending: Option<std::thread::JoinHandle<io::Result<u64>>>,
+    /// Teile beim Zusammenführen in eigenen Threads lesen und entpacken ([`Sorter::set_read_ahead`]);
+    /// `None`: nur bei höchstens [`AHEAD_MAX_RUNS`] Teilen.
+    read_ahead: Option<bool>,
+    /// Immer den Lese-Pool nehmen (`GC_SORT_AHEAD=2`, Tests).
+    force_pool: bool,
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -83,7 +88,26 @@ impl Sorter {
             runs: Vec::new(),
             stats: SortStats::default(),
             pending: None,
+            read_ahead: match std::env::var_os("GC_SORT_AHEAD") {
+                Some(v) if v == "0" => Some(false),
+                Some(v) if v == "1" => Some(true),
+                _ => None,
+            },
+            force_pool: std::env::var_os("GC_SORT_AHEAD").is_some_and(|v| v == "2"),
         }
+    }
+
+    /// Beim Zusammenführen liest und entpackt je Teil ein eigener Thread vorab, in Stücken von
+    /// ganzen Sätzen. Vorgabe: nur bei höchstens [`AHEAD_MAX_RUNS`] Teilen, weil hunderte
+    /// Threads das Mischen bremsen (Mac, 418 Teile: 24,6 s mit, 13,9 s ohne). `GC_SORT_AHEAD=0`
+    /// schaltet es immer ab, `GC_SORT_AHEAD=1` immer an. Gleiche Sätze in gleicher Reihenfolge.
+    pub fn set_read_ahead(&mut self, on: bool) {
+        self.read_ahead = Some(on);
+    }
+
+    /// Teile immer über den Lese-Pool lesen (sonst erst ab [`AHEAD_MAX_RUNS`] Teilen).
+    pub fn set_read_pool(&mut self) {
+        self.force_pool = true;
     }
 
     /// Nimmt kodierte Sätze hintereinander, jeden mit seinem Längenfeld. `records` muss mit
@@ -321,9 +345,49 @@ impl Sorter {
         }
         // Quellen in der Reihenfolge der Eingabe: erst die Teile, zuletzt der Speicher. Bei
         // gleichem Schlüssel gewinnt die frühere Quelle, so bleibt die Sortierung stabil.
+        let mode = match self.read_ahead {
+            Some(false) => Ahead::Off,
+            Some(true) => Ahead::PerRun,
+            None if self.runs.len() <= AHEAD_MAX_RUNS => Ahead::PerRun,
+            None => Ahead::Pool,
+        };
+        let mode = if self.force_pool { Ahead::Pool } else { mode };
+        let read_buffer = read_buffer_bytes(self.runs.len());
         let mut readers = Vec::with_capacity(self.runs.len());
-        for path in &self.runs {
-            readers.push(RunReader::open(path)?);
+        match mode {
+            Ahead::Off | Ahead::PerRun => {
+                for path in &self.runs {
+                    let r = RunReader::open(path, read_buffer)?;
+                    readers.push(if mode == Ahead::PerRun {
+                        Source::Ahead(AheadReader::start(r))
+                    } else {
+                        Source::Plain(Box::new(r))
+                    });
+                }
+            }
+            Ahead::Pool => {
+                let workers = std::env::var("GC_SORT_POOL_THREADS")
+                    .ok()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .filter(|&n| n > 0)
+                    .unwrap_or_else(|| {
+                        std::thread::available_parallelism()
+                            .map_or(1, |n| n.get())
+                            .clamp(1, POOL_MAX_THREADS)
+                    });
+                // Geöffnet wird im Pool: Das erste Füllen der großen Puffer (bei 418 Teilen
+                // und 8 MB über 3 GB) soll nicht nacheinander im Hauptthread geschehen.
+                let mut groups: Vec<Vec<(PathBuf, ChunkTx)>> =
+                    (0..workers).map(|_| Vec::new()).collect();
+                for (i, path) in self.runs.iter().enumerate() {
+                    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+                    groups[i % workers].push((path.clone(), tx));
+                    readers.push(Source::Ahead(AheadReader::from_rx(rx)));
+                }
+                for g in groups {
+                    std::thread::spawn(move || pool_worker(g, read_buffer, POOL_CHUNK));
+                }
+            }
         }
         let memory = readers.len();
         let mut heap = BinaryHeap::new();
@@ -383,6 +447,223 @@ fn finish_run(
     Ok(file)
 }
 
+/// Ein Teil beim Zusammenführen: direkt gelesen oder von einem Thread vorab.
+enum Source {
+    Plain(Box<RunReader>),
+    Ahead(AheadReader),
+}
+
+impl Source {
+    fn next(&mut self, record: &mut Vec<u8>) -> io::Result<bool> {
+        match self {
+            Source::Plain(r) => r.next(record),
+            Source::Ahead(r) => r.next(record),
+        }
+    }
+}
+
+/// Höchstzahl Teile, bis zu der je Teil ein eigener Lese-Thread läuft. Bei mehr Teilen liest
+/// ein kleiner Pool reihum ([`pool_worker`]).
+pub const AHEAD_MAX_RUNS: usize = 32;
+
+/// Lesepuffer aller Teile zusammen beim Zusammenführen.
+const READ_BUFFER_TOTAL: usize = 2 << 30;
+
+/// Lesepuffer je Teil: 2 GiB geteilt durch die Zahl der Teile, mindestens 256 KB, höchstens
+/// 8 MB (`GC_SORT_LESEPUFFER_KB` setzt ihn fest). Mac M5, USB-SSD, 418 Teile mit 256 KB:
+/// die Lese-Threads hingen zu 70–89 % im Lesen, ~45 MB/s statt ~390 MB/s.
+fn read_buffer_bytes(runs: usize) -> usize {
+    if let Some(kb) = std::env::var("GC_SORT_LESEPUFFER_KB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&kb| kb > 0)
+    {
+        return kb << 10;
+    }
+    (READ_BUFFER_TOTAL / runs.max(1)).clamp(1 << 18, 8 << 20)
+}
+
+/// Höchstzahl Threads im Lese-Pool.
+const POOL_MAX_THREADS: usize = 4;
+
+/// Bytes je Stück im Lese-Pool (kleiner als [`AHEAD_CHUNK`], weil hunderte Teile warten).
+const POOL_CHUNK: usize = 1 << 18;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ahead {
+    /// Jeder Teil im Hauptthread.
+    Off,
+    /// Je Teil ein Thread.
+    PerRun,
+    /// Wenige Threads lesen reihum alle Teile.
+    Pool,
+}
+
+type ChunkTx = std::sync::mpsc::SyncSender<io::Result<Vec<u8>>>;
+
+/// Liest bis `size` Bytes ganzer Sätze aus `r`. Leer heißt: Ende, Prüfung bestanden.
+fn read_chunk(r: &mut RunReader, record: &mut Vec<u8>, size: usize) -> io::Result<Vec<u8>> {
+    let mut chunk = Vec::with_capacity(size + 4096);
+    while chunk.len() < size {
+        if !r.next(record)? {
+            break;
+        }
+        chunk.extend_from_slice(record);
+    }
+    Ok(chunk)
+}
+
+/// Ein Thread des Lese-Pools: liest und entpackt seine Teile reihum. Jeder Teil hat höchstens
+/// ein wartendes Stück im Kanal und eines hier; ist ein Kanal voll, geht es mit dem nächsten
+/// Teil weiter (nie blockierend, sonst könnte der Hauptthread auf einen Teil warten, dessen
+/// Thread an einem anderen hängt). Stücke enden immer an Satzgrenzen; ein leeres Stück meldet
+/// das geprüfte Ende, ein Fehler beendet den Teil.
+fn pool_worker(parts: Vec<(PathBuf, ChunkTx)>, buffer: usize, size: usize) {
+    use std::sync::mpsc::TrySendError;
+    let n = parts.len();
+    let (paths, senders): (Vec<PathBuf>, Vec<ChunkTx>) = parts.into_iter().unzip();
+    let mut open: Vec<Option<RunReader>> = (0..n).map(|_| None).collect();
+    let mut pending: Vec<Option<io::Result<Vec<u8>>>> = (0..n).map(|_| None).collect();
+    let mut finished = vec![false; n];
+    let mut ended = vec![false; n];
+    let mut record = Vec::new();
+    loop {
+        let mut progress = false;
+        let mut alive = false;
+        for i in 0..n {
+            if finished[i] {
+                continue;
+            }
+            alive = true;
+            let item = match pending[i].take() {
+                Some(item) => item,
+                None if ended[i] => Ok(Vec::new()),
+                None => {
+                    if open[i].is_none() {
+                        match RunReader::open(&paths[i], buffer) {
+                            Ok(r) => open[i] = Some(r),
+                            Err(e) => {
+                                pending[i] = Some(Err(e));
+                            }
+                        }
+                    }
+                    match (pending[i].take(), open[i].as_mut()) {
+                        (Some(err), _) => err,
+                        (None, Some(r)) => {
+                            let c = read_chunk(r, &mut record, size);
+                            if matches!(&c, Ok(v) if v.len() < size) {
+                                ended[i] = true;
+                            }
+                            c
+                        }
+                        (None, None) => Err(invalid("Teil nicht geöffnet")),
+                    }
+                }
+            };
+            let last = match &item {
+                Ok(v) => v.is_empty(),
+                Err(_) => true,
+            };
+            match senders[i].try_send(item) {
+                Ok(()) => {
+                    progress = true;
+                    finished[i] = last;
+                }
+                Err(TrySendError::Full(item)) => pending[i] = Some(item),
+                Err(TrySendError::Disconnected(_)) => finished[i] = true,
+            }
+        }
+        if !alive {
+            return;
+        }
+        if !progress {
+            std::thread::sleep(std::time::Duration::from_micros(200));
+        }
+    }
+}
+
+/// Bytes je Stück, das der Lese-Thread weitergibt (ganze Sätze).
+const AHEAD_CHUNK: usize = 1 << 19;
+
+/// Liest einen Teil in einem eigenen Thread mit [`RunReader`] (dieselben Prüfungen) und gibt
+/// ganze Sätze in Stücken weiter. Höchstens zwei Stücke warten, damit der Speicher begrenzt ist.
+struct AheadReader {
+    rx: std::sync::mpsc::Receiver<io::Result<Vec<u8>>>,
+    chunk: Vec<u8>,
+    at: usize,
+    done: bool,
+}
+
+impl AheadReader {
+    fn start(mut reader: RunReader) -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel(2);
+        std::thread::spawn(move || {
+            let mut record = Vec::new();
+            loop {
+                let mut chunk = Vec::with_capacity(AHEAD_CHUNK + 4096);
+                let mut end = false;
+                while chunk.len() < AHEAD_CHUNK {
+                    match reader.next(&mut record) {
+                        Ok(true) => chunk.extend_from_slice(&record),
+                        Ok(false) => {
+                            end = true;
+                            break;
+                        }
+                        Err(e) => {
+                            let _ = tx.send(Err(e));
+                            return;
+                        }
+                    }
+                }
+                if !chunk.is_empty() && tx.send(Ok(chunk)).is_err() {
+                    return;
+                }
+                if end {
+                    // Leeres Stück: Ende, Prüfung am Schluss des Teils bestanden.
+                    let _ = tx.send(Ok(Vec::new()));
+                    return;
+                }
+            }
+        });
+        AheadReader::from_rx(rx)
+    }
+
+    fn from_rx(rx: std::sync::mpsc::Receiver<io::Result<Vec<u8>>>) -> Self {
+        AheadReader {
+            rx,
+            chunk: Vec::new(),
+            at: 0,
+            done: false,
+        }
+    }
+
+    fn next(&mut self, record: &mut Vec<u8>) -> io::Result<bool> {
+        if self.at >= self.chunk.len() {
+            if self.done {
+                return Ok(false);
+            }
+            match self.rx.recv() {
+                Ok(Ok(chunk)) if chunk.is_empty() => {
+                    self.done = true;
+                    return Ok(false);
+                }
+                Ok(Ok(chunk)) => {
+                    self.chunk = chunk;
+                    self.at = 0;
+                }
+                Ok(Err(e)) => return Err(e),
+                Err(_) => return Err(invalid("Lese-Thread eines Teils ohne Ende abgebrochen")),
+            }
+        }
+        let b = &self.chunk[self.at..];
+        let len = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
+        record.clear();
+        record.extend_from_slice(&b[..4 + len]);
+        self.at += 4 + len;
+        Ok(true)
+    }
+}
+
 /// Liest einen Teil Satz für Satz und prüft am Ende Zahl, Länge und Prüfsumme.
 struct RunReader {
     path: PathBuf,
@@ -394,8 +675,10 @@ struct RunReader {
 }
 
 impl RunReader {
-    fn open(path: &Path) -> io::Result<Self> {
-        let mut file = BufReader::with_capacity(1 << 18, File::open(path)?);
+    /// `buffer`: Bytes je Lesezugriff. Große Zugriffe halten eine USB-SSD bei hunderten
+    /// abwechselnd gelesenen Teilen schnell.
+    fn open(path: &Path, buffer: usize) -> io::Result<Self> {
+        let mut file = BufReader::with_capacity(buffer, File::open(path)?);
         let mut magic = [0u8; 8];
         file.read_exact(&mut magic)
             .map_err(|_| invalid(format!("{}: Teil ist abgeschnitten", path.display())))?;
@@ -527,12 +810,31 @@ mod tests {
     }
 
     fn run(records: &[Vec<u8>], memory_bytes: usize, tag: &str) -> (Vec<Vec<u8>>, SortStats) {
+        let ahead = run_with(records, memory_bytes, tag, Some(true));
+        let plain = run_with(records, memory_bytes, &format!("{tag}-ohne"), Some(false));
+        let pool = run_with(records, memory_bytes, &format!("{tag}-pool"), None);
+        // Vorauslesen (je Teil ein Thread oder im Pool) ändert nichts am Ergebnis
+        assert_eq!(ahead, plain);
+        assert_eq!(pool.0, plain.0);
+        ahead
+    }
+
+    fn run_with(
+        records: &[Vec<u8>],
+        memory_bytes: usize,
+        tag: &str,
+        read_ahead: Option<bool>,
+    ) -> (Vec<Vec<u8>>, SortStats) {
         let temp_dir = std::env::temp_dir().join(format!("gcbam-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&temp_dir).unwrap();
         let mut sorter = Sorter::new(SortOptions {
             memory_bytes,
             temp_dir: temp_dir.clone(),
         });
+        match read_ahead {
+            Some(on) => sorter.set_read_ahead(on),
+            None => sorter.set_read_pool(),
+        }
         // in ungleichen Stücken hineingeben
         for chunk in records.chunks(7) {
             sorter.push(&chunk.concat()).unwrap();
@@ -606,18 +908,23 @@ mod tests {
     #[test]
     fn damaged_run_is_detected() {
         let temp_dir = std::env::temp_dir().join(format!("gcbam-schaden-{}", std::process::id()));
-        for case in 0..3 {
+        for case in 0..9 {
             std::fs::create_dir_all(&temp_dir).unwrap();
             let mut sorter = Sorter::new(SortOptions {
                 memory_bytes: 3000,
                 temp_dir: temp_dir.clone(),
             });
+            match case / 3 {
+                0 => sorter.set_read_ahead(true),
+                1 => sorter.set_read_ahead(false),
+                _ => sorter.set_read_pool(),
+            }
             for r in random_records(400, 99) {
                 sorter.push(&r).unwrap();
             }
             let path = sorter.runs[1].clone();
             let mut data = std::fs::read(&path).unwrap();
-            match case {
+            match case % 3 {
                 0 => {
                     let mid = data.len() / 2;
                     data[mid] ^= 0x40; // ein Bit im Inhalt
