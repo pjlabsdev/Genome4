@@ -167,7 +167,7 @@ pub fn facts(
             .map(|c| c.bases as f64 / c.length as f64)
     };
     // Ohne Abdeckung der Autosomen gibt es keine Bezugsgröße und keine Deutung.
-    let ratio = |v: f64| (auto_mean > 0.0).then(|| v / auto_mean);
+    let ratio = |v: f64| (auto_mean > 0.0).then_some(v / auto_mean);
     let x = mean_of("X").and_then(ratio);
     let y = mean_of("Y").and_then(ratio);
     let sex = match (x, y) {

@@ -62,6 +62,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, tr: Tr, s: &Sample) {
                     .auto_shrink([false, false])
                     .id_salt(("befunde", &o.tool))
                     .show(ui, |ui| {
+                        w::page_keys(ui);
                         ui.set_max_width(ui.available_width().min(960.0));
                         tool(ui, tr, s, l, &mut click);
                         ui.add_space(16.0);
@@ -176,6 +177,7 @@ fn overview(app: &App, o: &Opened, ui: &mut Ui, tr: Tr, s: &Sample, click: &mut 
         .auto_shrink([false, false])
         .id_salt("befunde")
         .show(ui, |ui| {
+            w::page_keys(ui);
             let width = ui.available_width() - 4.0;
             let n = ((width + GAP) / (COLUMN + GAP)).floor() as usize;
             let n = n.clamp(1, o.parts.len().max(1));

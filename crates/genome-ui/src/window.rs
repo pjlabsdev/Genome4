@@ -56,7 +56,7 @@ pub(crate) fn title_bar(app: &mut App, root: &mut Ui) {
             let ctx = ui.ctx().clone();
             let rect = ui.max_rect();
             let id = ui.scope_id().with("ziehen");
-            let ground = ui.interact(rect, id, Sense::click_and_drag());
+            let ground = ui.interact(rect, id, Sense::click_and_drag() - Sense::FOCUSABLE);
             let (maximized, full) = state(&ctx);
             if ground.drag_started() {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
@@ -363,6 +363,20 @@ pub(crate) fn status_bar(app: &mut App, root: &mut Ui) {
                             .filter_map(|l| Some(l.part.as_ref().ok()?.findings.len()))
                             .sum();
                         text(ui, tr.n("count-findings", n));
+                    }
+                    // Ob gerade etwas aus dem Netz kommt, steht immer da, wo Platz ist.
+                    if ui.ctx().content_rect().width() > 900.0 {
+                        ui.add_space(12.0);
+                        let loading = app.data.is_loading();
+                        let key = if loading {
+                            "net-loading"
+                        } else {
+                            "net-offline"
+                        };
+                        let t = RichText::new(tr.t(key)).font(sans(12.5));
+                        let t = t.color(color(if loading { p.accent_text } else { p.muted }));
+                        ui.add(Label::new(t).selectable(false))
+                            .on_hover_text(tr.t("net-hint"));
                     }
                     let used = ui.max_rect().right() - ui.min_rect().left();
                     ui.data_mut(|d| d.insert_temp(id, used));

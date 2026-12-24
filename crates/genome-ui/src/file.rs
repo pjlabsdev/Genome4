@@ -98,6 +98,7 @@ pub(crate) fn show(app: &mut App, root: &mut Ui, page: FilePage) {
                 .id_salt(("datei", page))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    w::page_keys(ui);
                     let edge = Margin {
                         left: 44,
                         right: 32,

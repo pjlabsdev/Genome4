@@ -1309,3 +1309,85 @@ fn every_text_exists_and_is_used() {
         );
     }
 }
+
+/// Ohne Maus und mit Bildschirmleser: Alles Anklickbare hat einen Namen und ist mit der
+/// Tabulatortaste erreichbar.
+#[test]
+fn everything_clickable_has_a_name_and_takes_the_focus() {
+    use eframe::egui::accesskit::Action;
+    fn check(h: &Harness<'_, App>, place: &str, bad: &mut Vec<String>) {
+        for n in h.root().children_recursive() {
+            let a = n.accesskit_node();
+            // Texte sind nur zum Markieren anklickbar.
+            if a.is_disabled()
+                || a.role() == Role::Label
+                || !a.data().supports_action(Action::Click)
+            {
+                continue;
+            }
+            let name = a.label().or_else(|| a.value()).unwrap_or_default();
+            let focus = a.data().supports_action(Action::Focus);
+            // Rollbalken ersetzen Tasten, den Grund der Titelleiste ihre Knöpfe.
+            if !focus && matches!(a.role(), Role::ScrollBar | Role::Unknown) {
+                continue;
+            }
+            if name.trim().is_empty() || !focus {
+                bad.push(format!(
+                    "{place}: {:?} „{name}“ {focus} {:?}",
+                    a.role(),
+                    n.rect()
+                ));
+            }
+        }
+    }
+    let home = Home::new("zugang");
+    let dir = finished(&home);
+    let vcf = std::fs::read_to_string(data().join("varianten.vcf")).unwrap();
+    annotated(&dir, &vcf, None);
+    let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 860.0]);
+    let mut bad = Vec::new();
+    check(&h, "Start", &mut bad);
+    wait(&mut h, "ε2/ε3");
+    for view in ["Findings", "Variants", "Map", "Analysis", "Log"] {
+        press(&mut h, &format!("View: {view}"));
+        h.run_steps(5);
+        check(&h, view, &mut bad);
+    }
+    for name in ["Findings", "Map", "View", "Help", "File"] {
+        tab(&mut h, name);
+        h.run_steps(5);
+        check(&h, &format!("Register {name}"), &mut bad);
+    }
+    for page in [
+        "New sample",
+        "Settings",
+        "Reference data",
+        "Information",
+        "Reports",
+    ] {
+        tab(&mut h, page);
+        h.run_steps(5);
+        check(&h, page, &mut bad);
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Bild ab und Pos1 rollen, ohne dass der Zeiger darüber steht, und nicht beim Schreiben.
+#[test]
+fn keys_scroll_the_page() {
+    use eframe::egui::Key;
+    let home = Home::new("rollen");
+    finished(&home);
+    let mut h = open(&home, some_program(&home), Lang::En, [1360.0, 600.0]);
+    wait(&mut h, "ε2/ε3");
+    let top = |h: &Harness<'_, App>| h.get_by_label("HLA typing: Full result").rect().top();
+    let before = top(&h);
+    h.key_press(Key::PageDown);
+    h.run_steps(8);
+    assert!(top(&h) < before - 50.0, "{before} {}", top(&h));
+    h.key_press(Key::Home);
+    h.run_steps(8);
+    assert_eq!(top(&h), before);
+}

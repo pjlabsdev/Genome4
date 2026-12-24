@@ -309,3 +309,28 @@ pub fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str) -> Respons
     })
     .inner
 }
+
+/// Bild auf und ab, Pos1 und Ende rollen den umgebenden Bereich, auch ohne Maus darüber.
+pub fn page_keys(ui: &Ui) {
+    use eframe::egui::Key;
+    if ui.ctx().text_edit_focused() {
+        return;
+    }
+    let page = ui.clip_rect().height() * 0.9;
+    let by = ui.input(|i| {
+        if !i.modifiers.is_none() {
+            return 0.0;
+        }
+        let keys = [
+            (Key::PageUp, page),
+            (Key::PageDown, -page),
+            (Key::Home, 1e8),
+            (Key::End, -1e8),
+        ];
+        let pressed = keys.into_iter().filter(|(k, _)| i.key_pressed(*k));
+        pressed.map(|(_, by)| by).sum()
+    });
+    if by != 0.0 {
+        ui.scroll_with_delta(eframe::egui::vec2(0.0, by));
+    }
+}

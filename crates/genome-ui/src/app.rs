@@ -409,6 +409,7 @@ impl App {
                 ui.label(keys.join("   "));
             });
             ui.add_space(8.0);
+            w::small(ui, &tr.t("scroll-hint"));
             w::small(ui, &tr.t("map-hint"));
             w::primary(ui, true, &tr.t("window-close")).clicked()
         });
