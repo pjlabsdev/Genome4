@@ -179,8 +179,11 @@ impl Part {
         s
     }
 
-    /// Format, das das zuständige Programm schreibt und liest (nur hla-wgs nennt eines).
+    /// Format, das das zuständige Programm schreibt und liest (hla-wgs nennt es selbst).
     fn wanted_format(self) -> Option<String> {
+        if self == Part::Kir {
+            return Some(pins::KIR_FORMAT.into());
+        }
         if self != Part::Hla {
             return None;
         }
@@ -684,11 +687,12 @@ fn get_kir(dir: &Path) -> Result<PartEntry> {
         &log,
         None,
     )?;
-    let e = entry(
+    let mut e = entry(
         pins::KIR_VERSION,
         pins::KIR_DAT.url,
         install(dir, "kir", &part)?,
     );
+    e.built_with = pins::KIR_FORMAT.into();
     remove_folder(&loads)?;
     Ok(e)
 }
@@ -806,12 +810,20 @@ mod tests {
             bytes: 1,
             sha256: String::new(),
         };
-        state
-            .parts
-            .insert("kir".into(), entry("IPD-KIR 2.14.0", "", vec![file]));
+        state.parts.insert(
+            "kir".into(),
+            entry("IPD-KIR 2.14.0", "", vec![file.clone()]),
+        );
         let s = Part::Kir.status(&d, &state);
         assert_eq!(s.state, PartState::Outdated);
         assert_eq!(s.version_present.as_deref(), Some("IPD-KIR 2.14.0"));
+        // gleiche Fassung, aber mit einem älteren kir-wgs gebaut
+        let mut e = entry(pins::KIR_VERSION, "", vec![file]);
+        state.parts.insert("kir".into(), e.clone());
+        assert_eq!(Part::Kir.status(&d, &state).state, PartState::Outdated);
+        e.built_with = pins::KIR_FORMAT.into();
+        state.parts.insert("kir".into(), e);
+        assert_eq!(Part::Kir.status(&d, &state).state, PartState::Ready);
         std::fs::remove_dir_all(d).unwrap();
     }
 }

@@ -57,6 +57,10 @@ genome data get all
 Im Teil `loci` sind ab 25.12.2026 `pgx/F2.json` und `pgx/F5.json` Pflicht (Prothrombin und Faktor V
 Leiden). Ein älterer Ordner gilt als unvollständig; `genome data get loci` lädt nur die fehlenden Dateien.
 
+Eine KIR-Datenbank, die mit einem kir-wgs vor dem 25.12.2026 gebaut wurde, gilt als veraltet: Seitdem
+ergänzt kir-wgs 31 unvollständige Einträge. `genome data get kir` baut sie neu; die alte läuft weiter, nur ohne
+diese Verbesserung.
+
 Teile und einzelne Dateien dürfen Verweise (Symlinks) auf einen anderen Ort sein; sie gelten als
 vorhanden, solange das Ziel da ist.
 
