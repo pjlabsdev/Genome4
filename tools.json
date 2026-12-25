@@ -2,7 +2,7 @@
   "schema": "genome.tools.v1",
   "tools": [
     { "id": "hla", "repo": "https://github.com/pjlabsdev/hla-wgs", "bin": "hla-wgs", "version": "1.4.0", "commit": "7e2e5b1f4fab9d0384eb123649b1bb6d7abe17db" },
-    { "id": "kir", "repo": "https://github.com/pjlabsdev/kir-wgs", "bin": "kir-wgs", "version": "1.0.0", "commit": "b8007fdc60e601574f3b5091700f2b4ff5a6e2c2" },
+    { "id": "kir", "repo": "https://github.com/pjlabsdev/kir-wgs", "bin": "kir-wgs", "version": "1.0.0", "commit": "2006130fd4ea182e332f6b19cee5a84aea522718" },
     { "id": "lpa", "repo": "https://github.com/pjlabsdev/lpa-wgs", "bin": "lpa-wgs", "version": "0.1.0", "commit": "1ee49d6a56f0274b03ad7051719ff53cb598ea94" },
     { "id": "brca12", "repo": "https://github.com/pjlabsdev/brca12-wgs", "bin": "brca12-wgs", "version": "2.0.0", "commit": "f213ad45a7146ea6b9d86a93ccc56e9e69748d67" },
     { "id": "apoe", "repo": "https://github.com/pjlabsdev/apoe-wgs", "bin": "apoe-wgs", "version": "1.0.0", "commit": "c678b54cf777b96ac925877ef8e900c5ef0d30b0" },
