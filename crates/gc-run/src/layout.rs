@@ -140,7 +140,16 @@ impl Part {
             ]
             .map(|f| d.anno().join(f))
             .to_vec(),
-            Part::Loci => finished_files(&d.loci()),
+            // F2 und F5 kamen später dazu: Ein älterer Ordner gilt damit als unvollständig, statt dass
+            // loci-wgs erst mitten im Lauf abbricht (LO-E034).
+            Part::Loci => {
+                let mut files = finished_files(&d.loci());
+                let needed = ["loci-data.tsv", "pgx/F2.json", "pgx/F5.json"];
+                files.extend(needed.map(|f| d.loci().join(f)));
+                files.sort();
+                files.dedup();
+                files
+            }
         }
     }
 
@@ -191,6 +200,12 @@ mod tests {
         };
         assert!(!Part::Loci.present(&d));
         std::os::unix::fs::symlink(real.join("loci-data.tsv"), data.join("loci-data.tsv")).unwrap();
+        // ein Ordner von vor F2 und F5 ist unvollständig
+        assert!(!Part::Loci.present(&d));
+        std::fs::create_dir_all(data.join("pgx")).unwrap();
+        for f in ["pgx/F2.json", "pgx/F5.json"] {
+            std::fs::write(data.join(f), "x").unwrap();
+        }
         assert!(Part::Loci.present(&d));
         // ein Verweis ins Leere zählt nicht als vorhanden
         std::fs::remove_file(real.join("loci-data.tsv")).unwrap();

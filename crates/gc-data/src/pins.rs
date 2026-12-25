@@ -104,6 +104,9 @@ pub const HLA_BESIDE: &[FilePin] = &[
 ];
 
 pub const KIR_VERSION: &str = "IPD-KIR 2.16.0";
+/// Stand, in dem kir-wgs seine Datenbank baut; kir-wgs nennt ihn nicht selbst. 2: 31 Einträge, die
+/// vor dem Ende aufhören, sind ergänzt (kir-wgs b8007fd). Erhöhen, wenn sich der Bau ändert.
+pub const KIR_FORMAT: &str = "kir-wgs Datenbank 2";
 /// ANHIG/IPDKIR, Zweig 2160
 pub const KIR_DAT: FilePin = FilePin {
     name: "kir.dat",
