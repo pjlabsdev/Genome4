@@ -170,11 +170,23 @@ pub fn facts(
     let ratio = |v: f64| (auto_mean > 0.0).then_some(v / auto_mean);
     let x = mean_of("X").and_then(ratio);
     let y = mean_of("Y").and_then(ratio);
-    let sex = match (x, y) {
-        (Some(x), Some(y)) if x < 0.75 && y > 0.2 => "XY",
-        (Some(x), Some(y)) if x > 0.8 && y < 0.05 => "XX",
-        (Some(_), Some(_)) => "unklar",
-        _ => "unbekannt",
+    // Die Deutung folgt aus der üblichen Abdeckung der Fächer, wie in qc-wgs: Im Mittel zeigt Y auch
+    // bei Frauen fremde Reads aus Wiederholungen. `QC_WGS_SEX=0`: alte Regel.
+    let bins_of = |name: &str| {
+        qc.contigs
+            .iter()
+            .find(|c| c.name == name || c.name == format!("chr{name}"))
+            .map(|c| &c.bins[..])
+    };
+    let usual = bins_of("X").zip(bins_of("Y")).and_then(|(x, y)| {
+        let autosomes = qc.contigs.iter().filter(|c| c.autosome);
+        qc_wgs::sex::ratios(autosomes.map(|c| &c.bins[..]), x, y)
+    });
+    let sex = if std::env::var("QC_WGS_SEX").is_ok_and(|v| v == "0") {
+        x.zip(y)
+            .map_or("unbekannt", |(x, y)| qc_wgs::sex::call_by_mean(x, y))
+    } else {
+        usual.map_or("unbekannt", qc_wgs::sex::call)
     };
     let contigs: Vec<Value> = qc
         .contigs
@@ -322,7 +334,7 @@ pub fn facts(
             },
             "fach_basen": gc_bam::qc::BIN,
             "schwellen": gc_bam::qc::DEPTH_STEPS,
-            "geschlecht": { "x_zu_autosomen": x, "y_zu_autosomen": y, "deutung": sex },
+            "geschlecht": { "x_zu_autosomen": x, "y_zu_autosomen": y, "x_ueblich": usual.map(|u| u.x), "y_ueblich": usual.map(|u| u.y), "deutung": sex },
             "gekuerzte_stuecke": qc.clipped_blocks,
             "contigs": contigs,
         },
@@ -806,6 +818,7 @@ pub fn html(f: &Value) -> String {
     s.push_str(&tile(
         &match sex {
             "XY" | "XX" => sex.to_string(),
+            "unbekannt" => l("nicht bestimmbar", "cannot be determined"),
             _ => l("unklar", "unclear"),
         },
         "Geschlechtschromosomen",
@@ -1543,6 +1556,9 @@ pub fn html(f: &Value) -> String {
     ]));
     s.push_str("</table>");
     let gx = &f["abdeckung"]["geschlecht"];
+    // ältere Ergebnisse haben nur die mittlere Abdeckung
+    let gx_of =
+        |usual: &str, mean: &str| gx[usual].as_f64().or(gx[mean].as_f64()).unwrap_or(f64::NAN);
     let _ = write!(
         s,
         "<p class=\"note\">{} X/A = {} · Y/A = {} → {}. {}</p>",
@@ -1550,11 +1566,12 @@ pub fn html(f: &Value) -> String {
             "Abdeckung der Geschlechtschromosomen im Verhältnis zu den Autosomen:",
             "Sex chromosome coverage relative to the autosomes:"
         ),
-        num(gx["x_zu_autosomen"].as_f64().unwrap_or(f64::NAN), 2),
-        num(gx["y_zu_autosomen"].as_f64().unwrap_or(f64::NAN), 2),
+        num(gx_of("x_ueblich", "x_zu_autosomen"), 2),
+        num(gx_of("y_ueblich", "y_zu_autosomen"), 2),
         match sex {
             "XY" => l("passt zu XY", "consistent with XY"),
             "XX" => l("passt zu XX", "consistent with XX"),
+            "unbekannt" => l("nicht bestimmbar", "cannot be determined"),
             _ => l("nicht eindeutig", "not clear"),
         },
         l(

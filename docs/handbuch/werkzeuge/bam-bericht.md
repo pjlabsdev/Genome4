@@ -88,9 +88,12 @@ Index allein, also grob 150 ns je Datensatz einschließlich Schreiben der Seite.
 - Abdeckung zählt nur M, = und X; Deletionen zählen nicht als abgedeckt (wie `samtools depth`
   ohne `-J`). Ausgerichtete Stücke länger als 4 Mio. Basen würden gekürzt und gezählt
   (`gekuerzte_stuecke`); bei kurzen Reads kommt das nicht vor.
-- Geschlechtschromosomen: nur eine Deutung aus der Abdeckung (X/A < 0,75 und Y/A > 0,2 passt zu
-  XY; X/A > 0,8 und Y/A < 0,05 passt zu XX). Kein Ersatz für eine Untersuchung auf
-  Aneuploidien.
+- Geschlechtschromosomen: nur eine Deutung aus der üblichen Abdeckung je 100.000 Basen, gleiche
+  Regel wie in `qc-wgs` (X Median, Y oberes Viertel, je geteilt durch den Median der Autosomen):
+  X 0,40 bis 0,65 und Y 0,35 bis 0,65 passt zu XY, X 0,85 bis 1,15 und Y bis 0,05 passt zu XX,
+  sonst `unklar`. Enthält die BAM nur Ausschnitte des Genoms, steht dort `nicht bestimmbar`.
+  Bis 25.12.2026 galten die mittleren Abdeckungen; damit waren viele Frauen auf GRCh38 `unklar`.
+  `QC_WGS_SEX=0` stellt die alte Regel her. Kein Ersatz für eine Untersuchung auf Aneuploidien.
 - Kontamination, Verwandtschaft und Identität prüft der Überblick nicht (geplant in `gqc`).
 - CIGAR mit mehr als 65.535 Operationen (Tag `CG`) werden nicht ausgewertet.
 
