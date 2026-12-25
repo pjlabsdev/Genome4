@@ -54,6 +54,9 @@ genome data get all
 | `anno` | `anno/`: Datenpaket von anno-wgs | 5,7 GB (nennt anno-wgs) | anno |
 | `loci` | `loci/`: Daten von loci-wgs | 25 MB (nennt loci-wgs) | loci |
 
+Im Teil `loci` sind ab 25.12.2026 `pgx/F2.json` und `pgx/F5.json` Pflicht (Prothrombin und Faktor V
+Leiden). Ein älterer Ordner gilt als unvollständig; `genome data get loci` lädt nur die fehlenden Dateien.
+
 Teile und einzelne Dateien dürfen Verweise (Symlinks) auf einen anderen Ort sein; sie gelten als
 vorhanden, solange das Ziel da ist.
 
