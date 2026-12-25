@@ -1,7 +1,6 @@
 # `genome data`
 
-Stand: gebaut. Alle Teile sind in echten Läufen geladen oder gebaut, `anno` aus einem Ordner mit den Stücken,
-weil das Datenpaket noch nicht im Netz liegt (siehe Validierung).
+Stand: gebaut. Alle Teile sind in echten Läufen geladen oder gebaut (siehe Validierung).
 
 ## Zweck
 Lädt, prüft und baut alles, was Genome 4.0 neben dem Programm braucht: Referenz, Index,
@@ -133,6 +132,7 @@ wird in `GENOME_TOOLS`, dann im Ordner `tools` neben `genome`, dann neben `genom
 | Index: Bau über `genome data` gegen `genome index build` | gleiche SHA-256 |
 | HLA und KIR: Bau über `genome data` gegen den Aufruf der Programme von Hand | byte-gleich |
 | Annotationspaket (5,7 GB) aus einem Ordner, bei 1,2 GB hart beendet, neu gestartet | setzt fort, alle Prüfsummen stimmen |
+| Annotationspaket aus dem Netz (GitHub-Release `daten-2026.12` von anno-wgs, 25.12.2026) | in 57 s geladen, alle vier Dateien byte-gleich zum Weg aus dem Ordner |
 | loci-Daten aus dem Netz, danach ein Byte verändert | `status` und `verify` melden es, `get loci` stellt die Datei her |
 | Abgerissene Verbindung, späterer Lauf, Server ohne Bereiche, falsche Größe, tote Quelle | Tests in `gc-data` gegen einen Server auf dem eigenen Rechner |
 | Eine veränderte Base bei gleicher Dateigröße | `verify` findet sie (Test) |
@@ -142,7 +142,6 @@ Gemessen am 24.12.2026 in einem Linux-Container (4 Kerne, 15 GB). HLA und KIR zu
 der Index 26 Minuten.
 
 ## Grenzen
-- Das Annotationspaket ist noch nicht veröffentlicht. Bis dahin geht `anno` nur mit `--from ORDNER`.
 - Nur GRCh38. GRCh37 ist nicht vorgesehen.
 - Der Index-Bau braucht bis zu 5,3 GB Arbeitsspeicher (gemessen, 4 Kerne); unter 8 GB warnt das Programm.
 - Der Download braucht einen Prozessor mit AES, AVX2 und ADX (x86-64, etwa seit 2015) oder AES und SHA-2 (arm64).
